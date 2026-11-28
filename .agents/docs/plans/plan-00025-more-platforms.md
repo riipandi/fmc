@@ -1,7 +1,7 @@
 ---
 status: awaiting-approval
 created: 2026-11-28T19:59:42+07:00
-updated: 2026-11-28T20:03:54+07:00
+updated: 2026-11-28T20:07:13+07:00
 phases:
     - id: 1
       title: The native library builds for every target
@@ -24,7 +24,7 @@ phases:
       status: pending
       note: —
     - id: 6
-      title: Homebrew for macOS and Linux, .deb, .rpm, Nix, AUR, and install.sh
+      title: Homebrew for macOS and Linux, .deb, .rpm, Nix, AUR, canary builds, and the install script
       status: pending
       note: —
     - id: 7
@@ -41,7 +41,7 @@ phases:
 
 ### Objective
 
-fmc runs only on macOS with Apple silicon (`architecture.md:81-94`; RI-6 parked). On 2026-11-28 the owner asked for macOS Intel, Linux x86_64, and Linux aarch64; 32-bit Linux and Windows are out. After this plan, CI builds and tests all four targets, every release publishes an archive per target, Homebrew installs on macOS and Linux, `.deb`, `.rpm`, an AUR package, a Nix flake, and an `install.sh` cover the rest, and the macOS-only behaviours (opening in other apps, the Trash's Finder rules, a Settings key some terminals never send) have a Linux answer.
+fmc runs only on macOS with Apple silicon (`architecture.md:81-94`; RI-6 parked). On 2026-11-28 the owner asked for macOS Intel, Linux x86_64, and Linux aarch64; 32-bit Linux and Windows are out. After this plan, CI builds and tests all four targets, every release publishes an archive per target, Homebrew installs on macOS and Linux, `.deb`, `.rpm`, an AUR package, a Nix flake, and `scripts/install.sh` (stable, canary, or a pinned version) cover the rest, and the macOS-only behaviours (opening in other apps, the Trash's Finder rules, a Settings key some terminals never send) have a Linux answer.
 
 ### Current state (verified 2026-11-28)
 
@@ -62,16 +62,18 @@ fmc runs only on macOS with Apple silicon (`architecture.md:81-94`; RI-6 parked)
 - **D4 (owner, 2026-11-28): opening on Linux.** `o` and `e` (no editor set) run `xdg-open <path>`; an `editor` set runs that command through `gtk-launch`/the `.desktop` it names, or as a program on `PATH`, with the path as one argument; `E` opens the parent folder (`xdg-open <parent>`), since Linux has no standard reveal; `O` lists the apps for the file's MIME type from `gio mime <type>` (falling back to `xdg-mime query default <type>` and the `.desktop` files in the XDG data dirs), plus the owner's `open_with`, then the file manager last. A missing `xdg-open` or `gio` gives a footer notice. Argv only, no shell, as on macOS.
 - **D5 (owner, 2026-11-28): the Trash per platform.** The link refusal stays on macOS only (Finder's -5000); on Linux a link goes to the freedesktop Trash. "Put Back" copy names the platform's restore ("Put Back" on macOS, "Restore" in the file manager on Linux).
 - **D6 (owner, 2026-11-28): `:settings` opens the Settings page** on every terminal (and `:set`), so a terminal without the kitty protocol can reach it; `Ctrl+,` stays.
-- **D7 (owner, 2026-11-28): distribution.** Release archives per target (`fmc-X-<triple>.tar.gz` and `.sha256`); one Homebrew formula with `on_macos`/`on_linux` and `on_arm`/`on_intel` blocks; `.deb` and `.rpm` for both Linux targets, built in CI with `cargo-deb` and `cargo-generate-rpm` (build tools, not dependencies) and attached to the release; `install.sh` at the repository root picks the archive by `uname`, verifies its sha256, and installs to `~/.local/bin` (or `$INSTALL_DIR`), never with `sudo` itself.
+- **D7 (owner, 2026-11-28): distribution.** Release archives per target (`fmc-X-<triple>.tar.gz` and `.sha256`); one Homebrew formula with `on_macos`/`on_linux` and `on_arm`/`on_intel` blocks; `.deb` and `.rpm` for both Linux targets, built in CI with `cargo-deb` and `cargo-generate-rpm` (build tools, not dependencies) and attached to the release; the install script is D13.
 - **D10 (owner, 2026-11-28): a Nix flake on the release binaries.** `flake.nix` and `flake.lock` at the repository root expose `packages.<system>.default` (and `apps`) for `aarch64-darwin`, `x86_64-darwin`, `x86_64-linux`, and `aarch64-linux`, each fetching that release's archive by URL and hash; Linux uses `autoPatchelfHook` for the glibc interpreter. `nix run github:riipandi/fmc` and `nix profile install github:riipandi/fmc` work. The release step updates the version and the four hashes (`packaging/nix/` holds the script, or the `ship` skill's release reference does it), and CI runs `nix flake check` and `nix build` on a Linux runner. Rejected: building from source in Nix (zig 0.17 and the native library inside the Nix sandbox; long builds); a nixpkgs submission (later, external review).
 - **D11 (owner, 2026-11-28): AUR `fmc-bin`, published from CI.** `packaging/aur/PKGBUILD` (and `.SRCINFO`) install the release binary for `x86_64` and `aarch64`, with the licences and docs; on each release, a CI job renders the version and sha256 sums and pushes to `ssh://aur@aur.archlinux.org/fmc-bin.git` with the owner's `AUR_SSH_KEY` secret (the owner creates the AUR account, the package base, and the secret). CI validates the PKGBUILD in an `archlinux` container (`makepkg --printsrcinfo`, `namcap`) before pushing. Rejected: manual publishing; a from-source `fmc` package (zig and rust in `makedepends`, long builds).
-- **D12 (owner, 2026-11-28): packaging files live in a new top-level `packaging/`** — `packaging/aur/`, `packaging/homebrew/` (the formula template the release fills), `packaging/nix/` (the hash update script), and the `.deb`/`.rpm` metadata if it does not fit in `Cargo.toml`'s `[package.metadata.deb]` and `[package.metadata.generate-rpm]`. `flake.nix` and `install.sh` stay at the root, where their tools expect them.
+- **D12 (owner, 2026-11-28): packaging files live in a new top-level `packaging/`** — `packaging/aur/`, `packaging/homebrew/` (the formula template the release fills), `packaging/nix/` (the hash update script), and the `.deb`/`.rpm` metadata if it does not fit in `Cargo.toml`'s `[package.metadata.deb]` and `[package.metadata.generate-rpm]`. `flake.nix` stays at the root, where Nix expects it; the install script is `scripts/install.sh` (D13).
+- **D13 (owner, 2026-11-28): `scripts/install.sh` with stable, canary, and a pinned version**, modelled on riipandi/elph's `scripts/install.sh`. Used as `curl -fsSL https://raw.githubusercontent.com/riipandi/fmc/main/scripts/install.sh | bash`, with `bash -s -- --canary` or `--version 0.10.0`. It detects the OS (`uname -s`: Darwin, Linux; anything else, including Windows shells, exits with a clear message) and the CPU (`uname -m`: `x86_64`/`amd64`, `aarch64`/`arm64`; anything else exits), maps them to the release triple, resolves the release (stable: the latest non-pre-release `v*`; canary: the newest `v*-canary.*` pre-release; a version: `v<version>`, with or without the `v`), downloads the archive and its `.sha256` with `curl` (or `wget`), verifies with `shasum -a 256` or `sha256sum`, and installs `fmc` to `~/.local/bin` (`--install-dir`), warning when that folder is not on `PATH`. Options: `--version`, `--canary`, `--install-dir`, `--dry-run`, `--help`; env `FMC_VERSION`, `FMC_CANARY`, `FMC_INSTALL_DIR`; `NO_COLOR` respected. Never `sudo`. CI runs it on every runner in `--dry-run` and for real into a temp dir. Rejected: `install.sh` at the root.
+- **D14 (owner, 2026-11-28): canary releases roll from `main`.** A workflow on each push to `main` that changes shipped paths (the CI path filter's Rust set) builds the four targets and publishes a pre-release `vX.Y.Z-canary.N`: `X.Y.Z` is the next minor after `Cargo.toml`'s version, `N` the workflow run number; its notes are the `[Unreleased]` changelog section. Only the newest 5 canaries are kept (older pre-releases and their tags deleted by the workflow). Homebrew, `.deb`, `.rpm`, AUR, and Nix follow stable releases only. Rejected: canary tags cut by hand.
 - **D8 (agent, 2026-11-28): the licence graph covers all four triples.** `deny.toml` and `about.toml` list the four targets; the notices file is generated per target or once over all four.
 - **D9 (agent, 2026-11-28): the native library is built once per release on one macOS runner** for all four targets (as upstream does) and passed to the four build jobs as an artifact, cached by version and zig version; CI on pull requests builds it per job from the cache.
 
 ### Execution rules
 
-- **Execution waits for the owner's go-ahead.** `install.sh`, `flake.nix`, `flake.lock`, and `packaging/` are new top-level entries; D7, D10, D11, and D12 are the owner's approval of them. Packaging tools (cargo-zigbuild, cargo-deb, cargo-generate-rpm, nix, makepkg) run only in CI.
+- **Execution waits for the owner's go-ahead.** `flake.nix`, `flake.lock`, and `packaging/` are new top-level entries (the install script lives in `scripts/`); D7, D10, D11, and D12 are the owner's approval of them. Packaging tools (cargo-zigbuild, cargo-deb, cargo-generate-rpm, nix, makepkg) run only in CI.
 - **Every commit ends with** `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`; comments never cite a plan, roadmap entry, decision ID, or doc file.
 - **No new crate dependency.** `cfg(target_os)` splits the launch code; Linux paths use std and external tools only.
 - **Live runs:** macOS in Rex as before; Linux in CI (`ubuntu-24.04` and `-arm`) with `tests/cli.rs` and a scripted smoke run (`fmc --version`, a PTY start and quit); the owner checks a real Linux desktop.
@@ -84,7 +86,7 @@ fmc runs only on macOS with Apple silicon (`architecture.md:81-94`; RI-6 parked)
 3. **Opening on Linux** — `services/launch.rs` split by `cfg(target_os)` (D4); the Linux app list parser pure and tested with sample `gio mime` and `.desktop` text; the Finder wording in `settings.rs` per platform. Tests run on both OSes in CI. Records: `architecture.md`, `docs/usage.md`, `docs/configuration.md` (`editor` on Linux). _Commit: `feat(open): open files and folders on Linux`._
 4. **Trash and `:settings`** — D5 and D6, with tests; `docs/keymaps.md` (`:settings`), `docs/usage.md`. _Commit: `feat: the Trash per platform, and :settings`._
 5. **Release archives** — `release.yml` builds the four archives (D3, D9), the tag check unchanged, the notes from the changelog; a `workflow_dispatch` dry run that builds without publishing. Validation: the dry run produces four archives; each `--version` runs on its runner. _Commit: `ci(release): an archive for every target`._
-6. **Distribution** — `.deb` and `.rpm` jobs (D7); `packaging/homebrew/fmc.rb` (four URLs, `on_macos`/`on_linux`, `on_arm`/`on_intel`) and the release step that fills it; `install.sh` with a test in CI (install into a temp dir on each runner, run `fmc --version`); `flake.nix` with `nix flake check` and `nix build` in CI (D10); `packaging/aur/PKGBUILD` with the `archlinux` container check and the publish job, skipped until `AUR_SSH_KEY` exists (D11); the `ship` skill's `references/release.md` and `docs/development.md` (Releasing) updated for every channel. _Commit: `feat(dist): Homebrew on Linux, .deb, .rpm, Nix, AUR, and install.sh`._
+6. **Distribution** — `.deb` and `.rpm` jobs (D7); the canary workflow (D14); `packaging/homebrew/fmc.rb` (four URLs, `on_macos`/`on_linux`, `on_arm`/`on_intel`) and the release step that fills it; `scripts/install.sh` (D13) with a test in CI on each runner: `--dry-run` for stable, canary, and a version, then a real install into a temp dir and `fmc --version`; `flake.nix` with `nix flake check` and `nix build` in CI (D10); `packaging/aur/PKGBUILD` with the `archlinux` container check and the publish job, skipped until `AUR_SSH_KEY` exists (D11); the `ship` skill's `references/release.md` and `docs/development.md` (Releasing) updated for every channel. _Commit: `feat(dist): Homebrew on Linux, .deb, .rpm, Nix, AUR, canary builds, and the install script`._
 7. **Docs sync, agent docs sync, ledger close, handover** — `README.md`, `docs/install.md`, `docs/development.md`, `PRODUCT.md`, `architecture.md` (the platform record replaced), `rules.md`, `shape.md`, roadmap RI-6 to `landed` (Windows stays parked as its own entry), the plan archived, a handover. _Commit: `docs: fmc runs on macOS Intel and Linux`._
 8. **Final validation** — the matrix; the release dry run's four archives; the owner installs on Linux. _Commit: none when green._
 
@@ -97,7 +99,7 @@ fmc runs only on macOS with Apple silicon (`architecture.md:81-94`; RI-6 parked)
 | Native lib | `opentui-native.sh <target>` for four targets | Four archives |
 | CLI | `tests/cli.rs` on each runner | Pass |
 | Release | `release.yml` dry run | Four archives, each `--version` |
-| Packages | `.deb`/`.rpm` install in a container on CI; `install.sh` into a temp dir; `nix build` and `nix run . -- --version`; `makepkg` in an `archlinux` container | `fmc --version` on each |
+| Packages | `.deb`/`.rpm` install in a container on CI; `scripts/install.sh` (stable, canary, a version) into a temp dir; `nix build` and `nix run . -- --version`; `makepkg` in an `archlinux` container | `fmc --version` on each |
 | Live | Rex on macOS; owner on a Linux desktop (open, trash, clipboard, images) | As D4 to D6 |
 
 ### Out of scope
