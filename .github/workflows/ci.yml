@@ -59,8 +59,20 @@ jobs:
   rust:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
-    # fmc supports macOS on Apple silicon only.
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            runner: macos-15
+          - target: x86_64-apple-darwin
+            runner: macos-15-intel
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-24.04
+          - target: aarch64-unknown-linux-gnu
+            runner: ubuntu-24.04-arm
+    name: rust (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -81,7 +93,7 @@ jobs:
 
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
-          tool: just,cargo-deny
+          tool: just,cargo-deny,cargo-zigbuild
 
       - name: Restore the OpenTUI native library
         id: native
@@ -90,15 +102,29 @@ jobs:
           path: ~/.cache/fmc/opentui-native/${{ env.OPENTUI_VERSION }}
           key: opentui-native-${{ env.OPENTUI_VERSION }}-zig${{ env.ZIG_VERSION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/opentui-native.sh') }}
 
-      # Zig is needed only to build the library on a cache miss (`just verify` runs scripts/opentui-native.sh).
+      # Zig builds the native library on a cache miss and links the glibc floor below, so it is always installed.
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
-        if: steps.native.outputs.cache-hit != 'true'
         with:
           version: ${{ env.ZIG_VERSION }}
           use-cache: false
 
       - name: Verify
         run: just verify
+
+      # The release binary links glibc 2.17 through zig (D2); this build proves the link and the symbol floor.
+      - name: Check the glibc floor
+        if: runner.os == 'Linux'
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          cargo zigbuild --target "$TARGET.2.17"
+          bin="target/$TARGET/debug/fmc"
+          top=$(objdump -T "$bin" | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -V | tail -1)
+          echo "highest glibc symbol version: $top"
+          if [ "$(printf '%s\n%s\n' "$top" 2.17 | sort -V | tail -1)" != 2.17 ]; then
+            echo "error: $bin needs glibc $top, above the 2.17 floor" >&2
+            exit 1
+          fi
 
   markdown:
     needs: changes

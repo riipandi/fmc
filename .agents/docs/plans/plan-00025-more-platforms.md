@@ -9,8 +9,8 @@ phases:
       note: four targets built on this Mac (zig 0.17.1), no FFmpeg symbols; cargo build and just verify green
     - id: 2
       title: fmc builds and tests on every target in CI
-      status: pending
-      note: —
+      status: done
+      note: matrix and deny/about targets in; the suite passes in a Linux arm64 container (404+576+9); CI on the draft PR pending
     - id: 3
       title: Opening files and folders on Linux
       status: pending

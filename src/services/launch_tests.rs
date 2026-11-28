@@ -55,6 +55,7 @@ fn a_listing_with_no_apps_is_empty() {
 }
 
 #[test]
+#[cfg(target_os = "macos")]
 fn the_script_lists_well_formed_lines_for_a_text_file() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("Hogwarts.txt");
@@ -65,6 +66,7 @@ fn the_script_lists_well_formed_lines_for_a_text_file() {
 }
 
 #[test]
+#[cfg(target_os = "macos")]
 fn a_path_with_shell_syntax_is_only_a_path() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("Hogwarts \"$(touch PWNED)\".txt");
