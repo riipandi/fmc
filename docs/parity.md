@@ -88,7 +88,7 @@ fmc is a port of [Scouter](https://github.com/indrazm/scouter), a read-only term
 
 ## Opening in other apps
 
-- fmc opens a file or folder in another app. `o` uses the app macOS picks for it, `O` lists the apps that open it, `e` opens the folder in the editor set in the settings, and `E` shows the row in Finder. Scouter has none of these: it spawns only `pbcopy` and `git`. Every launch goes through `/usr/bin/open` (see [Usage](usage.md#opening-in-other-apps) and `architecture.md`, "Approved deviation: files and folders open in other apps").
+- fmc opens a file or folder in another app. `o` uses the app macOS picks for it, `O` lists the apps that open it, `e` opens the folder in the editor set in the settings, and `E` shows the row in Finder. Scouter has none of these: it spawns only `pbcopy` and `git`. Every launch goes through `/usr/bin/open` on macOS and through `xdg-open` and `gtk-launch` on Linux (see [Usage](usage.md#opening-in-other-apps) and `architecture.md`, "Approved deviation: files and folders open in other apps"). On Linux, `E` opens the row's folder, since the file manager has no selection to show.
 - The `O` picker's rows, and its Finder row, which is always last, are fmc's own (`architecture.md`, "Approved deviation: `open_with` in settings.json and the Open With picker").
 
 ## Help

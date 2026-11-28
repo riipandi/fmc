@@ -13,6 +13,8 @@ use fmc::overlay::Stop;
 use opentui::testing::TestApp;
 use tempfile::TempDir;
 
+use fmc::settings::FILE_MANAGER;
+
 use super::*;
 
 /// A folder that holds `names` (a name ending in `/` is a folder), browsed on a 120 by 40 screen with its listing read and
@@ -402,12 +404,13 @@ fn the_menu_on_a_file_row_lists_the_acts_with_paste_disabled_until_a_copy() {
     b.app.press("space");
     let items = b.menu().expect("the menu opens");
     let labels: Vec<(&str, bool)> = items.iter().map(|(label, on)| (label.as_str(), *on)).collect();
+    let show = format!("Show in {FILE_MANAGER}");
     assert_eq!(
         labels,
         [
             ("Open", true),
             ("Open With…", true),
-            ("Show in Finder", true),
+            (show.as_str(), true),
             ("New file…", true),
             ("New folder…", true),
             ("Rename…", true),

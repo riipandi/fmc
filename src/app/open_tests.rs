@@ -12,6 +12,8 @@ use fmc::overlay::Overlay;
 use fmc::reader::associations::OpenWith;
 
 use crate::app::reader::Shown;
+use crate::services::launch::FILE_MANAGER_LABEL;
+use fmc::settings::FILE_MANAGER;
 
 use super::*;
 
@@ -196,7 +198,7 @@ fn e_opens_the_browsed_folder_in_the_editor_the_settings_name() {
 fn capital_e_shows_the_selected_file_in_finder() {
     let b = opening(&["Gringotts.md"]);
     b.app.press("E");
-    b.await_footer("Showed Gringotts.md in Finder.");
+    b.await_footer(&format!("Showed Gringotts.md in {FILE_MANAGER}."));
 }
 
 #[test]
@@ -207,7 +209,7 @@ fn the_menu_show_in_finder_row_reveals_the_row() {
     b.app.press("down");
     b.app.press("down");
     b.app.press("return");
-    b.await_footer("Showed Gringotts.md in Finder.");
+    b.await_footer(&format!("Showed Gringotts.md in {FILE_MANAGER}."));
 }
 
 /// The labels of the open menu's rows, in item order; `None` when no menu is open.
@@ -241,7 +243,7 @@ fn the_picker_lists_the_configured_apps_then_the_listed_ones_then_finder_once() 
     // Zed is configured, so the list's Zed is dropped; the default comes first in the list; Finder is last.
     assert_eq!(
         menu_labels(&b),
-        Some(vec!["Zed".into(), "Typora".into(), "Pensieve (default)".into(), "Finder".into()])
+        Some(vec!["Zed".into(), "Typora".into(), "Pensieve (default)".into(), FILE_MANAGER_LABEL.into()])
     );
 }
 
@@ -250,14 +252,14 @@ fn the_picker_keeps_finder_when_the_listing_is_empty_or_fails() {
     let silent = opening(&["Sirius-Silent.md"]);
     silent.app.press("O");
     await_picker(&silent);
-    assert_eq!(menu_labels(&silent), Some(vec!["Finder".into()]));
+    assert_eq!(menu_labels(&silent), Some(vec![FILE_MANAGER_LABEL.into()]));
 
     let unlisted = opening(&["Dobby-Unlisted.md"]);
     unlisted.app.press("O");
     let failed = unlisted.app.wait_until(Duration::from_secs(5), || unlisted.footer().is_some_and(|m| m.error));
     assert!(failed, "the listing failure does not reach the footer");
     await_picker(&unlisted);
-    assert_eq!(menu_labels(&unlisted), Some(vec!["Finder".into()]));
+    assert_eq!(menu_labels(&unlisted), Some(vec![FILE_MANAGER_LABEL.into()]));
 }
 
 #[test]
@@ -265,11 +267,11 @@ fn a_folder_opens_the_same_picker_and_finder_opens_the_folder_in_finder() {
     let b = opening(&["Hogwarts/"]);
     b.app.press("O");
     await_picker(&b);
-    assert_eq!(menu_labels(&b), Some(vec!["Pensieve (default)".into(), "Zed".into(), "Finder".into()]));
+    assert_eq!(menu_labels(&b), Some(vec!["Pensieve (default)".into(), "Zed".into(), FILE_MANAGER_LABEL.into()]));
     b.app.press("down");
     b.app.press("down");
     b.app.press("return");
-    b.await_footer("Opened Hogwarts in Finder.");
+    b.await_footer(&format!("Opened Hogwarts in {FILE_MANAGER}."));
 }
 
 #[test]

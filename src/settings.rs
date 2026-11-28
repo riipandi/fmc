@@ -9,6 +9,10 @@ use crate::text::display_label;
 use crate::theme::catalog::{DEFAULT_THEME, Theme, slot_ids};
 use crate::theme::{Mode, ModeChoice};
 
+/// The file manager that `E`, the folder rows, and the settings' wording name: Finder on macOS, where it is the
+/// app's name, and the file manager elsewhere.
+pub const FILE_MANAGER: &str = if cfg!(target_os = "linux") { "the file manager" } else { "Finder" };
+
 pub const AUTO_PREVIEW: bool = true;
 pub const SIDEBAR_JUMP: u32 = 2;
 pub const READER_JUMP: u32 = 5;
@@ -23,7 +27,7 @@ pub struct Settings {
     pub reader_jump: u32,
     pub git_gutter: bool,
     pub file_associations: Associations,
-    /// An app's name or path that `e` opens the folder with; empty opens the folder in Finder.
+    /// An app's name or path that `e` opens the folder with; empty opens the folder in the file manager.
     pub editor: String,
     /// The apps the Open With picker offers for a file, by the pattern that wins for it.
     pub open_with: OpenWith,
@@ -185,7 +189,7 @@ pub fn schema() -> String {
     );
     properties.insert(
         "editor".into(),
-        json!({ "type": "string", "default": "", "description": "An app name or path, such as Zed or /Applications/Zed.app, that e opens the folder with. Empty opens the folder in Finder." }),
+        json!({ "type": "string", "default": "", "description": format!("An app name or path, such as Zed or /Applications/Zed.app, that e opens the folder with. Empty opens the folder in {FILE_MANAGER}.") }),
     );
     properties.insert(
         "open_with".into(),
@@ -263,16 +267,17 @@ fn associations(object: &Map<String, Value>, notices: &mut Vec<String>) -> Assoc
     table
 }
 
-/// `editor`: the app `e` opens the folder with, as `open -a` takes it. Empty, the default, opens the folder in Finder. Any
+/// `editor`: the app `e` opens the folder with, as `open -a` takes it. Empty, the default, opens the folder in the file
+/// manager. Any
 /// other value is kept as written; `open` reports an app it cannot find.
 fn editor(object: &Map<String, Value>, notices: &mut Vec<String>) -> String {
     match field(object, "editor") {
         None => String::new(),
         Some(Value::String(app)) => app.clone(),
         Some(_) => {
-            notices.push(
-                "settings.json: editor must be an app name or path, a string; the folder opens in Finder.".into(),
-            );
+            notices.push(format!(
+                "settings.json: editor must be an app name or path, a string; the folder opens in {FILE_MANAGER}."
+            ));
             String::new()
         }
     }

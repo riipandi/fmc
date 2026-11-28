@@ -13,8 +13,8 @@ phases:
       note: matrix and deny/about targets in; the suite passes in a Linux arm64 container (404+576+9); CI on the draft PR pending
     - id: 3
       title: Opening files and folders on Linux
-      status: pending
-      note: —
+      status: done
+      note: launch split by cfg (macos.rs, linux.rs); pure parsers tested on every host; the Linux suite passes in a container (994 tests); the owner checks a desktop
     - id: 4
       title: The Trash rules per platform, and `:settings`
       status: pending

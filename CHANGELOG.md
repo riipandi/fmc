@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Files and folders open in other apps on Linux: `o` and `e` run `xdg-open`, `E` opens the row's folder, and `O` lists the apps that open a file from `gio mime`. A `.desktop` app in the `editor` or `open_with` settings starts through `gtk-launch`.
+
 ## [0.11.0] - 2026-11-28
 
 fmc highlights Dockerfiles, Makefiles, CMake, git and EditorConfig files, `.env` files, common config formats, and C++, C#, Ruby, PHP, Kotlin, Swift, and Dart.

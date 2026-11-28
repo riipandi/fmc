@@ -15,7 +15,7 @@ fmc reads one optional settings file when it starts. The [Settings page](usage.m
 | `reader_jump` | whole number, 1 or more | `5` | How many lines `[` and `]` scroll the reader. |
 | `git_gutter` | `true` or `false` | `true` | Whether the reader marks the lines of a file in a git repository that differ from `HEAD`: in a strip left of the line numbers, and beside the changed blocks of the rendered Markdown view. |
 | `file_associations` | object of pattern to filetype name | none | Which filetype a file is highlighted as, and whether `m` renders it as Markdown. See [File associations](#file-associations). |
-| `editor` | string: an app name or an app path | `""` | The app `e` opens the browsed folder with. Empty opens the folder in Finder. See [Opening in other apps](#opening-in-other-apps). |
+| `editor` | string: an app name or an app path | `""` | The app `e` opens the browsed folder with. Empty opens the folder in Finder (the file manager on Linux). See [Opening in other apps](#opening-in-other-apps). |
 | `open_with` | object of pattern to a list of app names or `.app` paths | none | The apps the Open With picker (`O`) offers first for a file that matches the pattern. See [Opening in other apps](#opening-in-other-apps). |
 | `find_mode` | `"substring"` or `"fuzzy"` | `"substring"` | How the file finder matches names when it opens. `Ctrl+F` in the finder flips it, and the choice is kept in `meta/state.json`, which wins over this setting once it holds one. See [Finder](#finder) and [Remembered state](#remembered-state). |
 | `theme_mode` | `"auto"`, `"dark"`, or `"light"` | `"auto"` | Which palette to show. `auto` follows the terminal's background; `dark` and `light` force one. See [Themes](#themes). |
@@ -139,8 +139,8 @@ A theme file is strict JSON, with no comments:
 }
 ```
 
-- `editor` is an app name or an app path, passed to `open -a`. Empty, the default, opens the folder in Finder. An app that is not installed shows the reason `open` gives in the footer.
-- `open_with` takes the patterns of [File associations](#file-associations): the one pattern that `file_associations` would pick for a file gives its apps. The picker lists those apps first, then the apps macOS lists for the file (the default marked), then Finder, which is always last.
+- `editor` is an app name or an app path, passed to `open -a` on macOS. On Linux it is a `.desktop` file (its name or path, as `gtk-launch` takes it) or a program on `PATH`, which gets the folder as its one argument. Empty, the default, opens the folder in Finder (the file manager on Linux). An app that is not installed shows the reason the launcher gives in the footer.
+- `open_with` takes the patterns of [File associations](#file-associations): the one pattern that `file_associations` would pick for a file gives its apps. The picker lists those apps first, then the apps the platform lists for the file (the default marked), then Finder (the file manager on Linux), which is always last.
 - An entry that does not parse, a value that is not a list, and an item that is not a non-empty text is skipped with a notice that names its pattern. The rest of the file still applies.
 - Neither key is on the Settings page. Edit them by hand; fmc reads them at start.
 

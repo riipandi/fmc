@@ -101,15 +101,15 @@ There is no undo beyond the Trash. `r`, `R`, and `a` work on one row; the copy, 
 
 ## Opening in other apps
 
-fmc hands a file or a folder to macOS, and the app that opens it does what it does with the file. fmc writes nothing.
+fmc hands a file or a folder to the platform's launcher (macOS, or Linux through `xdg-open`), and the app that opens it does what it does with the file. fmc writes nothing.
 
-- `o` opens the selected row, or the file in the reader, with the app macOS picks for it. A folder opens in Finder. A file fmc cannot show, such as a binary, shows a notice that names this key.
-- `O` opens a picker. It lists the apps set for the file in [`open_with`](configuration.md#opening-in-other-apps), then the apps macOS lists for it (the default is marked), then Finder. Finder is always last: it reveals a file and opens a folder. Enter opens the file with the row you pick, and Esc closes the picker with nothing opened. A long list scrolls with the arrows or `j` and `k`.
-- `e` opens the browsed folder in the editor that [`editor`](configuration.md#opening-in-other-apps) names, or in Finder when `editor` is empty.
-- `E` shows the selected row, or the file in the reader, in Finder, selected in its folder.
+- `o` opens the selected row, or the file in the reader, with the app the platform picks for it. A folder opens in Finder (the file manager on Linux). A file fmc cannot show, such as a binary, shows a notice that names this key.
+- `O` opens a picker. It lists the apps set for the file in [`open_with`](configuration.md#opening-in-other-apps), then the apps the platform lists for it (the default is marked), then Finder (the file manager on Linux). Finder is always last: it reveals a file and opens a folder. Enter opens the file with the row you pick, and Esc closes the picker with nothing opened. A long list scrolls with the arrows or `j` and `k`.
+- `e` opens the browsed folder in the editor that [`editor`](configuration.md#opening-in-other-apps) names, or in Finder (the file manager on Linux) when `editor` is empty.
+- `E` shows the selected row, or the file in the reader, in Finder, selected in its folder. On Linux there is no selection in the file manager: `E` opens the row's folder instead.
 - `Space` opens the menu with these actions: Open, Open With…, and Show in Finder on a row, and Open Folder in Editor on empty space.
 
-A launch reports in the footer: `Opened <name>.` when it works, or the reason macOS gives when it does not.
+A launch reports in the footer: `Opened <name>.` when it works, or the reason the launcher gives when it does not. On Linux, a missing `xdg-open` or `gio` is named in the footer.
 
 ## Help
 

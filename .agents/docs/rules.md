@@ -33,13 +33,14 @@ The file-manager operations (plan-00012) are fmc's only writes to the user's fil
 
 ## Launches
 
-fmc hands a file or folder to macOS through `services/launch.rs`, the only place that starts another app (plan-00017, D1 to D3; `architecture.md`, "Approved deviation: files and folders open in other apps").
+fmc hands a file or folder to the platform's launcher through `services/launch.rs`, the only place that starts another app (plan-00017, D1 to D3; plan-00025, D4; `architecture.md`, "Approved deviation: files and folders open in other apps"). macOS uses `services/launch/macos.rs`; Linux uses `services/launch/linux.rs`; `cfg!` picks one, and both compile on every host.
 
-- **Two programs, and only these.** `/usr/bin/open` for every launch and `/usr/bin/osascript` for the picker's app list. Git stays the other subprocess (`services/git.rs`). Both run with argv only, never through a shell, with stdin null and the output captured, so nothing reaches the terminal.
-- **A path follows `--`.** Every `open` call puts the target after `--`, so a name that starts with `-` is never read as a flag. The target is the path as the tree or the reader holds it.
-- **Paths are data.** The app list comes from one constant script (`APPS_SCRIPT`), which reads its path from `argv[0]` and builds no script text from it. A value from `editor` or `open_with` reaches `open -a` as one argument. Nothing a user types is parsed as code.
+- **Programs, and only these.** macOS: `/usr/bin/open` for every launch and `/usr/bin/osascript` for the picker's app list. Linux: `xdg-open` for a file or folder, `gtk-launch` for a `.desktop` app, and `xdg-mime` and `gio mime` for the picker's list. Git stays the other subprocess (`services/git.rs`). Every program runs with argv only, never through a shell.
+- **Stdio is decided per platform.** A macOS launch captures its output, so nothing reaches the terminal. A Linux launch sets stdio to null: a launched app keeps the stdio it is given, and a captured pipe would hold the worker until the app quits (`architecture.md`, "Linux launches").
+- **A path follows `--`, or is the last argument.** Every `open` call puts the target after `--`, so a name that starts with `-` is never read as a flag. The Linux programs take the target as their last argument, and fmc's paths are absolute where the launcher reads them as options (`std::path::absolute` for the MIME query).
+- **Paths are data.** The macOS app list comes from one constant script (`APPS_SCRIPT`), which reads its path from `argv[0]` and builds no script text from it. A value from `editor` or `open_with` reaches the launcher as one argument, `open -a` on macOS and `gtk-launch` or a program on Linux. Nothing a user types is parsed as code.
 - **A launch never blocks input.** It runs on a worker (`services::spawn`) and answers with an `Event`; the footer shows the answer. A launch writes no file.
-- **Tests never start an app.** The launcher and the app list are stood in (`app/open.rs`, `launch` and `list`), as the Trash is in the write tests. The argv builder and the parser are tested directly, and one test runs the script on a file with a hostile name.
+- **Tests never start an app.** The launcher and the app list are stood in (`app/open.rs`, `launch` and `list`), as the Trash is in the write tests. The argv builders and the parsers are tested directly, on every host, and one macOS test runs the script on a file with a hostile name.
 
 ## Where a fact lives
 

@@ -1678,9 +1678,19 @@ Consequences:
 
 - (positive) The apps are the ones macOS already offers, through Launch Services, so fmc keeps no list of its own.
 - (positive) Paths, app names, and the editor value reach `open` as argv, and the script takes its path as data; a test runs the script on a file whose name holds `$(touch …)` and checks that nothing runs (`services/launch_tests.rs`).
-- (negative) The launches are macOS only, as the rest of the file operations are (RI-6 stays out of scope).
+- (negative) The launches are macOS and Linux only; Windows stays out of scope (RI-6), as the rest of the file operations are.
 - (negative) `o` cannot name the app it used, so its footer has no app name.
 - (negative) The picker reads Launch Services at each `O` on a worker, about 0.1 s, and does not cache the list.
+
+Amended (plan-00025, D4; owner, 2026-11-28): Linux launches, in `services/launch/linux.rs`. `o` and `e` run `xdg-open <path>`, and `E` runs `xdg-open <parent>`, since Linux has no standard reveal. An `editor` value or a picker row that names a `.desktop` file (its id or its path) runs `gtk-launch <id> <path>`; any other value is a program on `PATH` that gets the path as its one argument. `O` lists the apps for the file's MIME type (`xdg-mime query filetype`) from `gio mime <type>`, in macOS's order: the default first, then the rest by name. Without `gio`, or when it fails, the `.desktop` files of the XDG application folders that name the type stand in, with `xdg-mime query default` as the default. Every program runs with argv only, and no shell.
+
+A Linux launch captures no output: a launched app keeps the stdio it is given, so a captured pipe would hold the worker until that app quits. The launcher is waited for up to 15 s and its exit status is the answer (`run`). A missing `xdg-open` or `gio` is a footer notice.
+
+Consequences:
+
+- (positive) The same picker, footer, and menu serve both platforms; only the argv and the listing differ, and both sets of argv and parsers are tested on every host (`services/launch_tests.rs`).
+- (negative) Linux has no selection in the file manager, so `E` opens the folder rather than selecting the file.
+- (negative) The app list depends on the desktop's MIME database and on `gio`; a desktop without either gets the fallback list, which can differ.
 
 Alternatives considered:
 
