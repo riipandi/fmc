@@ -1,5 +1,5 @@
 ---
-status: awaiting-approval
+status: in-progress
 created: 2026-11-28T19:59:42+07:00
 updated: 2026-11-28T20:07:13+07:00
 phases:
@@ -73,7 +73,7 @@ fmc runs only on macOS with Apple silicon (`architecture.md:81-94`; RI-6 parked)
 
 ### Execution rules
 
-- **Execution waits for the owner's go-ahead.** `flake.nix`, `flake.lock`, and `packaging/` are new top-level entries (the install script lives in `scripts/`); D7, D10, D11, and D12 are the owner's approval of them. Packaging tools (cargo-zigbuild, cargo-deb, cargo-generate-rpm, nix, makepkg) run only in CI.
+- **The owner gave the go-ahead for all phases in order on 2026-11-28, with D8 and D9 as written.** `flake.nix`, `flake.lock`, and `packaging/` are new top-level entries (the install script lives in `scripts/`); D7, D10, D11, and D12 are the owner's approval of them. Packaging tools (cargo-zigbuild, cargo-deb, cargo-generate-rpm, nix, makepkg) run only in CI.
 - **Every commit ends with** `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`; comments never cite a plan, roadmap entry, decision ID, or doc file.
 - **No new crate dependency.** `cfg(target_os)` splits the launch code; Linux paths use std and external tools only.
 - **Live runs:** macOS in Rex as before; Linux in CI (`ubuntu-24.04` and `-arm`) with `tests/cli.rs` and a scripted smoke run (`fmc --version`, a PTY start and quit); the owner checks a real Linux desktop.
