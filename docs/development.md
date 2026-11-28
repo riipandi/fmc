@@ -95,13 +95,13 @@ Open fmc on the same folder in a terminal of the same size, press the same keys,
 
 ## Releasing
 
-A release is a version number, a changelog section, and a tag. The tag starts the `release` workflow, which builds the macOS archive and publishes the GitHub Release.
+A release is a version number, a changelog section, and a tag. The tag starts the `release` workflow, which builds an archive for each target (macOS on Apple silicon and Intel, Linux on x86_64 and aarch64) and publishes the GitHub Release. A manual run of the workflow (`gh workflow run release.yml --ref <branch>`) builds the same archives and uploads them as artifacts, without publishing.
 
 1. Set the new version in `version` under `[package]` in `Cargo.toml`, for example `0.1.1`. Run `cargo build` so `Cargo.lock` takes the same version.
 2. In `CHANGELOG.md`, move the entries under `## [Unreleased]` into a new section, `## [0.1.1] - YYYY-MM-DD`. Keep an empty `## [Unreleased]` above it, and update the compare and tag links at the bottom. The workflow uses that section as the release notes, so it must make sense on its own.
 3. Run `just verify`, then commit `Cargo.toml`, `Cargo.lock`, and `CHANGELOG.md`.
 4. Merge the change into `main`.
 5. On `main`, create the tag and push it: `git tag v0.1.1` and `git push origin v0.1.1`.
-6. The `release` workflow stops unless the tag matches the version in `Cargo.toml` and the changelog has a `## [0.1.1]` section. When it passes, it builds `fmc-0.1.1-aarch64-apple-darwin.tar.gz` and its `.sha256` file, and creates the GitHub Release with both and the notes.
+6. The `release` workflow stops unless the tag matches the version in `Cargo.toml` and the changelog has a `## [0.1.1]` section. When it passes, it builds `fmc-0.1.1-<target>.tar.gz` and its `.sha256` file for each of the four targets, and creates the GitHub Release with them and the notes.
 7. Update the Homebrew formula in `riipandi/homebrew-tap`, file `Formula/fmc.rb`: its `version`, its `url` (the new archive), and its `sha256` (the value in the `.sha256` file). The release does not do this yet. Automation needs a `HOMEBREW_TAP_TOKEN` secret in this repository, which is not set up.
 8. Install from the tap on a clean Mac, or from the archive, and run `fmc --version`.

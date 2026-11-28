@@ -21,8 +21,8 @@ phases:
       note: the link refusal is macOS only; the restore copy per platform; `:settings` and `:set` open the page; live run on macOS (open, close, quit); Linux container suite green
     - id: 5
       title: Release archives for every target
-      status: pending
-      note: —
+      status: in-progress
+      note: the workflow is written and the Mac gates pass; the workflow_dispatch dry run is pending
     - id: 6
       title: Homebrew for macOS and Linux, .deb, .rpm, Nix, AUR, canary builds, and the install script
       status: pending
