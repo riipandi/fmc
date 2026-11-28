@@ -1,7 +1,7 @@
 [private]
 app_bin := "fmc"
 
-[doc('Build the OpenTUI native library without video (cached per version)')]
+[doc('Build the OpenTUI native library without video for a target (default: the host; cached per version and target)')]
 [group('development')]
 native *args:
     @scripts/opentui-native.sh {{ args }}

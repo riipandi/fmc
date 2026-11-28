@@ -1,12 +1,12 @@
 ---
 status: in-progress
 created: 2026-11-28T19:59:42+07:00
-updated: 2026-11-28T20:07:13+07:00
+updated: 2026-11-28T22:00:00+07:00
 phases:
     - id: 1
       title: The native library builds for every target
-      status: pending
-      note: —
+      status: done
+      note: four targets built on this Mac (zig 0.17.1), no FFmpeg symbols; cargo build and just verify green
     - id: 2
       title: fmc builds and tests on every target in CI
       status: pending
