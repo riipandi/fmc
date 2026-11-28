@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use fmc::explorer::{Entry, Kind};
 use fmc::keys::Action;
 use fmc::overlay::{Dialog, Item, Menu, Overlay};
+use fmc::settings::{RESTORE_MANY, RESTORE_ONE};
 use fmc::text::{display_label, display_text};
 
 use super::*;
@@ -267,8 +268,11 @@ pub fn start(m: &mut Model, ui: &Ui, act: Act) {
                 return;
             }
             // Finder refuses a link to the Trash (error -5000, checked on macOS 27 with a link and a dangling link), so a
-            // link stops the delete before the dialog, and nothing moves.
-            if items.iter().any(|(path, _)| fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink()))
+            // link stops the delete before the dialog, and nothing moves. The freedesktop Trash takes a link.
+            if cfg!(target_os = "macos")
+                && items
+                    .iter()
+                    .any(|(path, _)| fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink()))
             {
                 return refuse(m, "A link cannot go to the Trash through Finder, so nothing was moved.");
             }
@@ -276,11 +280,11 @@ pub fn start(m: &mut Model, ui: &Ui, act: Act) {
             let next = successor(m).filter(|next| !items.iter().any(|(path, _)| path == next));
             let names: Vec<String> = items.iter().map(|(path, _)| label(path)).collect();
             let (title, message) = if names.len() == 1 {
-                ("Move to Trash?".to_owned(), format!("{} goes to the Trash. Finder's Put Back restores it.", names[0]))
+                ("Move to Trash?".to_owned(), format!("{} goes to the Trash. {RESTORE_ONE}", names[0]))
             } else {
                 (
                     format!("Move {} items to the Trash?", names.len()),
-                    format!("These go to the Trash. Finder's Put Back restores them:\n{}", listed(&names)),
+                    format!("These go to the Trash. {RESTORE_MANY}\n{}", listed(&names)),
                 )
             };
             let dialog = Dialog::new(&title, &message, false, &["Cancel", "Delete"], 0);

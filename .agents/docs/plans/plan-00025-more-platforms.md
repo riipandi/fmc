@@ -17,8 +17,8 @@ phases:
       note: launch split by cfg (macos.rs, linux.rs); pure parsers tested on every host; the Linux suite passes in a container (994 tests); the owner checks a desktop
     - id: 4
       title: The Trash rules per platform, and `:settings`
-      status: pending
-      note: —
+      status: done
+      note: the link refusal is macOS only; the restore copy per platform; `:settings` and `:set` open the page; live run on macOS (open, close, quit); Linux container suite green
     - id: 5
       title: Release archives for every target
       status: pending

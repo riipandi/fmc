@@ -139,7 +139,7 @@ The Option keys need the terminal to send Option as Alt. The Cmd keys need the t
 
 `Ctrl+,` opens the [Settings page](usage.md#settings). Only a terminal that supports the kitty keyboard protocol can send `Ctrl+,`, and a terminal without it cannot open the page; the other keys still work. There is no other key for the page.
 
-`:` opens a command line in the footer, as in Neovim. `:q`, `:q!`, `:qa`, `:qa!`, and `:quit` quit. `Esc`, or Enter on an empty line, cancels; any other command shows `Not a command`. The line takes the same edit keys as the [text fields](#text-fields).
+`:` opens a command line in the footer, as in Neovim. `:q`, `:q!`, `:qa`, `:qa!`, and `:quit` quit; `:settings` and `:set` open the [Settings page](usage.md#settings). `Esc`, or Enter on an empty line, cancels; any other command shows `Not a command`. The line takes the same edit keys as the [text fields](#text-fields).
 
 ## Mouse
 

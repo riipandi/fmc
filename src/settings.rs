@@ -12,6 +12,18 @@ use crate::theme::{Mode, ModeChoice};
 /// The file manager that `E`, the folder rows, and the settings' wording name: Finder on macOS, where it is the
 /// app's name, and the file manager elsewhere.
 pub const FILE_MANAGER: &str = if cfg!(target_os = "linux") { "the file manager" } else { "Finder" };
+/// The Trash dialog's restore sentences: Finder's Put Back on macOS, the file manager's Restore on Linux (its Trash is
+/// the freedesktop one, and a link can go there).
+pub const RESTORE_ONE: &str = if cfg!(target_os = "linux") {
+    "The file manager's Restore brings it back."
+} else {
+    "Finder's Put Back restores it."
+};
+pub const RESTORE_MANY: &str = if cfg!(target_os = "linux") {
+    "The file manager's Restore brings them back:"
+} else {
+    "Finder's Put Back restores them:"
+};
 
 pub const AUTO_PREVIEW: bool = true;
 pub const SIDEBAR_JUMP: u32 = 2;

@@ -637,6 +637,8 @@ Note (2026-11-26, plan-00001 W5): a knock-on of the `Ctrl+q` record above. The f
 
 ### Deleted entries go to the Trash through Finder, not through a direct move
 
+Amended for Linux (plan-00025, D5): see "Approved deviation: the Trash per platform" below.
+
 Context: plan-00012 D4 makes a delete recoverable, so Finder's Put Back is the undo. The `trash` crate (5.4.0) moves a macOS entry in one of two ways: its default `DeleteMethod::Finder` runs `osascript` with `tell application "Finder" to delete { POSIX file "…" }`, and `NsFileManager` calls `trashItemAtURL` (`trash-5.4.0/src/macos/mod.rs:13-22`, `:45-47`, `:85-110`). The crate's table says only Finder gives Put Back; `NsFileManager` is faster, makes no sound, and asks for no permission.
 
 Decision: keep the default, Finder through `osascript`. Put Back is the reason D4 chose the Trash, and the plan's undo for delete depends on it. The crate passes the path as an argument with no shell and escapes `"` and `\` (`trash-5.4.0/src/macos/mod.rs:184-192`), so a file name cannot become script text. A non-UTF-8 name is refused before the call, because the crate percent-encodes such a path and names a different entry (`services/write.rs`, `Error::NotUtf8`).
@@ -1698,6 +1700,32 @@ Alternatives considered:
 - A Launch Services binding through `core-foundation` or `objc2`: rejected, a new dependency (D7).
 - `lsregister -dump`: rejected, slow and undocumented.
 - An editor command line such as `zed {path}`: rejected by O3(c), which needs a shell or a quoting parser.
+
+### Approved deviation: the Trash per platform
+
+Scouter baseline: v0.3.4, commit `434d000f0f934fb04fced8b1bc1d0e673c6ed4fe`.
+
+Context: the Trash is Finder's on macOS, and Finder refuses a link to the Trash (error -5000). On Linux, `trash` 5.4.0 with its default features uses the freedesktop Trash, which takes a link. Put Back is Finder's word; the file manager has its own restore.
+
+Decision (owner, 2026-11-28, plan-00025 D5): the link refusal stays on macOS only (`services/write.rs` and `app/write.rs`, `cfg!(target_os = "macos")`). On Linux a link goes to the freedesktop Trash. The dialog's restore sentence is `RESTORE_ONE` and `RESTORE_MANY` in `fmc::settings`: "Finder's Put Back restores it." on macOS, "The file manager's Restore brings it back." on Linux.
+
+Consequences:
+
+- (positive) A Linux user can trash a link, which macOS cannot do through Finder.
+- (negative) The Linux Trash is the freedesktop Trash in `~/.local/share/Trash`, not a file manager's own; a file manager without that Trash shows the entry only if it reads the standard location.
+
+### Approved deviation: `:settings` opens the Settings page
+
+Scouter baseline: v0.3.4, commit `434d000f0f934fb04fced8b1bc1d0e673c6ed4fe`.
+
+Context: `Ctrl+,` arrives only through the kitty keyboard protocol (`docs/install.md`). A terminal without it cannot open the Settings page at all.
+
+Decision (owner, 2026-11-28, plan-00025 D6): `:settings` and `:set` on the `:` command line open the Settings page on every terminal. `Ctrl+,` stays. Both open the same page (`app/command.rs`, `app/settings.rs` `open`).
+
+Consequences:
+
+- (positive) Every terminal reaches the settings page, and the page's writes stay the only writes to `settings.json`.
+- (negative) Two commands open one page; the `:` line gains two words that Neovim does not have as settings commands.
 
 ### Approved deviation: a file the reader refuses opens in a hex view, or as text
 
