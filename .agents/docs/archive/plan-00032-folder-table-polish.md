@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 created: 2026-11-30T03:17:18+07:00
 updated: 2026-11-30T04:37:35+07:00
 phases:
@@ -17,8 +17,8 @@ phases:
       note: "Docs of both phases (DESIGN.md, usage, configuration, keymaps, CHANGELOG `[Unreleased]`), architecture records D1 to D8 and a known gap, rust.md contracts (hover, the table's chrome), shape.md, index.md, handover-00032. Commit 9fc8620."
     - id: 4
       title: Final validation and the 0.19.1 release
-      status: in-progress
-      note: "Validation: `just verify` green at 1327 passed on the merged tree; the Linux check (`cargo zigbuild --tests --target x86_64-unknown-linux-gnu.2.17`) has no compiler error, only the link errors from the missing Linux OpenTUI library; the live runs are in the phase notes; mouse off checked by the tracking modes (1000, 1002, 1003 unset). The seven README shots re-shot with their 0.19.0 scenes (`22c6b1f`, the hero's path is under /tmp and the search has 117 matches, one fewer than 0.19.0); the README credit `8430a8e`; origin/main merged (`8694166`). The push and the PR follow. The release is not run: it waits for the owner's go-ahead after the PR."
+      status: done
+      note: "Validation: `just verify` green at 1327 passed on the merged tree; the Linux check (`cargo zigbuild --tests --target x86_64-unknown-linux-gnu.2.17`) has no compiler error, only the link errors from the missing Linux OpenTUI library; the live runs are in the phase notes; mouse off checked by the tracking modes (1000, 1002, 1003 unset). The seven README shots re-shot with their 0.19.0 scenes (`22c6b1f`, the hero's path is under /tmp and the search has 117 matches, one fewer than 0.19.0); the README credit `8430a8e`; origin/main merged (`8694166`). The polish PR #88 merged as `556abd8`. The 0.19.1 release PR #89 merged as `35b7447`, tag `v0.19.1` on it; the release workflow (run 46316197042) published the four archives with their checksums, the .deb and .rpm, and `fmc.rb`. The AUR job pushed nothing: `AUR_SSH_KEY` is not set. The Homebrew tap commit is `dc9c2c9` (`brew info` reads stable 0.19.1), and the Nix flake PR #90 merged as `ce3a664`. The owner's own install still shows 0.19.0 until `brew upgrade`."
 ---
 
 ## Polish the folder table and add hover — release 0.19.1
