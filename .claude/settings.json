@@ -53,10 +53,10 @@
             "Bash(gh api graphql*mutation*)",
             "Bash(gh workflow disable *)",
             "Bash(gh release delete-asset *)",
-            "Bash(gh api -X PATCH repos/riipandi/fmc)",
-            "Bash(gh api --method PATCH repos/riipandi/fmc)",
-            "Bash(gh api repos/riipandi/fmc -X PATCH *)",
-            "Bash(gh api repos/riipandi/fmc --method PATCH *)"
+            "Bash(gh api -X PATCH repos/riipandi/*)",
+            "Bash(gh api --method PATCH repos/riipandi/*)",
+            "Bash(gh api repos/riipandi/* -X PATCH *)",
+            "Bash(gh api repos/riipandi/* --method PATCH *)"
         ],
         "deny": [
             "Bash(git push --force*)",
