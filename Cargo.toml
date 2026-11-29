@@ -78,3 +78,28 @@ tempfile = "3.27"
 
 [build-dependencies]
 cc = "=1.11.3"
+
+# The .deb and .rpm the release builds (cargo-deb and cargo-generate-rpm run in CI only). Both read target/release/fmc,
+# where the Linux job copies the binary it built for the release triple.
+[package.metadata.deb]
+maintainer = "Aris Ripandi"
+section = "utils"
+priority = "optional"
+extended-description = "A terminal file browser with Markdown, code, image, and git diff views."
+assets = [
+    ["target/release/fmc", "usr/bin/", "755"],
+    ["README.md", "usr/share/doc/fmc/", "644"],
+    ["CHANGELOG.md", "usr/share/doc/fmc/", "644"],
+    ["LICENSE-MIT", "usr/share/licenses/fmc/", "644"],
+    ["LICENSE-APACHE", "usr/share/licenses/fmc/", "644"],
+]
+
+[package.metadata.generate-rpm]
+license = "MIT OR Apache-2.0"
+assets = [
+    { source = "target/release/fmc", dest = "/usr/bin/fmc", mode = "755" },
+    { source = "README.md", dest = "/usr/share/doc/fmc/README.md", mode = "644" },
+    { source = "CHANGELOG.md", dest = "/usr/share/doc/fmc/CHANGELOG.md", mode = "644" },
+    { source = "LICENSE-MIT", dest = "/usr/share/licenses/fmc/LICENSE-MIT", mode = "644" },
+    { source = "LICENSE-APACHE", dest = "/usr/share/licenses/fmc/LICENSE-APACHE", mode = "644" },
+]

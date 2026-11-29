@@ -95,13 +95,20 @@ Open fmc on the same folder in a terminal of the same size, press the same keys,
 
 ## Releasing
 
-A release is a version number, a changelog section, and a tag. The tag starts the `release` workflow, which builds an archive for each target (macOS on Apple silicon and Intel, Linux on x86_64 and aarch64) and publishes the GitHub Release. A manual run of the workflow (`gh workflow run release.yml --ref <branch>`) builds the same archives and uploads them as artifacts, without publishing.
+A release is a version number, a changelog section, and a tag. The tag starts the `release` workflow, which builds every archive and package and publishes the GitHub Release. Each target builds on its own runner: macOS on Apple silicon and Intel, Linux on x86_64 and aarch64 (glibc 2.17, so the Linux binaries run on distributions from about 2014 on). A manual run of the workflow (`gh workflow run release.yml --ref <branch>`) builds the same files and uploads them as artifacts, without publishing.
 
 1. Set the new version in `version` under `[package]` in `Cargo.toml`, for example `0.1.1`. Run `cargo build` so `Cargo.lock` takes the same version.
 2. In `CHANGELOG.md`, move the entries under `## [Unreleased]` into a new section, `## [0.1.1] - YYYY-MM-DD`. Keep an empty `## [Unreleased]` above it, and update the compare and tag links at the bottom. The workflow uses that section as the release notes, so it must make sense on its own.
 3. Run `just verify`, then commit `Cargo.toml`, `Cargo.lock`, and `CHANGELOG.md`.
 4. Merge the change into `main`.
 5. On `main`, create the tag and push it: `git tag v0.1.1` and `git push origin v0.1.1`.
-6. The `release` workflow stops unless the tag matches the version in `Cargo.toml` and the changelog has a `## [0.1.1]` section. When it passes, it builds `fmc-0.1.1-<target>.tar.gz` and its `.sha256` file for each of the four targets, and creates the GitHub Release with them and the notes.
-7. Update the Homebrew formula in `riipandi/homebrew-tap`, file `Formula/fmc.rb`: its `version`, its `url` (the new archive), and its `sha256` (the value in the `.sha256` file). The release does not do this yet. Automation needs a `HOMEBREW_TAP_TOKEN` secret in this repository, which is not set up.
-8. Install from the tap on a clean Mac, or from the archive, and run `fmc --version`.
+6. The `release` workflow stops unless the tag matches the version in `Cargo.toml` and the changelog has a `## [0.1.1]` section. When it passes, it publishes the GitHub Release with these assets: `fmc-0.1.1-<target>.tar.gz` and its `.sha256` for each of the four targets, the `.deb` and `.rpm` for both Linux targets, and `fmc.rb`, the Homebrew formula with the four sums.
+7. Update the Nix flake: run `packaging/nix/update.sh 0.1.1`, which writes the version and the four hashes into `flake.nix`, and commit it in a follow-up change to `main`. The `nix` job then builds the package from the new archives.
+8. Update the Homebrew tap in `riipandi/homebrew-tap`, file `Formula/fmc.rb`: copy the release's `fmc.rb` over it. The release does not push to the tap (it needs a `HOMEBREW_TAP_TOKEN` secret, which is not set up).
+9. Install from the tap on a clean Mac, or from the archive, and run `fmc --version`.
+
+Other channels, each without a manual step on the release:
+
+- The AUR package `fmc-bin` is pushed by the `release` workflow when the `AUR_SSH_KEY` secret is set; without it, the PKGBUILD is checked and nothing is pushed. The AUR package base and the key belong to the owner.
+- `scripts/install.sh` installs the newest stable release (`--version` pins one, `--canary` takes the newest canary). It needs no step of its own.
+- A canary is a pre-release `vX.Y.Z-canary.N` built by the `canary` workflow on each push to `main` that changes shipped code. Its version is the next minor after `Cargo.toml`'s, and the newest five canaries are kept. Canaries carry only the archives: no packages, formula, AUR, or Nix.

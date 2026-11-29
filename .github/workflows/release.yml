@@ -1,9 +1,9 @@
 name: Release
 
-# A pushed tag `vX.Y.Z` builds an archive for each target and publishes a GitHub Release with them. The tag must match
-# the version in Cargo.toml, and the changelog must have a `## [X.Y.Z]` section: it becomes the release notes. A manual
-# run (workflow_dispatch) builds the same archives from the branch it runs on and uploads them as workflow artifacts;
-# it never publishes.
+# A pushed tag `vX.Y.Z` builds every archive and package and publishes a GitHub Release with them, plus the Homebrew
+# formula. The tag must match the version in Cargo.toml, and the changelog must have a `## [X.Y.Z]` section: it becomes
+# the release notes. The AUR package is published when AUR_SSH_KEY is set. A manual run builds the same files from the
+# branch it runs on and uploads them as workflow artifacts; it never publishes.
 
 on:
   push:
@@ -16,12 +16,6 @@ permissions:
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
-
-env:
-  CARGO_TERM_COLOR: always
-  ZIG_VERSION: 0.17.1
-  # Keep in step with .cargo/config.toml, scripts/opentui-native.sh, and ci.yml.
-  OPENTUI_VERSION: 0.9.9
 
 jobs:
   # The version, and the release notes from the changelog section of that version.
@@ -53,166 +47,28 @@ jobs:
           [ -s "$RUNNER_TEMP/notes.md" ] || { echo "::error::CHANGELOG.md has no ## [$version] section"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      # One notices file covers all four targets (about.toml lists them), so it is generated once here, on a runner where
-      # the installer has cargo-about.
-      - name: Install the Rust toolchain from rust-toolchain.toml
-        run: rustup toolchain install
-
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
-        with:
-          tool: cargo-about
-
-      - name: Generate the third-party notices
-        run: cargo about generate about.hbs -o "$RUNNER_TEMP/THIRD_PARTY_LICENSES.html"
-
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-notes
           path: ${{ runner.temp }}/notes.md
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: notices
-          path: ${{ runner.temp }}/THIRD_PARTY_LICENSES.html
-          if-no-files-found: error
-
-  # Builds the OpenTUI native library for all four targets once, on one macOS runner (as upstream does), and passes it
-  # to the build jobs. A cache hit skips the zig build.
-  native:
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Restore the OpenTUI native library
-        id: native
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/fmc/opentui-native/${{ env.OPENTUI_VERSION }}
-          key: opentui-native-${{ env.OPENTUI_VERSION }}-zig${{ env.ZIG_VERSION }}-all-${{ hashFiles('scripts/opentui-native.sh') }}
-
-      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
-        if: steps.native.outputs.cache-hit != 'true'
-        with:
-          version: ${{ env.ZIG_VERSION }}
-          use-cache: false
-
-      - name: Build the native library for each target
-        run: |
-          for target in aarch64-apple-darwin x86_64-apple-darwin x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu; do
-            scripts/opentui-native.sh "$target"
-          done
-
-      - name: Stage the native library for the build jobs
-        run: cp -R "$HOME/.cache/fmc/opentui-native/$OPENTUI_VERSION" "$RUNNER_TEMP/opentui-native"
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: opentui-native
-          path: ${{ runner.temp }}/opentui-native
-          if-no-files-found: error
-
-  # One archive per target. The Linux binaries link glibc 2.17 through zig (D2), and the job checks the floor.
   build:
-    needs: [version, native]
-    strategy:
-      fail-fast: true
-      matrix:
-        include:
-          - target: aarch64-apple-darwin
-            runner: macos-15
-          - target: x86_64-apple-darwin
-            runner: macos-15-intel
-          - target: x86_64-unknown-linux-gnu
-            runner: ubuntu-24.04
-          - target: aarch64-unknown-linux-gnu
-            runner: ubuntu-24.04-arm
-    name: build (${{ matrix.target }})
-    runs-on: ${{ matrix.runner }}
-    env:
-      TARGET: ${{ matrix.target }}
-      VERSION: ${{ needs.version.outputs.version }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+    needs: version
+    uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+      packages: true
 
-      - name: Install the Rust toolchain from rust-toolchain.toml
-        run: rustup toolchain install
-
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
-        with:
-          tool: cargo-zigbuild
-
-      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
-        with:
-          version: ${{ env.ZIG_VERSION }}
-          use-cache: false
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: opentui-native
-          path: ${{ runner.temp }}/opentui-native
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: notices
-          path: ${{ runner.temp }}/notices
-
-      - name: Place the native library where the link reads it
-        run: |
-          mkdir -p "$HOME/.cache/fmc/opentui-native"
-          cp -R "$RUNNER_TEMP/opentui-native" "$HOME/.cache/fmc/opentui-native/$OPENTUI_VERSION"
-          scripts/opentui-native.sh
-
-      - name: Build
-        run: |
-          if [ "$RUNNER_OS" = "Linux" ]; then
-            cargo zigbuild --release --locked --target "$TARGET.2.17"
-          else
-            cargo build --release --locked --target "$TARGET"
-          fi
-          bin="target/$TARGET/release/fmc"
-          "$bin" --version
-
-      - name: Check the glibc floor
-        if: runner.os == 'Linux'
-        run: |
-          bin="target/$TARGET/release/fmc"
-          top=$(objdump -T "$bin" | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -V | tail -1)
-          echo "highest glibc symbol version: $top"
-          if [ "$(printf '%s\n%s\n' "$top" 2.17 | sort -V | tail -1)" != 2.17 ]; then
-            echo "error: $bin needs glibc $top, above the 2.17 floor" >&2
-            exit 1
-          fi
-
-      - name: Package
-        run: |
-          name="fmc-$VERSION-$TARGET"
-          mkdir -p "dist/$name"
-          cp "target/$TARGET/release/fmc" README.md CHANGELOG.md LICENSE-MIT LICENSE-APACHE "dist/$name/"
-          cp "$RUNNER_TEMP/notices/THIRD_PARTY_LICENSES.html" "dist/$name/"
-          tar -C dist -czf "dist/$name.tar.gz" "$name"
-          (cd dist && shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256")
-          cat "dist/$name.tar.gz.sha256"
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: fmc-${{ needs.version.outputs.version }}-${{ matrix.target }}
-          path: |
-            dist/fmc-${{ needs.version.outputs.version }}-${{ matrix.target }}.tar.gz
-            dist/fmc-${{ needs.version.outputs.version }}-${{ matrix.target }}.tar.gz.sha256
-          if-no-files-found: error
-
-  # Publishes on a tag push only. A manual run stops after the artifacts above.
+  # Publishes the release: the archives and packages, the Homebrew formula with its sums, and the notes.
   publish:
     needs: [version, build]
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -225,12 +81,86 @@ jobs:
           name: release-notes
           path: ${{ runner.temp }}/notes
 
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: packaging/homebrew/fmc.rb
+
+      - name: Render the Homebrew formula
+        run: |
+          sum() { awk '{print $1}' "dist/fmc-$VERSION-$1.tar.gz.sha256"; }
+          sed -e "s/@VERSION@/$VERSION/g" \
+              -e "s/@SHA256_AARCH64_APPLE_DARWIN@/$(sum aarch64-apple-darwin)/" \
+              -e "s/@SHA256_X86_64_APPLE_DARWIN@/$(sum x86_64-apple-darwin)/" \
+              -e "s/@SHA256_AARCH64_UNKNOWN_LINUX_GNU@/$(sum aarch64-unknown-linux-gnu)/" \
+              -e "s/@SHA256_X86_64_UNKNOWN_LINUX_GNU@/$(sum x86_64-unknown-linux-gnu)/" \
+              packaging/homebrew/fmc.rb > "dist/fmc.rb"
+          ! grep -q '@' dist/fmc.rb
+          ruby -c dist/fmc.rb
+
       - name: Publish the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/*.tar.gz.sha256 \
+          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/*.tar.gz.sha256 dist/*.deb dist/*.rpm dist/fmc.rb \
             --repo "$GITHUB_REPOSITORY" \
-            --title "fmc ${GITHUB_REF_NAME#v}" \
+            --title "fmc $VERSION" \
             --notes-file "$RUNNER_TEMP/notes/notes.md" \
             --verify-tag
+
+  # Publishes fmc-bin to the AUR when AUR_SSH_KEY is set. The PKGBUILD is checked in an Arch container either way.
+  aur:
+    needs: [version, build]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    container: archlinux:latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      AUR_SSH_KEY: ${{ secrets.AUR_SSH_KEY }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: fmc-*
+          path: dist
+          merge-multiple: true
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: packaging/aur/PKGBUILD
+
+      - name: Render the PKGBUILD
+        run: |
+          sum() { awk '{print $1}' "dist/fmc-$VERSION-$1.tar.gz.sha256"; }
+          sed -e "s/@VERSION@/$VERSION/g" \
+              -e "s/@SHA256_X86_64@/$(sum x86_64-unknown-linux-gnu)/" \
+              -e "s/@SHA256_AARCH64@/$(sum aarch64-unknown-linux-gnu)/" \
+              packaging/aur/PKGBUILD > "$RUNNER_TEMP/PKGBUILD"
+          ! grep -q '@' "$RUNNER_TEMP/PKGBUILD"
+
+      - name: Check the PKGBUILD in an Arch container
+        run: |
+          pacman -Sy --noconfirm --needed base-devel namcap git openssh >/dev/null
+          useradd --create-home builder
+          cp "$RUNNER_TEMP/PKGBUILD" /home/builder/PKGBUILD
+          chown builder /home/builder/PKGBUILD
+          su builder -c 'cd ~ && makepkg --printsrcinfo > .SRCINFO && namcap PKGBUILD && cat .SRCINFO'
+          cp /home/builder/.SRCINFO "$RUNNER_TEMP/.SRCINFO"
+
+      - name: Push fmc-bin to the AUR
+        if: env.AUR_SSH_KEY != ''
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$AUR_SSH_KEY" > ~/.ssh/aur && chmod 600 ~/.ssh/aur
+          ssh-keyscan aur.archlinux.org >> ~/.ssh/known_hosts
+          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/aur -o UserKnownHostsFile=$HOME/.ssh/known_hosts"
+          git clone ssh://aur@aur.archlinux.org/fmc-bin.git aur
+          cp "$RUNNER_TEMP/PKGBUILD" "$RUNNER_TEMP/.SRCINFO" aur/
+          cd aur
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -am "fmc-bin $VERSION"
+          git push origin HEAD:master
+
+      - name: Say what was skipped
+        if: env.AUR_SSH_KEY == ''
+        run: "echo 'AUR_SSH_KEY is not set: the PKGBUILD was checked and not pushed.'"

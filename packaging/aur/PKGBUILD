@@ -1,0 +1,33 @@
+# Maintainer: Aris Ripandi
+# The AUR template for fmc-bin. The release workflow fills @VERSION@ and the sums, then pushes the result (with its
+# .SRCINFO) to ssh://aur@aur.archlinux.org/fmc-bin.git when AUR_SSH_KEY is set.
+pkgname=fmc-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc="A terminal file browser with Markdown, code, image, and git diff views"
+arch=('x86_64' 'aarch64')
+url="https://github.com/riipandi/fmc"
+license=('MIT' 'Apache-2.0')
+depends=('glibc')
+provides=('fmc')
+conflicts=('fmc')
+options=('!debug')
+source_x86_64=("$url/releases/download/v$pkgver/fmc-$pkgver-x86_64-unknown-linux-gnu.tar.gz")
+source_aarch64=("$url/releases/download/v$pkgver/fmc-$pkgver-aarch64-unknown-linux-gnu.tar.gz")
+sha256sums_x86_64=('@SHA256_X86_64@')
+sha256sums_aarch64=('@SHA256_AARCH64@')
+
+package() {
+    local triple
+    case "$CARCH" in
+        x86_64) triple=x86_64-unknown-linux-gnu ;;
+        aarch64) triple=aarch64-unknown-linux-gnu ;;
+    esac
+    cd "$srcdir/fmc-$pkgver-$triple"
+    install -Dm755 fmc "$pkgdir/usr/bin/fmc"
+    install -Dm644 LICENSE-MIT "$pkgdir/usr/share/licenses/$pkgname/LICENSE-MIT"
+    install -Dm644 LICENSE-APACHE "$pkgdir/usr/share/licenses/$pkgname/LICENSE-APACHE"
+    install -Dm644 THIRD_PARTY_LICENSES.html "$pkgdir/usr/share/licenses/$pkgname/THIRD_PARTY_LICENSES.html"
+    install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+    install -Dm644 CHANGELOG.md "$pkgdir/usr/share/doc/$pkgname/CHANGELOG.md"
+}
