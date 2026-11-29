@@ -205,15 +205,16 @@ jobs:
 
       - uses: DeterminateSystems/nix-installer-action@v23
 
+      # The committed flake.lock pins the inputs: fail when it is stale rather than rewrite it.
       - name: Check the flake
-        run: nix flake check --no-build
+        run: nix flake check --no-build --no-update-lock-file
 
       - name: Build and run the package when its release archive exists
         run: |
           version=$(sed -n 's/^  *version = "\(.*\)";$/\1/p' flake.nix | head -1)
           url="https://github.com/riipandi/fmc/releases/download/v$version/fmc-$version-x86_64-unknown-linux-gnu.tar.gz"
           if curl -fsIL "$url" >/dev/null 2>&1; then
-            nix build .#default
+            nix build .#default --no-update-lock-file
             ./result/bin/fmc --version
             # A missing entry makes the copy fall back silently, so only this check catches it.
             rpath=$(readelf -d result/bin/fmc | sed -En 's/.*Library (runpath|rpath): \[(.*)\]/\2/p')
