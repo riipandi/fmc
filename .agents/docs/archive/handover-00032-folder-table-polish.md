@@ -1,8 +1,8 @@
 ---
-status: partial
+status: done
 created: 2026-11-30T04:40:00+07:00
 plan: plan-00032-folder-table-polish
-wave: phases 1 to 3 committed, phase 4 validated; the screenshot re-shoot, the PR, and the 0.19.1 release wait
+wave: closed with the 0.19.1 release (tag v0.19.1); the PR, the release, the tap, and the Nix flake are done (see the plan's phase 4 note)
 ---
 
 # Handover: folder table polish, hover, and the status bar's sidebar icon
