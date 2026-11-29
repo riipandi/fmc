@@ -64,22 +64,30 @@ fn say(out: &mut dyn Write, line: &str) -> Result<(), String> {
 /// The `check` report: the running build, its install, the newest of each channel, and how to update to any newer one.
 fn report(method: Method, exe: &Path, running: &Version, found: &Newest, out: &mut dyn Write) -> Result<(), String> {
     let canary = found.canary.map_or_else(|| "none published".to_string(), |canary| canary.to_string());
-    let mut lines = vec![
-        format!("Running: fmc {running}"),
-        format!("Installed: {}, at {}", describe(method), exe.display()),
-        format!("Newest stable: {}", found.stable),
-        format!("Newest canary: {canary}"),
+    let mut rows = vec![
+        ("Running", format!("fmc {running}")),
+        ("Installed by", describe(method).to_string()),
+        ("Path", exe.display().to_string()),
+        ("Newest stable", found.stable.to_string()),
+        ("Newest canary", canary),
     ];
     if found.stable > *running {
-        lines.push(format!("Update to stable: {}", advice(method, Channel::Stable, &found.stable)));
+        rows.push(("Update to stable", advice(method, Channel::Stable, &found.stable)));
     }
     if let Some(newest) = found.canary.filter(|canary| canary > running) {
-        lines.push(format!("Update to canary: {}", advice(method, Channel::Canary, &newest)));
+        rows.push(("Update to canary", advice(method, Channel::Canary, &newest)));
     }
+    let mut lines = aligned(&rows);
     if found.stable <= *running && found.canary.is_none_or(|canary| canary <= *running) {
         lines.push("fmc is up to date with both channels.".to_string());
     }
     lines.iter().try_for_each(|line| writeln!(out, "{line}")).map_err(io_error)
+}
+
+// Pads each key so the values start in one column.
+fn aligned(rows: &[(&str, String)]) -> Vec<String> {
+    let width = rows.iter().map(|(key, _)| key.len()).max().unwrap_or(0) + 1;
+    rows.iter().map(|(key, value)| format!("{:<width$} {value}", format!("{key}:"))).collect()
 }
 
 /// Runs `brew upgrade` with the terminal attached, so brew's own output is shown. `capture` would hide it, which is why
@@ -103,3 +111,7 @@ fn cargo_home() -> Option<PathBuf> {
 fn io_error(error: io::Error) -> String {
     format!("Could not write the report: {error}")
 }
+
+#[cfg(test)]
+#[path = "command_tests.rs"]
+mod tests;
