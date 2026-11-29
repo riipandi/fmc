@@ -2229,6 +2229,8 @@ Consequences:
 - (negative) The table shows the folder as it was listed until a file event in that folder re-lists it ("Decision: the shown folder's table and a linked worktree refresh on file events"); a change the watch does not report shows when the folder is selected again.
 - (negative) `o` and the jump history ignore a folder: `Shown::path` does not name a folder, so a folder table is not a place to jump back to.
 
+Superseded in part (plan-00030, 2026-11-29 to 2026-11-30): the scroll keys move a cursor, not only the view, and the table has its own keys, focus, and file actions ("Decision: the folder table has a focus, a cursor, a visual range, and its own keys"; "the folder table's rows take the file actions, through one target"). A folder shown in the table is a jump place, so `o` and the jump history now take a folder from the table's cursor, not from the shown path.
+
 Alternatives considered:
 
 - Keeping the reader as it was for folders (the record above) — superseded: the owner asked for the view.

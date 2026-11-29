@@ -1,7 +1,7 @@
 ---
 status: in-progress
 created: 2026-11-29T22:30:00+07:00
-updated: 2026-11-30T01:10:00+07:00
+updated: 2026-11-30T00:22:34+07:00
 phases:
     - id: 1
       title: The folder table's look - spacing, icons, colours, summary - and the file size in the footer
@@ -22,12 +22,14 @@ phases:
 
     - id: 5
       title: Docs sync, agent docs sync, ledger close, handover
-      status: pending
-      note: —
+      status: done
+      note: "Commit: this phase's commit. The records of D1 to D8 and the amendments are in `architecture.md`; `rust.md` and `shape.md` name the table's contracts and modules; the superseded table record says what changed. No handover file was written (the owner asked for the report, not a handover). `docs/usage.md`, `docs/keymaps.md`, `DESIGN.md`, and `CHANGELOG.md` carry each phase's user-visible change; `docs/configuration.md` names the remembered sort."
+
     - id: 6
       title: Final validation and the 0.18.0 release
-      status: pending
-      note: —
+      status: in-progress
+      note: "Validation and the pull request, not the release: 0.18.0 ships after plan-00029's 0.17.0 (owner, 2026-11-29). Pending: `just verify`, the Linux type check, the 10 000-entry timings in release, and the rebase onto origin/main before the pull request."
+
 ---
 
 ## Make the folder view a small file manager — release 0.18.0
