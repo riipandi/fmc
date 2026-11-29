@@ -1898,3 +1898,16 @@ Alternatives considered:
 - A decode on a worker: rejected, since the native context is not `Send`.
 - Remote images fetched over HTTP, and SVG rasterised: rejected by the owner (plan-00021 D3). Each needs a client or a rasteriser the approved dependencies do not hold.
 - A marker `[image: alt]`: rejected by the owner (plan-00021 D1).
+
+### The Nix package lists libxcb and wayland as runtime dependencies for the clipboard
+
+Context: OpenTUI's Linux clipboard dlopens `libxcb.so.1` and `libwayland-client.so.0` on the first copy, when `DISPLAY` or `WAYLAND_DISPLAY` is set (`packages/native/src/clipboard/linux.zig:352`, `:387`, from `clipboard/host.zig:1542`). fmc's yank reaches it: `scroll.rs:88` calls `App::copy_to_clipboard`, which creates the service on first use (`opentui-0.9.9/src/app/clipboard.rs:40`, `:61`). A failed load falls back to OSC 52 with no message. The same binary dlopens `libasound.so.2` and `libpulse.so.0` (miniaudio, `src/vendor/miniaudio/miniaudio.h:28548`, `:31075`), but only when an audio engine starts (`src/audio.zig:1005`). fmc creates none (`opentui-0.9.9/src/audio/mod.rs:80` is `Audio::new` alone), so no path reaches them.
+
+Decision (owner, 2026-11-29): `flake.nix` sets `runtimeDependencies` to `pkgs.libxcb` and `pkgs.wayland` on Linux. autoPatchelf adds their `lib` directories to the executable's RUNPATH (`pkgs/by-name/au/auto-patchelf/source/auto-patchelf.py`, `runtime_deps` for a dynamic executable), and dlopen searches that. The `nix` CI job reads the RUNPATH with `readelf` and fails when either is missing. `libasound` and `libpulse` are not added: nothing loads them. Add them with the feature that starts an audio engine.
+
+Alternatives considered:
+
+- A wrapper that sets `LD_LIBRARY_PATH`: rejected, since it changes the environment of every process the app starts.
+- `DT_NEEDED` on both libraries: rejected, since a missing library would stop the start, not only the copy.
+- (positive) A copy works on a Nix Linux desktop with no change to the environment.
+- (negative) The closure gains two libraries. A missing entry is silent until a copy, so only the CI check catches it.
