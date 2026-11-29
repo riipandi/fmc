@@ -8,6 +8,7 @@
   outputs =
     { self, nixpkgs }:
     let
+      inherit (nixpkgs) lib;
       version = "0.12.0";
       archives = {
         aarch64-darwin = {
@@ -27,38 +28,51 @@
           sha256 = "cfa576b18937239794ebb53782e6abebd2907ad3fdf5c04b8fa5b1fceece1741";
         };
       };
-      forSystems = f: nixpkgs.lib.genAttrs (builtins.attrNames archives) (system: f system nixpkgs.legacyPackages.${system});
+      forSystems = f: lib.genAttrs (builtins.attrNames archives) (system: f system nixpkgs.legacyPackages.${system});
     in
     {
       packages = forSystems (
         system: pkgs:
         let
           archive = archives.${system};
+          release = "fmc-${version}-${archive.triple}";
         in
         {
           default = pkgs.stdenv.mkDerivation {
             pname = "fmc";
             inherit version;
             src = pkgs.fetchurl {
-              url = "https://github.com/riipandi/fmc/releases/download/v${version}/fmc-${version}-${archive.triple}.tar.gz";
+              url = "https://github.com/riipandi/fmc/releases/download/v${version}/${release}.tar.gz";
               sha256 = archive.sha256;
             };
-            # The Linux binary links glibc 2.17 through zig; autoPatchelf points it at the Nix glibc.
-            nativeBuildInputs = pkgs.lib.optionals pkgs.stdenv.isLinux [ pkgs.autoPatchelfHook ];
+            # The Linux binary's only dynamic dependencies are glibc's (libc, libm, libdl, libpthread), so autoPatchelf
+            # needs no buildInputs: it points the binary at the Nix glibc.
+            nativeBuildInputs = lib.optionals pkgs.stdenv.isLinux [ pkgs.autoPatchelfHook ];
+            dontConfigure = true;
+            dontBuild = true;
             installPhase = ''
               runHook preInstall
               install -Dm755 fmc $out/bin/fmc
+              install -dm755 $out/share/doc/fmc $out/share/licenses/fmc
+              install -m644 -t $out/share/licenses/fmc LICENSE-MIT LICENSE-APACHE
+              install -m644 -t $out/share/doc/fmc README.md CHANGELOG.md THIRD_PARTY_LICENSES.html
               runHook postInstall
             '';
+            # Runs `fmc --version` in the install check, so a binary the loader cannot start fails the build.
+            doInstallCheck = true;
+            nativeInstallCheckInputs = [ pkgs.versionCheckHook ];
             meta = {
               description = "Terminal file viewer and manager with Markdown, code, image, and git diff views";
               homepage = "https://github.com/riipandi/fmc";
-              license = with pkgs.lib.licenses; [
+              changelog = "https://github.com/riipandi/fmc/releases/tag/v${version}";
+              license = with lib.licenses; [
                 mit
                 asl20
               ];
               mainProgram = "fmc";
+              maintainers = [ ];
               platforms = builtins.attrNames archives;
+              sourceProvenance = with lib.sourceTypes; [ binaryNativeCode ];
             };
           };
         }
@@ -68,9 +82,11 @@
         system: _pkgs: {
           default = {
             type = "app";
-            program = "${self.packages.${system}.default}/bin/fmc";
+            program = lib.getExe self.packages.${system}.default;
           };
         }
       );
+
+      formatter = forSystems (_system: pkgs: pkgs.nixfmt);
     };
 }
