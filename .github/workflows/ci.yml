@@ -94,6 +94,8 @@ jobs:
           version: v2.4.0
           # The action's default is a sticky PR comment, which needs write access this job does not have.
           pr-comment: false
+          # Bounds the store: every target's cache, CI and canary together, must fit the repository's 10 GB Actions limit.
+          max-size: 4GiB
 
       # kache-action only warns when its download fails; fail here instead of building uncached.
       - name: Check kache
