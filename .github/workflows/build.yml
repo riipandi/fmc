@@ -15,6 +15,11 @@ on:
         required: false
         type: boolean
         default: false
+      compiler-cache:
+        description: Restore and save the kache compiler cache in the build jobs (canaries only; release builds run without it)
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -122,6 +127,21 @@ jobs:
 
       - name: Install the Rust toolchain from rust-toolchain.toml
         run: rustup toolchain install
+
+      - uses: kunobi-ninja/kache-action@v1
+        if: inputs.compiler-cache
+        with:
+          version: v2.4.0
+          # The action's default is a sticky PR comment, which needs write access this job does not have.
+          pr-comment: false
+          # Canary keys hash only Cargo.lock, as CI's do. Under CI's prefix a canary would find CI's entry and skip its own save.
+          cache-key-prefix: kache-canary
+          max-size: 2GiB
+
+      # kache-action only warns when its download fails; fail here instead of building uncached.
+      - name: Check kache
+        if: inputs.compiler-cache
+        run: kache --version
 
       - uses: taiki-e/install-action@v2
         if: runner.os == 'Linux'
