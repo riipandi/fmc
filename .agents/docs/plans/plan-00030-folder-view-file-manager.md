@@ -1,7 +1,7 @@
 ---
 status: in-progress
 created: 2026-11-29T22:30:00+07:00
-updated: 2026-11-30T00:02:19+07:00
+updated: 2026-11-30T00:05:16+07:00
 phases:
     - id: 1
       title: The folder table's look - spacing, icons, colours, summary - and the file size in the footer
@@ -41,6 +41,7 @@ Recorded before the phase that uses each one.
 - **A4 (D6, owner via coordinator, 2026-11-29; phase 3).** Sorting uses a `,` prefix, so `s` and `S` keep their sidebar meanings (`s` marks, as in the sidebar): `,n` name, `,s` size, `,m` modified, `,e` extension, and the uppercase forms `,N`, `,S`, `,M`, `,E` sort descending. Folders stay first. Name order in the table is natural (`icu_collator` with numeric ordering), in the table only; the sidebar's order is unchanged. The choice is remembered per folder, as D6 says. The header marks the column with `↑` or `↓`.
 - **A5 (phase 4, owner via coordinator, 2026-11-29).** The rename caret sits before the extension. `y` copies the table row's path when the table has focus (yazi's P2). Marks made on table rows survive a listing or a poll while their folder is collapsed in the sidebar (yazi's P3), with a test.
 - **A6 (D9, owner via coordinator, 2026-11-29).** Key help (`?`) lists `V`, `Ctrl+a`, `Ctrl+r`, and the `,` sort keys in the table's context, and the footer's hints follow the table's focus.
+- **A7 (D1 amendment, owner, 2026-11-30; phase 1 follow-up).** The rule under the folder table's header spans the table's whole width, from the left inset to the right padding edge. The table area is the pane between its borders, less the bar column at its right edge, which the scrollbar takes when a table overflows. The rule ends at the padding's edge, as the rows' last cells do. The live layout at 80 and 140 columns already did this; the test `the_header_rule_spans_the_table_from_the_inset_to_the_padding_edge` pins it.
 - **Out of scope (owner, 2026-11-29):** a table filter (`f`), `n` and `N` in the table, bulk rename or create, bookmarks, zoxide-style jumps, and tabs.
 
 ### Objective

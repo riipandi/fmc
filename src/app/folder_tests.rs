@@ -425,3 +425,28 @@ fn the_footer_names_the_size_of_an_open_file_and_no_size_for_a_folder() {
     b.select_hogsmeade();
     assert!(!b.screen().contains("lines"), "a folder's table has no line count:\n{}", b.screen());
 }
+
+/// The header rule spans the table area from the inset to the padding edge, at 80 and 140 columns. The table area is the
+/// pane between its borders, less the bar column at its right edge; the rule starts after the two-cell inset and ends
+/// one cell short of the right padding, as the rows' last cells do. Since v0.18.0.
+#[test]
+fn the_header_rule_spans_the_table_from_the_inset_to_the_padding_edge() {
+    for columns in [80, 140] {
+        let b = browsing(columns, None, 0);
+        b.select_hogsmeade();
+        let screen = b.screen();
+        let lines: Vec<&str> = screen.lines().collect();
+        let header = lines.iter().position(|line| line.contains("name") && line.contains("│")).expect("the header row");
+        let rule = lines[header + 1];
+        let pane = rule.split_once("││").expect("the sidebar and the pane meet").1;
+        // The pane's cells, without its right border.
+        let inner: Vec<char> = pane.chars().take(pane.chars().count() - 1).collect();
+        let text: String = inner.iter().collect();
+        // The last cell of the pane is the bar's column, outside the table area.
+        let area = inner.len() - 1;
+        assert!(inner[0] == ' ' && inner[1] == ' ', "the rule starts after the inset at {columns} columns: {text:?}");
+        let run = inner[2..].iter().take_while(|&&c| c == '─').count();
+        assert_eq!(run, area - 3, "the rule runs from the inset to the padding edge at {columns} columns: {text:?}");
+        assert_eq!((inner[area - 2], inner[area - 1]), ('─', ' '), "the rule ends, then the padding cell");
+    }
+}
