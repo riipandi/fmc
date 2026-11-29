@@ -20,6 +20,7 @@ permissions:
   contents: read
 
 env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   CARGO_TERM_COLOR: always
   ZIG_VERSION: 0.17.1
   # Keep in step with .cargo/config.toml, scripts/opentui-native.sh, and ci.yml.
@@ -31,18 +32,18 @@ jobs:
   native:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       - name: Restore the OpenTUI native library
         id: native
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache@v6
         with:
           path: ~/.cache/fmc/opentui-native/${{ env.OPENTUI_VERSION }}
           key: opentui-native-${{ env.OPENTUI_VERSION }}-zig${{ env.ZIG_VERSION }}-all-${{ hashFiles('scripts/opentui-native.sh') }}
 
-      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+      - uses: mlugg/setup-zig@v2
         if: steps.native.outputs.cache-hit != 'true'
         with:
           version: ${{ env.ZIG_VERSION }}
@@ -57,7 +58,7 @@ jobs:
       - name: Stage the native library for the build jobs
         run: cp -R "$HOME/.cache/fmc/opentui-native/$OPENTUI_VERSION" "$RUNNER_TEMP/opentui-native"
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@v7
         with:
           name: opentui-native
           path: ${{ runner.temp }}/opentui-native
@@ -68,21 +69,21 @@ jobs:
   notices:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       - name: Install the Rust toolchain from rust-toolchain.toml
         run: rustup toolchain install
 
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+      - uses: taiki-e/install-action@v2
         with:
           tool: cargo-about
 
       - name: Generate the third-party notices
         run: cargo about generate about.hbs -o "$RUNNER_TEMP/THIRD_PARTY_LICENSES.html"
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@v7
         with:
           name: notices
           path: ${{ runner.temp }}/THIRD_PARTY_LICENSES.html
@@ -110,28 +111,28 @@ jobs:
       TARGET: ${{ matrix.target }}
       VERSION: ${{ inputs.version }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       - name: Install the Rust toolchain from rust-toolchain.toml
         run: rustup toolchain install
 
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+      - uses: taiki-e/install-action@v2
         with:
           tool: cargo-zigbuild
 
-      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+      - uses: mlugg/setup-zig@v2
         with:
           version: ${{ env.ZIG_VERSION }}
           use-cache: false
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@v8
         with:
           name: opentui-native
           path: ${{ runner.temp }}/opentui-native
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@v8
         with:
           name: notices
           path: ${{ runner.temp }}/notices
@@ -174,7 +175,7 @@ jobs:
 
       - name: Install the packaging tools
         if: runner.os == 'Linux' && inputs.packages
-        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        uses: taiki-e/install-action@v2
         with:
           tool: cargo-deb,cargo-generate-rpm
 
@@ -197,7 +198,7 @@ jobs:
           docker run --rm -v "$PWD/dist:/dist:ro" fedora:latest bash -c \
             "dnf install -y -q /dist/fmc-$VERSION-$TARGET.rpm >/dev/null && fmc --version"
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@v7
         with:
           name: fmc-${{ inputs.version }}-${{ matrix.target }}
           path: |
