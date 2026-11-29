@@ -8,7 +8,7 @@ use fmc::keys::{Action, Focus};
 use fmc::text::display_label;
 
 use super::poll::{self, Chain, Tick};
-use super::{Model, Pending, Ui, changes, find, folder, gutter, open, preview, reader, remember, write};
+use super::{Model, Pending, Ui, changes, find, folder, gutter, open, preview, reader, remember, watch, write};
 use crate::services::{self, Event, fs};
 use crate::ui::footer::Message;
 
@@ -217,7 +217,7 @@ pub fn apply(m: &mut Model, ui: &Ui, event: &Event) {
             changes::patched(m, *session, *request, stamp.clone(), result.clone())
         }
         Event::DiffPolled { session, result } => changes::polled(m, *session, result.clone()),
-        Event::BrowsePolled { root, chain, folders, marks, branch, document } => {
+        Event::BrowsePolled { root, chain, folders, git, document } => {
             if *chain {
                 let base = poll::interval(&m.settings.values);
                 let elapsed = m.browse_started.take().map_or(base, |started| started.elapsed());
@@ -227,19 +227,24 @@ pub fn apply(m: &mut Model, ui: &Ui, event: &Event) {
                 for (path, entries) in folders {
                     m.browser.refreshed(path, entries.clone());
                 }
-                if let Ok(listing) = marks {
-                    m.in_repo = listing.is_some();
-                    let next = listing.clone().map_or_else(Default::default, Marks::new);
-                    if next != m.marks {
-                        m.marks = next;
+                if let Some(services::poll::Git { marks, branch }) = git {
+                    if let Ok(listing) = marks {
+                        m.in_repo = listing.is_some();
+                        let next = listing.clone().map_or_else(Default::default, Marks::new);
+                        if next != m.marks {
+                            m.marks = next;
+                        }
                     }
+                    m.branch = branch.clone();
                 }
-                m.branch = branch.clone();
             }
             if let Some((path, reread)) = document {
                 reader::reread(m, ui, path, reread.clone());
             }
         }
+        Event::Watched { paths, rescan } => watch::changed(m, paths, *rescan),
+        Event::WatchFailed { message } => watch::fall_back(m, message),
+        Event::Repository { root, dir } => watch::repository(m, root, dir.clone()),
         Event::Listed { path, result } => match result {
             Ok(entries) => {
                 m.browser.listed(path, entries.clone());

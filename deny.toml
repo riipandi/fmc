@@ -27,3 +27,14 @@ unused-allowed-license = "allow"
 [[licenses.exceptions]]
 crate = "opentui-sys"
 allow = ["LGPL-2.1-or-later"]
+
+# notify (the file watcher) is dedicated to the public domain under CC0-1.0, which is not on the allow list. Only this
+# crate is excepted, so the licence is not allowed for any other dependency.
+[[licenses.exceptions]]
+crate = "notify"
+allow = ["CC0-1.0"]
+
+# xxhash-rust, a dependency of notify, is under BSL-1.0. Only this crate is excepted, as above.
+[[licenses.exceptions]]
+crate = "xxhash-rust"
+allow = ["BSL-1.0"]

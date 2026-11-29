@@ -12,6 +12,7 @@ pub mod settings;
 pub mod state;
 pub mod theme;
 pub mod users;
+pub mod watch;
 pub mod window;
 pub mod write;
 
@@ -160,17 +161,25 @@ pub enum Event {
     /// The patches the body shows for the listing of `session`: all files, or the one selected. A `request` older than
     /// the latest one, or a listing no longer shown, is dropped.
     ChangesPatched { session: u64, request: u64, stamp: String, result: Result<Vec<FilePatch>, String> },
-    /// A browse poll's answer: the fresh listings of the expanded folders that could be
-    /// listed, the marks, the branch (`None` outside a repository), and the check of the open document. `chain` is set
-    /// for a timed poll, which schedules the next.
+    /// A browse refresh's answer: the fresh listings of the folders that could be listed, git's marks and branch when
+    /// the refresh asked for them (`git`), and the check of the open document. `chain` is set for a timed poll, which
+    /// schedules the next.
     BrowsePolled {
         root: PathBuf,
         chain: bool,
         folders: Vec<(PathBuf, Vec<Entry>)>,
-        marks: Result<Option<Listing>, String>,
-        branch: Option<String>,
+        git: Option<poll::Git>,
         document: Option<(PathBuf, fs::Reread)>,
     },
+    /// A batch of file events from the watched folders (`services/watch.rs`), with the paths as the watch names them.
+    /// `rescan` says the watcher lost events, so everything is read again. Since v0.16.0.
+    Watched { paths: Vec<PathBuf>, rescan: bool },
+    /// The watcher failed to start or to add a watch, or reported an error; the app falls back to the poll.
+    /// Since v0.16.0.
+    WatchFailed { message: String },
+    /// The git directory of the repository that holds `root` (`None` outside one), for the watch of `.git`.
+    /// Since v0.16.0.
+    Repository { root: PathBuf, dir: Option<PathBuf> },
     /// The changes poll's answer for the listing of `session`: the listing and the stamp of the files the body shows.
     DiffPolled { session: u64, result: Result<(ChangeSet, String), String> },
     /// One item of a run finished (`app/write.rs`): `source` was copied, moved, or trashed as `kind` says. `result` is the

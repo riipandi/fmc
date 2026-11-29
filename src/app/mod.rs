@@ -26,6 +26,7 @@ mod settings;
 mod theme;
 mod tree;
 mod views;
+mod watch;
 mod wiring;
 mod write;
 
@@ -126,11 +127,7 @@ pub fn run(
     paint(&app, &mut model.borrow_mut(), &mut ui.borrow_mut());
     tree::list(&mut model.borrow_mut(), root);
     tree::refresh_marks(&mut model.borrow_mut());
-    {
-        let mut m = model.borrow_mut();
-        let delay = poll::interval(&m.settings.values);
-        m.ticks.push(poll::Tick { chain: poll::Chain::Browse, delay });
-    }
+    watch::start(&mut model.borrow_mut());
     poll::schedule(&app, &model, &ui);
 
     theme::watch(&app, {
@@ -226,6 +223,8 @@ fn paint(app: &App, m: &mut Model, ui: &mut Ui) {
     m.rows = rows;
     // Every change passes a paint, so the remembered values are checked here (`app/remember.rs`).
     remember::sync(app, m);
+    // The watches follow the expanded folders and the open document, so each paint brings them in line.
+    watch::sync(m);
     let chrome = if m.compact() { COMPACT_CHROME_ROWS } else { LIST_CHROME_ROWS };
     let viewport = usize::from(rows).saturating_sub(chrome);
     m.browser.set_height(viewport);

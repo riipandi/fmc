@@ -13,7 +13,7 @@ fmc reads one optional settings file when it starts. You can edit it by hand, an
 | `auto_preview` | `true` or `false` | `true` | Whether moving through the file list shows each file in the reader. |
 | `sidebar_jump` | whole number, 1 or more | `2` | How many rows `[` and `]` move the file list. |
 | `reader_jump` | whole number, 1 or more | `5` | How many lines `[` and `]` scroll the reader. |
-| `poll_seconds` | whole number, 1 to 60 | `2` | Seconds between checks of the open folder for changes made outside fmc. A check that takes long waits longer before the next one, up to fifteen times this. |
+| `poll_seconds` | whole number, 1 to 60 | `2` | Seconds between checks for changes made outside fmc. The folder tree and the git marks follow file events, so this interval applies to them only when fmc cannot watch files (the footer says so once); the changes screen always checks at this interval. A check that takes long waits longer before the next one, up to fifteen times this. |
 | `tab_width` | whole number, 1 to 8 | `4` | How many spaces a tab takes in the text reader. |
 | `images` | `true` or `false` | `true` | Whether the rendered Markdown view draws the pictures in its image boxes. Off, a box keeps its name and its rows, without the picture. |
 | `code_language` | `true` or `false` | `false` | Whether a highlighted code block in the rendered Markdown view names its language in the top-right corner of its panel. Off, the panel has no label. |

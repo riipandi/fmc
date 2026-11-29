@@ -96,6 +96,15 @@ pub(super) struct Model {
     /// When the browse poll in flight started, and the changes poll's, for the back-off.
     pub(super) browse_started: Option<std::time::Instant>,
     pub(super) diff_started: Option<std::time::Instant>,
+    /// The file event watches, while they run (`app/watch.rs`); `None` while the browse poll runs instead.
+    /// Since v0.16.0.
+    pub(super) watch: Option<services::watch::Watch>,
+    /// The browse poll runs because file events are off (`app/watch.rs` `fall_back`). Since v0.16.0.
+    pub(super) polling: bool,
+    /// The git directory of a root, as a worker answered for it, and the root the last question was for.
+    /// Since v0.16.0.
+    pub(super) repo: Option<(PathBuf, Option<PathBuf>)>,
+    pub(super) repo_asked: Option<PathBuf>,
     /// The last session of a listing; each `d` takes the next.
     pub(super) changes_session: u64,
     /// The file the body scrolls to once it is laid out, and the paints left to lay it out.
@@ -235,6 +244,10 @@ pub(super) fn new_model(app: &App, root: PathBuf, pending: Option<Pending>) -> M
         bottom_pending: false,
         browse_started: None,
         diff_started: None,
+        watch: None,
+        polling: false,
+        repo: None,
+        repo_asked: None,
         diff_options: changes::Options::default(),
         diff_jump: None,
         auto_preview: fmc::settings::AUTO_PREVIEW,

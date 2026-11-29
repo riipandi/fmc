@@ -1,6 +1,6 @@
 # Architecture
 
-updated: 2026-11-29T20:14:27+07:00
+updated: 2026-11-29T22:20:15+07:00
 
 The architecture and the reasoning behind it. The layout lives in `shape.md`; the binding rules derived from these decisions live in `rules.md` and `rust.md`. This file keeps the why, so a settled decision is not re-litigated.
 
@@ -165,7 +165,7 @@ Consequences:
 Alternatives considered:
 
 - `git2` or `gix` — rejected: different semantics from the `git` CLI that Scouter's output depends on, and a heavy build.
-- `notify`-based watching — rejected: Scouter polls; `notify` 9 raises the MSRV to 1.91.
+- `notify`-based watching — rejected when this record was written: Scouter polls, and `notify` 9 raises the MSRV to 1.91. Superseded by "Decision: file events replace the browse poll" (owner, 2026-11-29); the MSRV is 1.91 and the pinned toolchain meets it.
 
 ### The file tree is sorted with `icu_collator`
 
@@ -1821,7 +1821,7 @@ Decision (owner, 2026-11-28; `plan-00019-footer-root-branch.md`):
 - D2. From 60 columns up, every screen shows it: the files, the reader, Settings, and the changes screen. The changes screen's selected path leaves the footer, and its diff header names the file. The owner narrowed this on 2026-11-28: below 60 columns the bottom bar keeps record 7's words and shows neither the root nor the branch.
 - D3. The branch follows the root after a gap, as `⎇ <name>`, in the name's colour.
 - D8 (owner, 2026-11-28). The label is dimmed: the folder part stays `dim`, and the last name and the branch take `muted` instead of `text`, so the label recedes behind the pill, a message, and the facts. Scouter draws the last name in `text`. A detached `HEAD` shows `⎇ <short hash>`. Outside a repository nothing shows. A repository with no commit shows its branch name, which git has before the first commit.
-- D4. The branch is read with the browse poll, one git call per poll: `git symbolic-ref -q HEAD` (the name, with `refs/heads/` removed), and on a detached `HEAD` `git rev-parse --short HEAD`. `--short` is not used, because it prints `heads/main` when a tag has the same name. A checkout in another terminal shows within one poll, two seconds at the default interval. The first poll is the first timer tick, so the branch shows about two seconds after start.
+- D4. The branch is read with the browse poll, one git call per poll: `git symbolic-ref -q HEAD` (the name, with `refs/heads/` removed), and on a detached `HEAD` `git rev-parse --short HEAD`. `--short` is not used, because it prints `heads/main` when a tag has the same name. A checkout in another terminal shows within one poll, two seconds at the default interval. Since v0.16.0 a change to `HEAD` reaches the branch through file events within the debounce, and the poll reads it only while the watcher is off ("Decision: file events replace the browse poll"). The first poll is the first timer tick, so the branch shows about two seconds after start.
 - D5. Fitting: the root is cut from the left first, down to `…/<last name>`; then the branch is cut from the right. A message replaces both, as it replaced the path.
 - D6. The selection's path leaves the model: `Model.location`, `location_of`, `DiffInfo.location`, and the `OpenAt.shown` field that only named the footer's path are removed.
 - D7. The branch clears when the browsed root changes (going up a folder), so a branch read for another root never shows. The next browse poll names the new root's branch (owner, 2026-11-28; `fix(footer): clear the branch when the root changes`).
@@ -2225,7 +2225,7 @@ Consequences:
 
 - (positive) A selected folder shows what it holds, and each file's details are one glance away without a key.
 - (positive) A file or a folder selected after it replaces the table, so the reader always shows the selection.
-- (negative) The table shows the folder as it was listed. A change in the folder shows when the folder is selected again, or in the next release's file events (the browse poll refreshes the tree, not the table).
+- (negative) The table shows the folder as it was listed. A change in the folder shows when the folder is selected again: file events refresh the tree, not the table ("Decision: file events replace the browse poll", Consequences).
 - (negative) `o` and the jump history ignore a folder: `Shown::path` does not name a folder, so a folder table is not a place to jump back to.
 
 Alternatives considered:
@@ -2270,3 +2270,62 @@ Alternatives considered:
 
 - Shrinking every column to fit — rejected: the owner's cell widths are fixed by their content, and a truncated date or mode is not readable.
 - Wrapping rows — rejected: a folder table is one line per entry.
+
+### Decision: file events replace the browse poll
+
+Context: the browse poll (`app/poll.rs`, `services/poll.rs`) re-listed every expanded folder and ran git for the marks and the branch every `poll_seconds` (2 s by default), whether or not anything changed. Each poll spawns git subprocesses, which is where its CPU goes. Measured with the release build over a 30 s idle window, counting fmc and the git children it reaped (bash `times`, the 34 s run less the 4 s run): a 20 001-file git tree cost 3.14 s of CPU, and an empty folder with no repository cost 0.93 s. The owner asked (2026-11-29, RI-8) for event-based watching, and approved `notify` 9.0.0 and `notify-debouncer-mini` 0.8.0 (`rules.md`, "Dependencies").
+
+Decision (owner, 2026-11-29; plan-00028 D8):
+
+- The watches (`app/watch.rs` `wanted`) are each expanded folder, non-recursive; the open text document's folder, non-recursive; and, in a repository, `.git` non-recursive (so `index` and `HEAD` show as entries of `.git`) and `.git/refs` recursive. A collapsed folder loses its watch at the next paint. The git directory is the one `git rev-parse --git-dir` names, asked once per root on a worker (`Event::Repository`).
+- The backend is `notify` on the platform's watcher, debounced for 200 ms by `notify-debouncer-mini` (`services/watch.rs` `DEBOUNCE`). A batch of changed paths is one `Event::Watched`.
+- What a batch refreshes (`app/watch.rs` `changed`): a changed entry of an expanded folder re-lists that folder, and the marks follow, since a folder's marks come from git; `.git`'s `index`, `HEAD`, or anything under `refs` refreshes the marks and the branch; the open document is read again with the poll's check. A rescan refreshes all of them. The refresh is the browse refresh (`services/poll.rs` `browse`), one job for the batch.
+- With no events nothing runs: the timed browse poll does not start while the watcher runs. The theme poll reads no subprocess and stays. The changes screen keeps its own poll; while it shows, or a file is opening, the browse events are dropped as the browse poll skips those states, and leaving the screen refreshes the tree.
+- fmc's own writes (create, rename, paste, trash through `services/write.rs`) are events like any other, and fmc's git reads send none of their own: a read copies the index and never writes the repository's (`services/git.rs` `Repository`), and the copy's temp folder is dropped from the events. A test checks that reads report no change and that a `git add` reports the index.
+
+Consequences:
+
+- (positive) An idle fmc in a repository runs no git. A change shows within one debounce; a file edited from another terminal shows its sign and the tree row (the live run of plan-00028 phase 3).
+- (positive) The paths the watcher reports are the spelling the watch was registered with (`notify` 9, `reported_path`), so the app matches them against the tree without a canonical form.
+- (negative) Linux holds one inotify watch per expanded folder, bounded by `max_user_watches`; past the limit the watcher fails and the poll takes over (the next record). macOS holds one FSEvents stream.
+- (negative) A worktree or submodule names its git directory with `--git-dir`, but a worktree's `refs` live in the common directory, which is not watched; a branch change made in another worktree shows at the next event of this one. A `packed-refs` rewrite is not watched either.
+- (negative) The reader's folder table (`Shown::Folder`) is not one of the watched things (the decision above names the tree), so it does not follow a change until its folder is selected again.
+- (negative) Each new watch is a syscall, and `sync` checks each wanted folder with one `is_dir` call on the UI thread when it is not watched yet (a stat, no read). That is the cost of registering a watch at a paint.
+
+Measurement (release build, the same method and tree before and after; `plan-00028` phase 3): before (one run), the 20 001-file git tree cost 3.14 s over 30 s and the empty folder 0.93 s, both with the browse poll running; after (two runs), the git tree cost 0.06 s and 0.03 s, and the empty folder 0.01 s and 0.03 s, with nothing changed in the tree, so the window ran no git subprocess (a poll of the old kind spawns about eight per tick). The owner's target was the git tree within 10 % of the empty folder's baseline: 0.06 s is within 10 % of 0.93 s, and the git tree and the empty folder are both within the noise of the 4 s run that is subtracted.
+
+Alternatives considered:
+
+- `notify`'s `PollWatcher` — rejected: it is a poll of every file's metadata under another name.
+- One recursive watch on the root — rejected: one inotify watch per directory of the whole tree, past the limit on large trees, for folders nobody shows.
+- Watching `.git/index` and `.git/HEAD` as files — rejected: git replaces the index by renaming a lock file over it, which ends an inotify watch on the old inode, so the parent folder is watched instead.
+- Reading the git directory on the UI thread — rejected: it is a git call, and the answer comes from a worker.
+- A git watch that refreshes the tree too — rejected: a `.git` change changes the marks and the branch, not the listing.
+
+### Decision: the browse poll is the fallback when the watcher cannot run
+
+Context: a watcher can fail to start; the kernel can refuse a watch (inotify's `max_user_watches`, which `notify` reports as `ErrorKind::MaxFilesWatch`); or the watcher can report an error after it started. Without a fallback the tree would stop refreshing.
+
+Decision (owner, 2026-11-29; plan-00028 D9): any of these falls back to the timed browse poll at `poll_seconds` (`app/poll.rs`, unchanged: nothing is deleted). The watcher is dropped, the poll's first tick is scheduled, and the footer shows one notice: `File events are off: <reason> The tree refreshes every <n> s.` The fallback is a state, not a retry: fmc does not start the watcher again in the same session. A failure found while a paint syncs the watches sends `Event::WatchFailed`, so the fallback runs as an event and its tick is scheduled by the same path as any other event; a second failure changes nothing.
+
+Consequences:
+
+- (positive) Refreshing never stops, on a system whose watcher cannot run; the behaviour is the one before this release.
+- (positive) The reason is in the footer, so a user who expects live refresh can see why it is not live.
+- (negative) A session that fell back stays on the poll until it restarts. The notice says so only by its wording; there is no second notice.
+
+Alternatives considered:
+
+- Retrying the watcher on a timer — rejected: a retry hides the reason behind churn, and the owner asked for one notice.
+- Failing silently — rejected: the owner asked for the notice in the footer.
+- Removing the poll once events work — rejected: the poll is the fallback the owner asked to keep, so the undo of this release is a revert.
+
+### Deviation, not yet approved: the file watcher registers on the UI thread
+
+Context: `rust.md` keeps file I/O and process spawns off the UI thread. `services/watch.rs` starts the watcher and registers its watches, which are syscalls, from `app/watch.rs` `sync` at each paint.
+
+Decision: registering a watch and the `is_dir` check of a wanted folder that is not watched yet run on the UI thread. Both are one syscall each (`inotify_add_watch`, a stat), with no read of file content and no subprocess. The git directory and the listings run on workers.
+
+Consequences:
+
+- (negative) A paint that adds many watches (a folder with many subfolders expanded at once) pays one syscall for each. Measured costs of the watch registration are not recorded; a slow filesystem could show.

@@ -56,8 +56,7 @@ fn a_browse_poll_names_the_branch_and_opening_a_file_keeps_the_browsed_root() {
         root: root.clone(),
         chain: false,
         folders: Vec::new(),
-        marks: Ok(None),
-        branch: Some("hogwarts".into()),
+        git: Some(services::poll::Git { marks: Ok(None), branch: Some("hogwarts".into()) }),
         document: None,
     };
     apply(&mut model.borrow_mut(), &ui.borrow(), &poll);
@@ -143,8 +142,7 @@ fn going_up_a_folder_clears_the_branch_until_the_next_poll_names_the_new_root() 
         root: root.clone(),
         chain: false,
         folders: Vec::new(),
-        marks: Ok(None),
-        branch: Some("hogwarts".into()),
+        git: Some(services::poll::Git { marks: Ok(None), branch: Some("hogwarts".into()) }),
         document: None,
     };
     apply(&mut model.borrow_mut(), &ui.borrow(), &poll);
@@ -154,8 +152,7 @@ fn going_up_a_folder_clears_the_branch_until_the_next_poll_names_the_new_root() 
         root: root.clone(),
         chain: false,
         folders: Vec::new(),
-        marks: Ok(None),
-        branch: Some("hogwarts".into()),
+        git: Some(services::poll::Git { marks: Ok(None), branch: Some("hogwarts".into()) }),
         document: None,
     };
     apply(&mut model.borrow_mut(), &ui.borrow(), &stale);

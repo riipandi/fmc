@@ -1,7 +1,7 @@
 ---
 status: in-progress
 created: 2026-11-29T17:35:28+07:00
-updated: 2026-11-29T22:02:51+07:00
+updated: 2026-11-29T22:23:37+07:00
 phases:
     - id: 1
       title: The folder listing model and its worker
@@ -13,8 +13,8 @@ phases:
       note: Done. Phase 1 is cd76180 and the split is 92157fc. The folder view is reader::Shown::Folder (app/folder.rs), with the table in ui/folder.rs; the listing and counts run on workers with a generation guard, and the counts are cached in services/fs.rs by path, modification time, and dotfiles. folder_columns is read at start (settings.json is read once), so a hand edit applies at the next start. The kind column and link size are provisional, as phase 1 left them. Tests: 8 TestApp tests in app/folder_tests.rs, unit tests for the layout in ui/folder_tests.rs, the settings and worker tests. Live run on the fmc repo at 80 and 140 columns in a new tab, closed afterwards.
     - id: 3
       title: File events replace the browse poll
-      status: pending
-      note: —
+      status: done
+      note: Done. Earlier commits are 92157fc (the app split), cd76180 (phase 1), and b6cee5e (phase 2). The watch is services/watch.rs (notify 9.0.0 with notify-debouncer-mini 0.8.0, a 200 ms debounce) and app/watch.rs (the watches and what each event refreshes); app/poll.rs is the fallback. Measured with the release build over 30 s idle, counting fmc and the git children it reaped: before, the 20 001-file git tree 3.14 s and the empty folder 0.93 s; after, the git tree 0.06 s and 0.03 s (two runs) and the empty folder 0.01 s and 0.03 s. The target holds. The live run edited README.md and created a file from another tab: the sign and the tree row appeared, and a git add moved the row from ? to A.
     - id: 4
       title: Docs sync, agent docs sync, ledger close, handover
       status: pending
