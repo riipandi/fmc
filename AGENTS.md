@@ -9,6 +9,7 @@ Always-on rules. Detail lives in `.agents/docs/` (map: `index.md`). Before a cha
 - Do not add, remove, or rename a top-level directory unless asked; extend an existing module.
 - No new dependency without the owner's approval (`rules.md`, "Dependencies").
 - A comment carries what the code cannot (a why, a contract, a trap); never restate the next line. A comment in code or config (Rust, `Cargo.toml`, workflows, scripts) never cites a plan, a roadmap entry, a decision ID, or a doc file (`plan-00016 D2`, `RI-9`, `architecture.md`); it states the reason itself. The trail lives in the docs and the commit message (owner, 2026-11-28).
+- Names describe what a thing does, never which plan made it: workflow, job, step, and artifact names in CI; branch, test, function, file, and script names; release and PR titles. Write `build (x86_64-unknown-linux-gnu)` or `the_find_mode_is_kept_across_runs`, never `plan-00025 build`, `phase-3`, or `the_plan_18_queries…`. Only the ledger's own files under `.agents/docs/` carry plan numbers (owner, 2026-11-29).
 - Chat follows the user's language. Files, code, identifiers, and commit messages are English.
 - Sample data comes from Dan Brown's novels and Harry Potter, never `John Doe`, `foo`, or lorem ipsum (`rules.md`, "Sample data").
 - Never print a secret or rewrite a `.env` file without consent.
