@@ -109,6 +109,6 @@ A release is a version number, a changelog section, and a tag. The tag starts th
 
 Other channels need no manual step on the release:
 
-- The `release` workflow pushes the AUR package `fmc-bin` when the `AUR_SSH_KEY` secret is set. Without it, the workflow checks the PKGBUILD and pushes nothing.
+- The `release` workflow pushes the AUR package `fmc-bin` when the `AUR_SSH_KEY` secret is set. Without it, the workflow says so and pushes nothing.
 - `scripts/install.sh` installs the newest stable release. `--version` pins one, and `--canary` takes the newest canary. It needs no release step of its own.
 - The `canary` workflow builds a pre-release, `vX.Y.Z-canary.N`, on each push to `main` that changes shipped code. Its version is the next minor after the version in `Cargo.toml`. The newest five canaries are kept. Canaries carry only the archives: no packages, formula, AUR package, or Nix flake.
