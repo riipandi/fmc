@@ -1,6 +1,6 @@
 # Rust
 
-updated: 2026-11-29T23:53:36+07:00
+updated: 2026-11-30T00:02:13+07:00
 
 Rust contracts and traps for the `fmc` crate. Gates and commands: `shape.md`. Cross-area rules: `rules.md`.
 
@@ -123,3 +123,4 @@ The box's renderer counts its fence with `count_code` first, as the code rendere
 - **The update client's TLS provider is passed in, not installed.** `services/update/http.rs` gives ureq the ring provider from `rustls` (`unversioned_rustls_crypto_provider`), because ureq is built with `rustls-no-provider`: without it the first HTTPS call panics ("No CryptoProvider for Rustls"). The test `github_lists_the_v0_16_0_release` (ignored, run by hand) is the one that reaches GitHub.
 - **`brew` is the one update subprocess outside `capture`, and it shows its output.** `services/update/command.rs` `brew` inherits the terminal; `capture` would hide what brew prints. Every other update subprocess (`tar`, the checksum tools, the package queries, and the new build's `--version`) goes through `capture`.
 - **An update writes its new file beside the running one, and removes only a temp file it created.** `services/update/install.rs` `write_over` opens the temp name with `create_new`, so a file already there is refused and never removed.
+- **A query predicate the binding does not evaluate over-matches, so a copied query is changed or noted.** `#has-ancestor?` and `#offset!` are ignored, and an ignored `#has-ancestor?` paints every name it was meant to narrow. A copied query drops such a pattern or names the predicate in its header (`ui/syntax/queries/objc/highlights.scm`, `queries/powershell/highlights.scm`). Nvim's `#lua-match?` becomes `#match?` with the same regular expression, and a Lua `$` at a pattern's start is escaped for the regex.

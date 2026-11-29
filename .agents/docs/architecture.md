@@ -1,6 +1,6 @@
 # Architecture
 
-updated: 2026-11-29T23:53:36+07:00
+updated: 2026-11-30T00:02:13+07:00
 
 The architecture and the reasoning behind it. The layout lives in `shape.md`; the binding rules derived from these decisions live in `rules.md` and `rust.md`. This file keeps the why, so a settled decision is not re-litigated.
 
@@ -2547,3 +2547,24 @@ Alternatives considered:
 - Replacing the keg's binary, as a standalone install is replaced — rejected: Homebrew would not know the version it links.
 
 Recorded 2026-11-29.
+
+### Approved deviation: seven more languages are highlighted (plan-00029)
+
+Context: the seven grammars parked as RI-21 (Scala, Haskell, OCaml, Objective-C, R, PowerShell, Groovy) were measured on the locked tree-sitter 0.27.2 (`common-grammars.md` §6 and §9): each passes `cargo deny`, and each query is either the crate's own or nvim-treesitter's. Scala, PowerShell, and Objective-C have a more complete nvim query than the crate's, so their query comes from nvim-treesitter at the commit that earlier grammars used.
+
+Decision (owner, 2026-11-29; plan-00029 D9): all seven are registered in `src/ui/syntax/mod.rs` and highlighted by the filetypes OpenTUI already names (`scala`, `haskell`, `ocaml`, `objc`, `r`, `powershell`, `groovy`). fmc adds the names OpenTUI lacks: `.gradle` and `Jenkinsfile` (groovy), `.sbt` (scala), `.m` and `.mm` (objc), and `.psd1` (powershell). `.m` is also MATLAB's extension, and the owner chose Objective-C for it. Groovy is `dekobon-tree-sitter-groovy` 0.6.0 (1.45 MiB measured), not 0.7.0 (2.95 MiB), which has the same licence.
+
+The queries are changed where the binding cannot run them: `#lua-match?` becomes `#match?` (the regular expressions are the same), a Lua literal `$` is escaped, and `#has-ancestor?` is not evaluated, so the Objective-C struct-member pattern is dropped rather than painting every identifier. The captures the palette does not name are renamed to the nearest name it does (`type.definition` to `type`, `keyword.control` to `keyword`, `conditional` and `repeat` to `keyword.conditional` and `keyword.repeat`). Each file's header names its source and every change.
+
+Consequences:
+
+- (positive) Code in these seven languages is coloured, and the owner's test (`ui/syntax/tests.rs`) checks one token of each.
+- (negative) The release binary grows. Measured: 0.16.0 is 66,589,552 bytes, and this build is 90,634,400 bytes (+22.9 MiB), which includes the update client (`Recorded 2026-11-29`, "Decision: the update check uses ureq") and the seven grammars (about 20.6 MiB by the plan's estimate). The `#offset!` predicates of PowerShell are not applied, so a regex string and a here-string paint their quotes.
+
+Alternatives considered:
+
+- The crates' own queries for Scala, PowerShell, and Objective-C — rejected: they leave method and parameter names unstyled.
+- Groovy 0.7.0 — rejected: twice the size for the same language.
+- Leaving `.m` as plain text — rejected by the plan's decision D9, which names `.m`.
+
+Recorded 2026-11-30.

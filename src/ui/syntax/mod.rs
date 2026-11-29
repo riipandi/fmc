@@ -164,6 +164,17 @@ pub fn register() {
     register_lazy("kotlin", || grammar(tree_sitter_kotlin_sg::LANGUAGE, include_str!("queries/kotlin/highlights.scm")));
     register_lazy("swift", || grammar(tree_sitter_swift::LANGUAGE, include_str!("queries/swift/highlights.scm")));
     register_lazy("dart", || grammar(tree_sitter_dart::LANGUAGE, include_str!("queries/dart/highlights.scm")));
+    register_lazy("scala", || grammar(tree_sitter_scala::LANGUAGE, include_str!("queries/scala/highlights.scm")));
+    register_lazy("haskell", || grammar(tree_sitter_haskell::LANGUAGE, include_str!("queries/haskell/highlights.scm")));
+    register_lazy("ocaml", || grammar(tree_sitter_ocaml::LANGUAGE_OCAML, include_str!("queries/ocaml/highlights.scm")));
+    register_lazy("objc", || grammar(tree_sitter_objc::LANGUAGE, include_str!("queries/objc/highlights.scm")));
+    register_lazy("r", || grammar(tree_sitter_r::LANGUAGE, include_str!("queries/r/highlights.scm")));
+    register_lazy("powershell", || {
+        grammar(tree_sitter_powershell::LANGUAGE, include_str!("queries/powershell/highlights.scm"))
+    });
+    register_lazy("groovy", || {
+        grammar(dekobon_tree_sitter_groovy::LANGUAGE, include_str!("queries/groovy/highlights.scm"))
+    });
     register_lazy("vue", || {
         injected(
             tree_sitter_vue_next::LANGUAGE,

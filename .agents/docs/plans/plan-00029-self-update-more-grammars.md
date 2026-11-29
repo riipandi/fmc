@@ -1,7 +1,7 @@
 ---
 status: in-progress
 created: 2026-11-29T17:35:28+07:00
-updated: 2026-11-29T23:44:01+07:00
+updated: 2026-11-30T00:02:13+07:00
 phases:
     - id: 1
       title: Canary builds report their canary version
@@ -14,11 +14,11 @@ phases:
     - id: 3
       title: fmc update check, stable, and canary
       status: done
-      note: committed; hash in the phase 4 note
+      note: d5be89d
     - id: 4
       title: Scala, Haskell, OCaml, Objective-C, R, PowerShell, and Groovy
-      status: pending
-      note: —
+      status: done
+      note: committed; hash in the phase 5 note
     - id: 5
       title: Docs sync, agent docs sync, ledger close, handover
       status: pending
