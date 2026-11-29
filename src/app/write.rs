@@ -8,7 +8,7 @@ use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
-use fmc::explorer::folder::Sort;
+use fmc::explorer::folder::{INSET, Sort};
 use fmc::explorer::relative;
 use fmc::explorer::{Entry, Kind};
 use fmc::keys::Action;
@@ -18,6 +18,7 @@ use fmc::text::{display_label, display_text};
 
 use super::*;
 use crate::services::write as store;
+use crate::ui::folder::LEAD;
 
 /// What a second paste or duplicate is told while a run is on the worker.
 const BUSY: &str = "Still working. Try again when it finishes.";
@@ -217,13 +218,23 @@ pub fn open_menu(m: &mut Model) {
     open_menu_at(m, anchor(m));
 }
 
-/// The cell the context menu opens at: the selected row's cell in the list.
+/// The cell the context menu opens at: the selected row's line, at the table's name column when the table has the focus
+/// and shows the row, and the sidebar's row otherwise.
 pub fn anchor(m: &Model) -> (u16, u16) {
-    if let Some(line) = folder::cursor_line(m) {
-        return (2, line);
+    if m.table_focus()
+        && let Some(line) = folder::cursor_line(m)
+    {
+        return (table_name_column(m), line);
     }
     let row = m.browser.selected_index().saturating_sub(m.browser.top());
     (2, LIST_TOP + row as u16)
+}
+
+/// The column a table row's name starts at on the screen: past the sidebar, the reader's border, the table's inset and
+/// the row's lead. A menu anchored here opens beside its row, not over the sidebar.
+fn table_name_column(m: &Model) -> u16 {
+    let reader_border = layout::width(m, m.columns) + 1;
+    reader_border + (INSET + LEAD) as u16
 }
 
 /// A right-click on a row, or `Space`: the context menu at `cell`.

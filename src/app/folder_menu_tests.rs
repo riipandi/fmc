@@ -6,6 +6,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use fmc::layout::tier;
 use fmc::overlay::Overlay;
 use fmc::settings::Settings;
 use opentui::testing::TestApp;
@@ -13,6 +14,8 @@ use tempfile::TempDir;
 
 use super::super::*;
 use crate::app::reader::Shown;
+use crate::ui::menu;
+use crate::ui::tree::LIST_TOP;
 
 const RIGHT: MouseEventKind = MouseEventKind::Down(MouseButton::Right);
 
@@ -24,15 +27,23 @@ struct Browsing {
     _dir: TempDir,
 }
 
-/// A folder `Hogsmeade` with a file in it, beside `zz.txt`, browsed on a 120 by 40 screen. The table shows `Hogsmeade`,
-/// with the cursor on its first row, so the `..` line is one key up.
+/// A folder `Hogsmeade` with an owl file in it, beside `zz.txt`, browsed on a 120 by 40 screen. The table shows
+/// `Hogsmeade`, with the cursor on its first row, so the `..` line is one key up.
 fn browsing() -> Browsing {
+    browsing_in(120, 40, &["owls.txt".to_string()])
+}
+
+/// A folder `Hogsmeade` holding `files`, beside `zz.txt`, browsed on a `columns` by `rows` screen, the table shown with
+/// the cursor on its first row.
+fn browsing_in(columns: u16, rows: u16, files: &[String]) -> Browsing {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().canonicalize().unwrap();
     fs::create_dir(root.join("Hogsmeade")).unwrap();
-    fs::write(root.join("Hogsmeade/owls.txt"), "Hedwig\n").unwrap();
+    for name in files {
+        fs::write(root.join("Hogsmeade").join(name), "Hedwig\n").unwrap();
+    }
     fs::write(root.join("zz.txt"), "Langdon\n").unwrap();
-    let app = TestApp::new(120, 40);
+    let app = TestApp::new(columns, rows);
     let model = Rc::new(RefCell::new(new_model(app.app(), root.clone(), None)));
     let ui = Rc::new(RefCell::new(build(app.app(), model.borrow().palette(), true)));
     wire_mouse(&model, &ui);
@@ -183,3 +194,61 @@ fn folder_cursor(b: &Browsing) -> Option<u16> {
 
 /// The screen line of the table's first line, the `..` line.
 const ROWS_LINE: u16 = folder::ROWS_TOP as u16;
+
+/// The screen column of a table row's name on a `columns` screen: the sidebar's width, the reader's border, then the
+/// table's inset and the row's lead, which the table draws four cells in.
+fn name_column(b: &Browsing, columns: u16) -> u16 {
+    layout::width(&b.model.borrow(), columns) + 1 + 4
+}
+
+#[test]
+fn space_on_a_table_row_opens_the_menu_beside_the_row_at_80_columns() {
+    let b = browsing_in(80, 40, &["owls.txt".to_string()]);
+    b.app.press("tab");
+    b.app.press("space");
+    assert!(menu_labels(&b).contains(&"Copy Relative Path".to_string()), "the row menu opens: {:?}", menu_labels(&b));
+    assert_eq!(b.model.borrow().overlay_at, (name_column(&b, 80), first_row()));
+}
+
+#[test]
+fn space_on_a_table_row_opens_the_menu_beside_the_row_at_140_columns() {
+    let b = browsing_in(140, 40, &["owls.txt".to_string()]);
+    b.app.press("tab");
+    b.app.press("space");
+    assert!(menu_labels(&b).contains(&"Copy Relative Path".to_string()), "the row menu opens: {:?}", menu_labels(&b));
+    let at = b.model.borrow().overlay_at;
+    assert_eq!(at, (name_column(&b, 140), first_row()));
+    assert!(at.0 > layout::width(&b.model.borrow(), 140), "the menu is past the sidebar, not over it");
+}
+
+/// A table of 60 files with the cursor on its last row sits near the bottom of the screen: the menu flips above the row
+/// and stays on the screen, at 80 and at 140 columns.
+#[test]
+fn a_menu_on_a_bottom_row_flips_above_the_row_and_stays_on_the_screen() {
+    for columns in [80, 140] {
+        let files: Vec<String> = (0..60).map(|n| format!("owl-{n:02}.txt")).collect();
+        let b = browsing_in(columns, 40, &files);
+        b.app.press("tab");
+        b.app.press("G");
+        b.app.render();
+        b.app.press("space");
+        let line = folder_cursor(&b).expect("the table shows the cursor's row");
+        assert!(line >= 30, "the cursor's row is near the bottom: {line}");
+        let model = b.model.borrow();
+        let Some(Overlay::Menu(open)) = &model.overlay else { panic!("the row menu is open at {columns} columns") };
+        let rect = menu::frame(open.window(), model.overlay_at, (columns, 40), tier(columns));
+        assert_eq!(model.overlay_at, (name_column(&b, columns), line), "anchored at the row at {columns} columns");
+        assert!(rect.y + rect.height <= line, "the menu sits above its row at {columns} columns: {rect:?} row {line}");
+        assert!(rect.x + rect.width <= columns, "the menu stays on the screen at {columns} columns: {rect:?}");
+    }
+}
+
+#[test]
+fn space_on_a_sidebar_row_opens_the_menu_at_that_row() {
+    let b = browsing();
+    b.app.press("space");
+    assert!(!menu_labels(&b).is_empty(), "the sidebar's row menu opens");
+    let model = b.model.borrow();
+    let row = model.browser.selected_index().saturating_sub(model.browser.top());
+    assert_eq!(model.overlay_at, (2, LIST_TOP + row as u16), "the sidebar's menu opens at its row, not the table's");
+}

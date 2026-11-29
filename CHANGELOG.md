@@ -34,6 +34,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The `git` column of the folder table, and its `folder_columns` name. A `git` name left in `settings.json` is skipped with the usual notice.
 
+### Fixed
+
+- `Space` on a folder table row opens the row's menu beside the row, at its name, flipping above the row or left when it would leave the screen, instead of at the screen's left edge over the sidebar. `Space` on a sidebar row opens the menu at that row even while the table shows a folder.
+
 ## [0.18.0] - 2026-11-30
 
 The folder view is a file manager: the folder table renames, copies, cuts, pastes, and trashes its rows, sorts by name, size, time, or extension, and takes the focus with `Tab`.

@@ -32,7 +32,7 @@ fmc reads first. It changes a file only when you ask, from the file list, and on
 - **Manage files.** Create, rename, copy, move, and delete from the file list, with marks for several rows. Deletes go to the Trash, and nothing is overwritten.
 - **Open in other apps.** Open a file in its default app or one you pick, open a folder in your editor, or show an item in Finder or File Manager.
 - **Hex view.** Binary files, and text that is not UTF-8, open in a hex view with offsets, coloured bytes, an ASCII column, and search.
-- **Settings and themes.** A Settings page (`Ctrl+,`, or `:settings` in any terminal) for eight settings. There are 16 bundled themes, nine dark and seven light, and you can add your own.
+- **Settings and themes.** A Settings page (`Ctrl+,`, or `:settings` in any terminal) for sixteen settings. There are 16 bundled themes, nine dark and seven light, and you can add your own.
 - **Remembers your layout.** Sidebar width, wrapping, dotfiles, and the find mode carry over to the next run.
 
 Every action has a key, and the mouse works too. Icons need a [Nerd Font](https://www.nerdfonts.com/) in your terminal.
@@ -41,12 +41,16 @@ Every action has a key, and the mouse works too. Icons need a [Nerd Font](https:
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="assets/screenshots/markdown-preview.png" alt="A Markdown note rendered in fmc: front matter, a table, a Mermaid flowchart drawn as boxes, and task items"><br><sub>Markdown in the reader: front matter, a table, a Mermaid flowchart drawn as boxes, and task lists.</sub></td>
-    <td width="50%" valign="top"><img src="assets/screenshots/find-content.png" alt="Text search in fmc: the list of matching lines with a preview of the file, the match highlighted"><br><sub>Find text: <code>/</code>, then <code>Tab</code>, lists each matching line with its file, and previews the match.</sub></td>
+    <td width="50%" valign="top"><img src="assets/screenshots/markdown-preview.png" alt="A Markdown note rendered in fmc: front matter, badge chips, a note alert, a table, and a code panel"><br><sub>Markdown in the reader: front matter, badge chips, a GitHub alert, a table, and a code panel.</sub></td>
+    <td width="50%" valign="top"><img src="assets/screenshots/find-content.png" alt="Text search in fmc: the matching lines of several files, with a preview of the selected file and its match highlighted"><br><sub>Find text: <code>/</code>, then <code>Tab</code>, lists each matching line with its file, and previews the match.</sub></td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="assets/screenshots/git-changes.png" alt="The changes screen in fmc: the changed files on the left, the diff of the selected file on the right"><br><sub>The changes screen: every file git reports as changed, with the diff of the selected one.</sub></td>
-    <td width="50%" valign="top"><img src="assets/screenshots/settings-theme.png" alt="The Settings page in fmc, with the tokyo-night theme chosen as the dark theme"><br><sub>The Settings page, here with the bundled tokyo-night theme as the dark theme.</sub></td>
+    <td width="50%" valign="top"><img src="assets/screenshots/git-changes.png" alt="The changes screen in fmc: the changed files on the left, and the diff of the selected file on the right, with added lines in green"><br><sub>The changes screen: every file git reports as changed, with the diff of the selected one.</sub></td>
+    <td width="50%" valign="top"><img src="assets/screenshots/settings-theme.png" alt="The Settings page in fmc: its settings in three groups, with the bundled tokyo-night theme chosen as the dark theme"><br><sub>The Settings page, here with the bundled tokyo-night theme as the dark theme.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="assets/screenshots/folder-table.png" alt="A folder in fmc as a file manager: a table of files with sizes and dates, three files marked, and the context menu open"><br><sub>The folder table: sort by size, mark files, and open the context menu with <code>Space</code>.</sub></td>
+    <td width="50%" valign="top"><img src="assets/screenshots/bulk-rename.png" alt="Bulk rename in fmc: three marked files, each shown with its old name and its new one before the rename is confirmed"><br><sub>Bulk rename: edit the marked names in one editor, then review each <code>old → new</code> before it is applied.</sub></td>
   </tr>
 </table>
 
