@@ -1,6 +1,6 @@
 # Architecture
 
-updated: 2026-11-28T17:50:31+07:00
+updated: 2026-11-29T18:15:10+07:00
 
 The architecture and the reasoning behind it. The layout lives in `shape.md`; the binding rules derived from these decisions live in `rules.md` and `rust.md`. This file keeps the why, so a settled decision is not re-litigated.
 
@@ -25,7 +25,7 @@ Alternatives considered:
 - <alternative> — rejected: <the reason, specific to this tree>
 ```
 
-An approved parity deviation is a record too. It names the Scouter baseline (version and commit), the Scouter behavior (with its `file:line` or its decision record), the fmc behavior, and the owner's approval with its date. Every deviation also gets a line in `docs/parity.md`. A difference with no record is a defect.
+A change of behaviour is a record too: it names the behaviour before, the behaviour now, and the owner's approval with its date. Since 2026-11-29 fmc is its own reference (the decision at the end of this file), so a record needs no baseline.
 
 All records below were decided by the owner on 2026-11-26 during the planning of `plan-00001-scouter-parity.md`. Research behind them: `.agents/docs/research/`.
 
@@ -1911,3 +1911,18 @@ Alternatives considered:
 - `DT_NEEDED` on both libraries: rejected, since a missing library would stop the start, not only the copy.
 - (positive) A copy works on a Nix Linux desktop with no change to the environment.
 - (negative) The closure gains two libraries. A missing entry is silent until a copy, so only the CI check catches it.
+
+### Decision: fmc is its own reference; the origin project is credited, not matched
+
+Context: fmc began as a port of Scouter v0.3.4 (commit `434d000f`). The rules asked for cell-for-cell parity, so each difference was an approved deviation with its record and a line in `docs/parity.md`, and each commit that ported a behaviour carried a `Scouter-Base` trailer. By 2026-11-29 fmc had grown past that baseline (the folder operations, the Markdown and Mermaid views, the Settings page), and each new behaviour had to be argued as a deviation from a reference the app no longer follows.
+
+Decision: fmc's own behaviour is the reference. A change of behaviour is a decision with its record in this file, like any other. The origin project stays credited in `README.md`, and the rules no longer ask for the baseline trailer or a deviation line (owner, 2026-11-29; plan-00026 D1).
+
+Consequences:
+
+- (positive) A new behaviour is judged on its merits and its own tests, not on whether the origin had it; the folder view, Markdown, and the update plans need no deviation record each.
+- (negative) No automatic check against the origin remains. A regression in a behaviour fmc inherited is caught by fmc's tests and live runs only.
+
+Alternatives considered:
+
+- Keep the parity rule and tidy the comments only — rejected: the folder view, Markdown, and the update plans each break parity, so the rule would be broken in every release.

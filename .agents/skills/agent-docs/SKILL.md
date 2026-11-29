@@ -40,7 +40,7 @@ Every ledger file is `<kind>-<nnnnn>-<topic>.md` (`plan-00001-workspace-cleanup.
 | Issue | `status` (rollup), `created`, `updated`, `summary`, `count` | rollup of its items | `open` · `considering` (named trigger) · `resolved` (evidence) · `wontfix` (owner declined; reopen trigger) |
 | Roadmap | `status`, `created`, `updated`, `references` | `living` | `parked (unlock: …)` · `taken (plan-<nnnnn>)` · `opened (issue-<nnnnn>)` · `landed (commit)` |
 | Handover | `status`, `created`, `plan`, `wave` (omit a key the body cannot name) | `done` · `partial` (open threads named) | — |
-| Audit | owned by `deep-audit` (`.agents/skills/deep-audit/references/report-template.md`); `parity-audit` writes the same shape | as defined there | as defined there |
+| Audit | owned by `deep-audit` (`.agents/skills/deep-audit/references/report-template.md`) | as defined there | as defined there |
 
 An archived file keeps its last status; its note says where live content went.
 
@@ -90,7 +90,7 @@ When a task or phase completes, each line is synced or recorded n/a:
 - No hard wrapping: one paragraph, list item, or table row per line.
 - Edit one file at a time; never parallel edits on the same file.
 - After moving files, grep for dangling references; after a ledger batch, check `count` and the index statuses against the status lines (`grep -c '^- status'`).
-- Name no other project in agent docs. Scouter is the parity reference and the one exception.
+- Name no other project in agent docs.
 - Stage explicit paths; never `git add -A`.
 
 ## References

@@ -4,7 +4,7 @@ Goal: confirm each flow behaves as expected, including with odd input or failing
 
 ## Determining "expected"
 
-Order of truth sources: Scouter's behavior (its source or a live run) for any parity question -> decisions in `.agents/docs/architecture.md` -> existing tests -> current code behavior. If sources conflict or are missing, ask the user what the correct behavior is. Do not treat current behavior as correct by default.
+Order of truth sources: the decisions in `.agents/docs/architecture.md` -> existing tests -> current code behavior. If sources conflict or are missing, ask the user what the correct behavior is. Do not treat current behavior as correct by default.
 
 ## Per-flow checklist
 

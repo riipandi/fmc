@@ -1,8 +1,8 @@
 # Rust
 
-updated: 2026-11-28T23:00:00+07:00
+updated: 2026-11-29T18:15:10+07:00
 
-Rust contracts and traps for the `fmc` crate. Gates and commands: `shape.md`. Cross-area rules, including parity with Scouter: `rules.md`.
+Rust contracts and traps for the `fmc` crate. Gates and commands: `shape.md`. Cross-area rules: `rules.md`.
 
 ## Toolchain facts
 

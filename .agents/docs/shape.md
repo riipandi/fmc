@@ -1,6 +1,6 @@
 # Shape
 
-updated: 2026-11-28T23:00:00+07:00
+updated: 2026-11-29T18:15:10+07:00
 
 The repository's shape: the layout, the toolchain, and the commands. Read once; return when a path or a command is needed.
 
@@ -36,13 +36,13 @@ The repository's shape: the layout, the toolchain, and the commands. Read once; 
 | `.claude/` | Claude Code settings, the format hook, the project agents (`agents/executor.md`, `agents/scout.md`), and `CLAUDE.md`, a shim that imports the root `AGENTS.md` (`@../AGENTS.md`). |
 | `target/` | Build output, git-ignored. |
 
-No workspace, no `justfile`, no server, no database. Phase 1 is a read-only terminal app (`rules.md`, "Parity with Scouter").
+No workspace, no server, no database. fmc is a terminal app that reads the tree and writes only the file-manager operations and its own settings and state (`rules.md`, "Writes").
 
 ## Toolchain
 
 - Rust 1.100.0 pinned in `rust-toolchain.toml` with clippy and rustfmt; rustup installs it on first use. Edition 2024.
 - Formatting: `rustfmt.toml` (`max_width = 120`, `use_small_heuristics = "Max"`). The Claude Code `PostToolUse` hook (`.claude/hooks/format.sh`) formats each edited `.rs` file with `rustfmt --edition 2024`, and each edited `.md` file with `rumdl fmt`.
-- Tools: `jq` (the hook needs it), `rumdl` (optional: the Markdown branch of the hook skips it when missing), `just` (task shortcuts), Rex (the `rex` skill: live runs of fmc and of Scouter), zig 0.17.1 (the native library build), `cargo-deny` and `cargo-about` (`cargo install cargo-deny`, `cargo install cargo-about --locked --features cli`), kache (`cargo install kache --locked`; Apache-2.0; the compiler cache the just tasks use, `kache stats` for hits). Check that a tool is installed before relying on it; do not install one unasked.
+- Tools: `jq` (the hook needs it), `rumdl` (optional: the Markdown branch of the hook skips it when missing), `just` (task shortcuts), Rex (the `rex` skill: live runs of fmc), zig 0.17.1 (the native library build), `cargo-deny` and `cargo-about` (`cargo install cargo-deny`, `cargo install cargo-about --locked --features cli`), kache (`cargo install kache --locked`; Apache-2.0; the compiler cache the just tasks use, `kache stats` for hits). Check that a tool is installed before relying on it; do not install one unasked.
 
 ## Commands
 

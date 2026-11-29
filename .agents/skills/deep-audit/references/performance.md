@@ -5,13 +5,13 @@ Core rule: **measure first, optimize second.** Every recommendation carries evid
 ## File system
 
 - Directory walks that stat every entry when the screen shows only a window of rows; read only what is visible.
-- Large files: Scouter's own rule for them is its decision record 0019. Verify it before reusing it; do not invent a limit.
+- Large files: the caps and the block reads in `.agents/docs/rust.md` and `architecture.md` decide what is read; do not invent a limit.
 - The same file read more than once per frame or per navigation; cache by path and modification time, and invalidate on change.
 
 ## Rendering
 
 - Work per frame: no allocation or full re-layout per cell or per line; render only what is visible.
-- Refresh cadence: Scouter polls `git` to refresh its diff (decision 0006) and refreshes its browser (decision 0017). Match its cadence after verifying it; a faster poll is a defect against parity, not an optimization.
+- Refresh cadence: the poll interval and its back-off are the decisions in `architecture.md`. A faster poll costs CPU and `git` calls; change the interval only by a recorded decision.
 
 ## CPU and algorithms
 

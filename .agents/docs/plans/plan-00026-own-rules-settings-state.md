@@ -1,12 +1,12 @@
 ---
-status: awaiting-approval
+status: in-progress
 created: 2026-11-29T17:35:28+07:00
-updated: 2026-11-29T17:35:28+07:00
+updated: 2026-11-29T18:15:23+07:00
 phases:
     - id: 1
       title: Retire the parity rules
-      status: pending
-      note: —
+      status: done
+      note: "Agent docs, skills, DESIGN.md, PRODUCT.md: no Scouter outside the attribution; parity-audit removed; D1 record added. Commit hash recorded in phase 2's commit."
     - id: 2
       title: Comments, tests, and human docs speak for fmc
       status: pending

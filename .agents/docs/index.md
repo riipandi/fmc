@@ -1,6 +1,6 @@
 # Agents Documentation Index
 
-updated: 2026-11-29T16:25:49+07:00
+updated: 2026-11-29T18:15:10+07:00
 
 Agent-only documentation. Start at the repo root `AGENTS.md` (workflow rules), then the core documents below. Everything else is reference, history, or contract; navigate from here.
 
@@ -8,20 +8,20 @@ Agent-only documentation. Start at the repo root `AGENTS.md` (workflow rules), t
 
 | Path | Read it for |
 | --- | --- |
-| `/AGENTS.md` | Always-on rules: parity and read-only rules, ambiguity protocol, workflow, git, the skill map. |
+| `/AGENTS.md` | Always-on rules: read-only and writes, ambiguity protocol, workflow, git, the skill map. |
 | `.agents/docs/index.md` | This map. |
 | `.agents/docs/shape.md` | Layout, toolchain, commands and gates. |
-| `.agents/docs/rules.md` | Cross-area rules: parity with Scouter, the bounded writes, where a fact lives, dependencies, sample data, secrets. |
+| `.agents/docs/rules.md` | Cross-area rules: the reference, the bounded writes, where a fact lives, dependencies, sample data, secrets. |
 | `.agents/docs/rust.md` | Rust code contracts and traps for the crate. |
-| `.agents/docs/architecture.md` | Decision records, approved parity deviations, and the pending decisions. |
-| `/PRODUCT.md`, `/DESIGN.md`, `/README.md` | Human docs: product purpose and principles; palettes, layout, and components (Scouter wins during parity); overview and usage. |
+| `.agents/docs/architecture.md` | Decision records, approved deviations, and the pending decisions. |
+| `/PRODUCT.md`, `/DESIGN.md`, `/README.md` | Human docs: product purpose and principles; palettes, layout, and components; overview and usage. |
 | `.agents/docs/research/` | Point-in-time research of 2026-11-26 to 2026-11-28: `scouter-inventory.md` (the parity reference, cited by every port phase), `rendering-research.md`, `opentui-binding-risk.md`, `dependency-survey.md`, `editor-study.md`, `sqltui-study.md`, `mermaid-spike.md` (2026-11-27, plan-00006 phase 1: the Mermaid engine comparison, its outputs and recommendation), `markdown-preview-mapping.md` (2026-11-27, plan-00010 phase 1: tree-sitter-md's blocks against OpenTUI's, the two rules that align them, the inline-mark and refresh measurements), `grammar-load-spike.md` (2026-11-27, plan-00006 phase 3: the twelve candidate grammar crates, each loaded and compiled on tree-sitter 0.27.2, with the captures to rename). `inline-image-spike.md` (2026-11-28, plan-00022 phase 1: a picture as an `ImageView` in the rendered view, its rows, clipping, the native placement diff, and the decode's thread). `hex-view-research.md` (2026-11-28, plan-00023: windowed reads with `read_at` against `memmap2` on 2 GiB, the hex formatter, lossy text, the virtual view in OpenTUI). `common-grammars.md` (2026-11-28, plan-00024: Dockerfiles, build and config files, and common languages; each candidate's load result, query source, and measured binary cost). The tree and the locked crates win. |
 
 ## Terms
 
 - **Agent docs**: `.agents/docs/` (this ledger and the core documents), `AGENTS.md`, and the project skills in `.agents/skills/`. Written for agents, English, with `file:line` evidence.
 - **Human docs**: `README.md`, `PRODUCT.md`, `DESIGN.md`, and `docs/` (the user pages, starting at `docs/index.md`).
-- **Scouter**: the parity reference, <https://github.com/indrazm/scouter>. Its behavior is verified from its source or a live run (`rules.md`).
+- **Scouter**: the origin of fmc's first behaviours, <https://github.com/indrazm/scouter>. fmc's own behaviour is the reference (`rules.md`).
 
 ## Docs sync
 
@@ -34,7 +34,6 @@ A behavior change and its documentation land in the same commit; `rules.md` ("Wh
 | `agent-docs` | Every ledger or docs change: plans, issues, roadmap, handovers, index, archive. |
 | `handoff` | Writing a handover on the owner's request. |
 | `deep-audit` | Evidence-based audit of a feature or the whole system; report in `audit/`. |
-| `parity-audit` | Screen-by-screen comparison of fmc with Scouter, using Scouter's source and a Rex live run. |
 | `rust-verify-harden` | Rust quality gates and the leak, deadlock, race, and terminal-state pass. |
 | `rebase` | Rebase the current branch onto the default branch, set uncommitted work aside as a temporary commit and restore it, unshallow on an add/add flood. |
 | `ship` | Commit, push, open the PR, merge after CI, then decide whether a release is due and, if so, cut it and update the Homebrew tap. |

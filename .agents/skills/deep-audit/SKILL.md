@@ -23,7 +23,6 @@ This skill is stack-agnostic in method. The repository is a Rust crate: use `car
 - **Feature name given**: audit that feature and every flow touching it (entry points, state, file-system and `git` access, rendering, input handling). Follow dependencies; do not stop at one module.
 - **No argument**: audit the whole system. Start with the feature inventory (Phase 1), then ask the user to pick priorities if the system is large.
 - **Name matches nothing in the code**: do not guess. Offer the closest candidates as choices.
-- **TUI parity** (a screen, a key, a view, or the whole app compared with Scouter): use the `parity-audit` skill, which writes the same report shape. A whole-system audit covers the Rust code here and hands the parity part to `parity-audit`.
 
 Project facts that are not findings: decisions recorded in `.agents/docs/architecture.md`, and the read-only phase in `.agents/docs/rules.md` (a write feature that does not exist yet is the plan, not a defect). Read `.agents/docs/rust.md` for the contracts before judging code against them.
 
@@ -72,7 +71,7 @@ Walk each flow through the dimensions below. Read only the reference files that 
 
 | Dimension                    | Focus                                                                                                  | Reference                             |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------- |
-| Correctness                  | Behavior matches the parity reference and the decisions, edge cases, error paths, file-system edge cases | `references/correctness.md`           |
+| Correctness                  | Behavior matches the decisions, edge cases, error paths, file-system edge cases | `references/correctness.md`           |
 | Concurrency and resources    | Races, blocking work on the input or render path, leaked handles and threads, terminal restore on exit | `references/concurrency-resources.md` |
 | Security                     | Subprocess arguments, escape injection from file content, path traversal, secrets, supply chain        | `references/security-owasp.md`        |
 | Performance                  | Per-frame work, file-system walks, subprocess calls, memory, duplicated work, needless complexity      | `references/performance.md`           |

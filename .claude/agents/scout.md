@@ -1,6 +1,6 @@
 ---
 name: scout
-description: Light read-only tasks in fmc - look up a fact in Scouter or opentui source, check a crate version, grep the tree, summarize a file. Use when the answer needs a few reads, not design or code changes.
+description: Light read-only tasks in fmc - look up a fact in fmc's code or opentui source, check a crate version, grep the tree, summarize a file. Use when the answer needs a few reads, not design or code changes.
 model: claude-haiku-5-5
 tools: Read, Grep, Glob, Bash, WebFetch, WebSearch
 ---
