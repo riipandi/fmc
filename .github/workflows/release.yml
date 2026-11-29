@@ -53,10 +53,28 @@ jobs:
           [ -s "$RUNNER_TEMP/notes.md" ] || { echo "::error::CHANGELOG.md has no ## [$version] section"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+      # One notices file covers all four targets (about.toml lists them), so it is generated once here, on a runner where
+      # the installer has cargo-about.
+      - name: Install the Rust toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-about
+
+      - name: Generate the third-party notices
+        run: cargo about generate about.hbs -o "$RUNNER_TEMP/THIRD_PARTY_LICENSES.html"
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-notes
           path: ${{ runner.temp }}/notes.md
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notices
+          path: ${{ runner.temp }}/THIRD_PARTY_LICENSES.html
           if-no-files-found: error
 
   # Builds the OpenTUI native library for all four targets once, on one macOS runner (as upstream does), and passes it
@@ -126,7 +144,7 @@ jobs:
 
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
-          tool: cargo-about,cargo-zigbuild
+          tool: cargo-zigbuild
 
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
@@ -137,6 +155,11 @@ jobs:
         with:
           name: opentui-native
           path: ${{ runner.temp }}/opentui-native
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notices
+          path: ${{ runner.temp }}/notices
 
       - name: Place the native library where the link reads it
         run: |
@@ -170,7 +193,7 @@ jobs:
           name="fmc-$VERSION-$TARGET"
           mkdir -p "dist/$name"
           cp "target/$TARGET/release/fmc" README.md CHANGELOG.md LICENSE-MIT LICENSE-APACHE "dist/$name/"
-          cargo about generate about.hbs -o "dist/$name/THIRD_PARTY_LICENSES.html"
+          cp "$RUNNER_TEMP/notices/THIRD_PARTY_LICENSES.html" "dist/$name/"
           tar -C dist -czf "dist/$name.tar.gz" "$name"
           (cd dist && shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256")
           cat "dist/$name.tar.gz.sha256"
