@@ -48,7 +48,13 @@ Unclear: <decision> — wrong pick means <cost>.
 
 ## Subagents
 
-Project agents live in `.claude/agents/`: `executor` (Sonnet) runs approved plan phases; `scout` (Haiku) answers narrow read-only lookups. Use them instead of a fork for that work; a fork always runs on the main model.
+Match the model to the work (owner, 2026-11-29):
+
+- **Haiku 5.5** for commits and light tasks: `committer` (stage, commit, push, PR and release chores, small doc or config edits) and `scout` (narrow read-only lookups).
+- **Sonnet 5.5** for medium tasks: `executor` runs approved plan phases and other implementation work.
+- **Opus 5.5** in the main thread for thinking, design (graphic or system), brainstorming, and heavy tasks.
+
+Project agents live in `.claude/agents/`. Use them instead of a fork; a fork always runs on the main model. A commit's attribution trailer names the model that made it.
 
 ## Skills
 
