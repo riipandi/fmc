@@ -135,8 +135,9 @@ struct Model {
     shown: reader::Shown,
     /// A file or folder open is in flight; another open is refused.
     loading: bool,
-    /// The next file shown is the startup file, which opens with the reader focused, since the user named it on the
-    /// command line. Each open sets this for the file it shows.
+    /// Set when the user chooses to read a file: Enter on it in the list, a pick in the finder or on the changes
+    /// screen, or the file named on the command line. The next file shown takes it and opens with the reader focused,
+    /// since the user chose to read that one; a failed open clears it.
     focus_reader_on_open: bool,
     notice: Option<String>,
     message: Option<Message>,
