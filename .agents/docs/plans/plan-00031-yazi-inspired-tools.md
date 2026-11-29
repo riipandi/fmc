@@ -1,33 +1,39 @@
 ---
 status: awaiting-approval
 created: 2026-11-30T00:02:14+07:00
-updated: 2026-11-30T00:02:14+07:00
+updated: 2026-11-30T01:26:01+07:00
 phases:
     - id: 1
-      title: Filter the folder table, and the small keys (unset range, paging, copy name)
+      title: Folder preview UX - no git column, breadcrumb and parent row, row details, loading and empty states, full mouse
       status: pending
       note: —
     - id: 2
-      title: A multi-line name editor; bulk rename and bulk create
+      title: Filter the folder table, and the small keys (unset range, paging, copy name)
       status: pending
       note: —
     - id: 3
-      title: Bookmarks and frequent folders
+      title: A multi-line name editor; bulk rename and bulk create
       status: pending
       note: —
     - id: 4
-      title: Docs sync, agent docs sync, ledger close, handover
+      title: Bookmarks and frequent folders
       status: pending
       note: —
     - id: 5
+      title: Docs sync, agent docs sync, ledger close, handover
+      status: pending
+      note: —
+    - id: 6
       title: Final validation and the 0.19.0 release
       status: pending
       note: —
 ---
 
-## Bring the rest of yazi's sensible tools to the folder table — release 0.19.0
+## Polish the folder preview, and bring the rest of yazi's sensible tools to the folder table — release 0.19.0
 
 ### Objective
+
+The owner asked (2026-11-30) to drop the folder preview's `git` column and to improve how the preview behaves; phase 1 does that first (D12–D16).
 
 plan-00030 adopts yazi's visual select, select all and invert, column sorting, and jump history for the folder table. Research on yazi 26.9.1 (its source at v26.9.1 and a live run in a scratch folder, 2026-11-29) listed more tools that fit fmc. The owner asked (2026-11-30) for every one that is recommended and sensible. After this plan the folder table can be filtered as you type, several files can be renamed or created in one editor, folders can be bookmarked and found again by how often they are visited, and a few small keys from yazi are in place.
 
@@ -51,6 +57,11 @@ plan-00030 adopts yazi's visual select, select all and invert, column sorting, a
 - **D8: bookmarks** per browsed root, stored in the per-folder state: `M` toggles a bookmark on the selected folder (or the table's folder); `'` opens a picker of the root's bookmarks (name and path relative to the root); Enter shows that folder in the table and selects it in the sidebar. If `'` is taken in the key map, use `B` and record it.
 - **D9: frequent folders** with `Z`: fmc counts visits to each folder shown in the table (count and last visit, frecency as zoxide ranks: visits weighted by age), per root in the per-folder state, at most 200 folders per root; `Z` opens a picker sorted by that score, with typing to narrow. Only folders inside the browsed root; no shell integration.
 - **D10: not adopted.** Tabs (a second model; several fmc instances already keep their own state); a tasks panel (the footer names runs; revisit when a run can be cancelled); spot (the table and footer show the facts); force paste, permanent delete, symlinks and hard links, shell commands, and external fd/rg/fzf (the write and launch rules).
+- **D12 (owner, 2026-11-30): no `git` column.** `git` is removed from the column set, the default `folder_columns`, and the schema; the git state shows as the name's colour, as in the sidebar. A `git` name left in a user's `folder_columns` is skipped with the usual unknown-column notice.
+- **D13 (owner, 2026-11-30): breadcrumb and parent row.** The reader header shows the folder's path from the root as segments (`root › src › app`); a click on a segment shows that folder. The table's first row is `..` (dim) except at the browsed root; Enter, `h`, or a click on it shows the parent.
+- **D14 (owner, 2026-11-30): details of the selected row** on one dim line between the rows and the summary: the full name (or link target `→ …`), the exact size in bytes, the octal mode, created and modified times (`YYYY-MM-DD HH:MM`; created left out where the file system has none). It follows the table's selection, or the first row while the sidebar has focus.
+- **D15 (owner, 2026-11-30): loading, empty, and no flicker.** When the shown folder changes, the previous table stays, dimmed, until the new listing arrives (never a blank frame); after 150 ms without it, the summary line reads `reading… N entries` and counts up from the worker. An empty folder shows `Empty folder` and the create keys as a hint; an unreadable folder shows the error instead of rows.
+- **D16 (owner, 2026-11-30): full mouse.** A click selects a row (and focuses the table), a double-click (two clicks on one row within 400 ms) opens it as Enter does, a click on a column header sorts by it (a second click reverses), and the wheel scrolls. Long names are cut in the middle so the extension stays (`marauders-ma…-notes.md`), in the table only.
 - **D11:** new items end their doc comment with `Since v0.19.0.`
 
 ### Execution rules
@@ -61,7 +72,15 @@ plan-00030 adopts yazi's visual select, select all and invert, column sorting, a
 
 ### Phases
 
-#### Phase 1 — Filter and small keys
+#### Phase 1 — Folder preview UX
+
+D12–D16 in `src/ui/folder.rs`, the reader header, `src/app/folder.rs`, `src/app/mouse.rs`, and the folder listing worker.
+
+Validation: tests: no `git` column and its schema entry gone, a stale `git` name gives the notice; breadcrumb segments and a click on one; `..` present below the root, absent at it, and opens the parent; the details line for a file, a folder, and a link; the previous table kept (dimmed) until the new listing, the counting summary after 150 ms, the empty and error states; click, double-click, header click and reverse, wheel; middle truncation keeps the extension. Live run at 80 and 140 columns moving quickly through folders shows no blank frame.
+
+Commit: `feat(folder): breadcrumb, parent row, row details, steady loading, and the mouse in the folder preview`
+
+#### Phase 2 — Filter and small keys
 
 D1–D4.
 
@@ -69,7 +88,7 @@ Validation: tests: the filter narrows and counts, Esc twice clears, Enter keeps 
 
 Commit: `feat(folder): filter the folder table, unset a range, page, and copy a name`
 
-#### Phase 2 — Bulk rename and bulk create
+#### Phase 3 — Bulk rename and bulk create
 
 D5–D7.
 
@@ -77,7 +96,7 @@ Validation: tests for the editor (caret, lines, save, cancel); bulk rename: plai
 
 Commit: `feat(write): rename and create several files in one editor`
 
-#### Phase 3 — Bookmarks and frequent folders
+#### Phase 4 — Bookmarks and frequent folders
 
 D8, D9 through the per-folder state merge.
 
@@ -85,13 +104,13 @@ Validation: tests: toggle a bookmark, pick it, bookmarks kept per root across ru
 
 Commit: `feat(folder): bookmarks and frequent folders`
 
-#### Phase 4 — Docs sync, agent docs sync, ledger close, handover
+#### Phase 5 — Docs sync, agent docs sync, ledger close, handover
 
 `docs/usage.md`, `docs/keymaps.md`, `docs/configuration.md` (the state now holds bookmarks and visits), `CHANGELOG.md`; `architecture.md` records D1–D10; `rules.md` "Writes" (bulk rename is renames only); `index.md`; handover.
 
 Commit: `docs: filter, bulk rename and create, bookmarks, and frequent folders`
 
-#### Phase 5 — Final validation and the 0.19.0 release
+#### Phase 6 — Final validation and the 0.19.0 release
 
 `just verify`; live runs; release after 0.18.0.
 
@@ -99,6 +118,7 @@ Commit: `docs: filter, bulk rename and create, bookmarks, and frequent folders`
 
 | Area | Unit | Live |
 | --- | --- | --- |
+| Preview UX | columns, breadcrumb, `..`, details, loading, empty, mouse, truncation | fast moves at 80/140 |
 | Filter and keys | narrow, Esc, Enter, refresh, unset, paging, copy name | table at 80/140 |
 | Bulk rename/create | swaps, cycles, collisions, refusals, skips | scratch folder |
 | Bookmarks and frecency | toggle, pick, round trip, two instances, ranking, cap | two folders, two runs |
