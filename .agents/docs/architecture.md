@@ -2439,3 +2439,57 @@ Alternatives considered:
 - Read the version from an environment variable with `option_env!` — rejected: the crate's own version (the welcome card's `CARGO_PKG_VERSION`) would disagree with `--version` unless both changed, and `Cargo.lock` would still name the old version.
 
 Recorded 2026-11-29.
+
+### Decision: the update check uses ureq, with rustls and the platform's trust store
+
+Context: `fmc update` reads GitHub's release list and downloads an archive, so fmc needs HTTPS. Measured on the locked tree (plan-00029, 2026-11-29, scratch crates): ureq 3.5.2 with rustls and ring adds 2.25 MiB on arm64 macOS and 32 crates; reqwest's blocking client adds 3.60 to 5.06 MiB and 92 crates; hyper adds 2.67 MiB but needs tokio and hand-written redirects, timeouts, and proxy support. ureq's default features fail `cargo deny` on `webpki-roots` (CDLA-Permissive-2.0, not on the allow list).
+
+Decision (owner, 2026-11-29; plan-00029 D4): ureq 3.5.2 with `rustls-no-provider` and `platform-verifier`, and `rustls` 0.23.46 with the ring provider passed in (`src/services/update/http.rs`). The operating system's trust store is used, so a company root certificate works. ureq reads `HTTPS_PROXY` and `NO_PROXY` by its defaults. A call has 10 s to connect and 120 s in all.
+
+Consequences:
+
+- (positive) The client adds about 2.25 MiB, and it follows redirects and reads the proxy without fmc's own code.
+- (negative) The binary gains a TLS stack it did not have, and the provider is wired by hand: without the explicit provider, ureq panics at the first HTTPS call (`rust.md`, "Contracts and traps").
+
+Alternatives considered:
+
+- reqwest's blocking client — rejected: 3.6 to 5 MiB more, and its aws-lc-rs default needs cmake.
+- hyper — rejected: it needs tokio, and fmc would write the redirects, timeouts, and proxy itself.
+- ureq's default features — rejected: `webpki-roots` fails `cargo deny`.
+
+Recorded 2026-11-29.
+
+### Decision: an install is named by its real path, and the first rule that matches decides
+
+Context: fmc can be installed by the install script, Homebrew, Nix, a `.deb`, `.rpm`, or AUR package, or `cargo install`. Each has its own way to update, and a write to a package's or a store's file is not fmc's to make. opencode detects by the binary's real path, then by the package managers (`anomalyco/opencode@1564bd5`, `packages/cli/src/services/updater.ts:254-285`).
+
+Decision (owner, 2026-11-29; plan-00029 D2): `detect` takes the canonical path of the running executable, and checks in this order: `/nix/store/` is Nix; `/Cellar/fmc/` is Homebrew; `/usr/bin/fmc` or `/usr/local/bin/fmc` that `dpkg -S`, `rpm -qf`, or `pacman -Qo` reports as owned is that package manager; under `CARGO_HOME/bin` or inside a git checkout's `target` is a source build; anything else is standalone. Only those two system paths are asked of the package managers, so a copy elsewhere never runs them.
+
+Consequences:
+
+- (positive) A package or a store path is never written, and a standalone copy is the only install fmc may replace.
+- (negative) A `/usr/bin/fmc` that no manager owns is standalone, so the update writes to a system folder and fails without write permission, which it reports.
+
+Alternatives considered:
+
+- Ask the package managers first, for every path — rejected: three subprocesses for every copy, and a copy in a home folder could match a stale package entry.
+- The name in `argv[0]` — rejected: a symlink, a shell alias, or a `PATH` lookup names a different file than the one that runs.
+
+Recorded 2026-11-29.
+
+### Decision: release versions are read by std, and a canary sorts between the stable releases around it
+
+Context: a release is `X.Y.Z`, and a canary is `X.Y.Z-canary.N` (`canary.yml`). A canary of `X.Y.Z` is built before the stable `X.Y.Z` exists, so it is newer than `X.Y.(Z-1)` and older than `X.Y.Z`. The `semver` crate would need its own approval for one ordering rule.
+
+Decision (owner, 2026-11-29; plan-00029 D5): `services/update/version.rs` parses the two shapes with std, and refuses any other pre-release (`0.17.0-rc.1` is not a canary). A stable release sorts after the canaries of its version. No `semver` or `sha2` crate: the checksum is `sha256sum` or `shasum -a 256`, as the install script runs it.
+
+Consequences:
+
+- (positive) No dependency for the ordering, and the ordering is one test (`version_tests.rs`).
+- (negative) A new shape of release tag needs this parser changed; a tag that does not parse is skipped from the list.
+
+Alternatives considered:
+
+- The `semver` crate — rejected: a dependency that the one ordering rule does not justify.
+
+Recorded 2026-11-29.

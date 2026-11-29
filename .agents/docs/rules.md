@@ -1,6 +1,6 @@
 # Rules
 
-updated: 2026-11-29T22:19:45+07:00
+updated: 2026-11-29T23:37:34+07:00
 
 The cross-area rules behind `AGENTS.md`. Rust code contracts: `rust.md`. Reasoning and decisions: `architecture.md`. Read the section a change touches before touching it.
 
@@ -196,6 +196,15 @@ Decisions D8 and D10 of `plan-00028-folder-view-file-events.md`: file events rep
 | `notify-debouncer-mini` | `0.8.0` | default | The 200 ms debounce of the watcher's events; MIT OR Apache-2.0 |
 
 `notify` brings `xxhash-rust` 0.8.21, which is BSL-1.0 and takes the second crate-scoped exception.
+
+### Approved for plan-00029 phase 2 (owner, 2026-11-29)
+
+Decision D4 of `plan-00029-self-update-more-grammars.md`: `fmc update` reads GitHub's release list over HTTPS. `ureq` is the client, built without its default features: rustls with the operating system's trust store, so a company root certificate works, and the ring provider passed in explicitly (`src/services/update/http.rs`). `rustls` is a direct dependency for that provider. Both are declared once in `Cargo.toml`; the lock gains 45 packages, and no existing version changes. The other options were rejected in `architecture.md`, "Decision: the update check uses ureq".
+
+| Crate | Version | Features | For |
+| --- | --- | --- | --- |
+| `ureq` | `3.5.2` | `default-features = false`, `rustls-no-provider`, `platform-verifier` | The GitHub client (`src/services/update/http.rs`); MIT OR Apache-2.0 |
+| `rustls` | `0.23.46` | `default-features = false`, `ring`, `std`, `tls12`, `logging` | The TLS provider ureq uses, passed in explicitly; Apache-2.0 OR ISC OR MIT (`ring` is Apache-2.0 AND ISC, which the gate allows) |
 
 ### Approved for later (owner, 2026-11-26)
 
