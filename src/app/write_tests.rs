@@ -1032,7 +1032,7 @@ fn a_link_is_refused_before_the_confirm_because_finder_cannot_trash_it() {
 fn a_link_goes_to_the_confirm_where_the_trash_takes_links() {
     let b = browsing(&["vittoria-vetra.md"]);
     symlink(b.root.join("vittoria-vetra.md"), b.root.join("robert-langdon-link.md")).unwrap();
-    let entries = crate::services::fs::list(&b.root, &[]).unwrap();
+    let entries = crate::services::fs::list(&b.root, &[], &Settings::default()).unwrap();
     b.model.borrow_mut().browser.listed(&b.root, entries);
     b.select("robert-langdon-link.md");
     b.app.press("D");
