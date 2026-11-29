@@ -46,7 +46,7 @@ Each file keeps its name for life; an archived file moves unchanged to `archive/
 
 | Path | Holds | Now |
 | --- | --- | --- |
-| `plans/` | Plan contracts, run phase by phase on the owner's go-ahead. | No plan is open. Archived and done: plan-00015 to plan-00031. |
+| `plans/` | Plan contracts, run phase by phase on the owner's go-ahead. | `plan-00032-folder-table-polish.md` (awaiting-approval: the header rule edge to edge, the details block, the menu separator, hover in both lists; 0.19.1). No plan is open. Archived and done: plan-00015 to plan-00031. |
 | `issues/` | Findings that outlive a turn. | `issue-00015-kache-zigbuild.md` (open, area CI: kache cannot key the `fmc` crate under `cargo zigbuild` on Linux, so it runs uncached; the trigger is a kache release or a native-build decision) |
 | `roadmap/` | Parked improvements with a named unlock. | `roadmap-00002-database-viewer.md` (living: RI-5, the SQLite and DuckDB viewer, parked); `roadmap-00003-windows.md` (living: RI-22, Windows, parked). |
 | `handover/` | Session compactions. | `handover-00001-parity-w0-w3.md` (partial, older: its open threads are closed or listed in 00002) |
