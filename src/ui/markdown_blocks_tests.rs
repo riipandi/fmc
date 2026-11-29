@@ -4,14 +4,13 @@
 use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
-use std::sync::Arc;
 use std::time::Instant;
 
 use crate::ui::markdown_images;
 use fmc::theme::DARK;
 use opentui::style::{Color, Span};
 use opentui::testing::TestApp;
-use opentui::widget::{Code, Container, InlineSpan, View, Widget, WrapMode};
+use opentui::widget::{Container, InlineSpan};
 
 use super::{Block, split};
 
@@ -21,7 +20,6 @@ fn rendered(source: &str) -> Vec<Block> {
 }
 use crate::ui::markdown::MarkdownView;
 use crate::ui::styled::color;
-use crate::ui::syntax;
 
 const HARRY_POTTER: &str = "# Hogwarts School
 
@@ -302,36 +300,28 @@ fn an_inline_hook_marks_a_match_across_spans() {
 }
 
 #[test]
-fn a_code_block_renderer_draws_the_default_look() {
-    let text = color(DARK.text);
-    let theme = Arc::new(syntax::theme(&DARK));
-    let frame = |custom: bool| {
-        let app = TestApp::new(60, 24);
-        let view = MarkdownView::new(app.app(), &DARK, true);
-        app.app().root().add(&view.widget());
-        view.visible(true);
-        if custom {
-            let theme = Arc::clone(&theme);
-            view.widget().code_block_renderer("rust", move |block| {
-                let code = Code::new(block.app)
-                    .syntax_theme(Arc::clone(&theme))
-                    .fg(text)
-                    .filetype(block.language)
-                    .set_code(block.code)
-                    .wrap(WrapMode::Word)
-                    .focusable(false);
-                Some(View::new(block.app).bg(color(DARK.code_bg)).child(&code).as_any())
-            });
-        }
-        view.show(NESTED_FENCES);
-        app.render()
-    };
-    let (default, custom) = (frame(false), frame(true));
-    let differ: Vec<(u32, u32)> = (0..default.height)
-        .flat_map(|y| (0..default.width).map(move |x| (x, y)))
-        .filter(|&(x, y)| default.cell(x, y) != custom.cell(x, y))
-        .collect();
-    assert!(differ.is_empty(), "{} cells differ, first {:?}", differ.len(), differ.first());
+fn a_highlighted_fence_is_a_panel_with_padding_and_its_language_on_the_top_row() {
+    let app = TestApp::new(60, 24);
+    let view = MarkdownView::new(app.app(), &DARK, true);
+    app.app().root().add(&view.widget());
+    view.visible(true);
+    view.show(NESTED_FENCES);
+    let panel = color(DARK.code_bg);
+    let capture = app.render();
+    let code_row = (0..capture.height).find(|&row| capture.row(row).contains("fn potion")).expect("the code row");
+    let x = capture.row(code_row).find("fn potion").map(|byte| capture.row(code_row)[..byte].chars().count() as u32);
+    let x = x.expect("the code's column");
+    // One row of panel above the code, and the code is inset on the panel; the row below the last code line is panel too.
+    assert_eq!(capture.cell(x - 1, code_row - 1).expect("the top row").bg, panel, "{}", app.text());
+    assert_eq!(capture.cell(x - 1, code_row).expect("the inset").bg, panel, "{}", app.text());
+    assert!(!capture.row(code_row - 1).contains("rust"), "the language is off by default: {}", app.text());
+    let last = (code_row..capture.height).find(|&row| capture.row(row).contains('}')).expect("the closing brace");
+    assert_eq!(capture.cell(x, last + 1).expect("the bottom row").bg, panel, "{}", app.text());
+    // With the setting on, the language sits on the top row, in the panel's corner.
+    view.set_labels(true);
+    let capture = app.render();
+    let label = (0..capture.height).find(|&row| capture.row(row).contains("rust")).expect("the language");
+    assert_eq!(label, code_row - 1, "the label is on the top row: {}", app.text());
 }
 
 /// The refresh cost on the design sample, for the timing report (`cargo test -- --ignored --nocapture`).

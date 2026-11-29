@@ -19,8 +19,8 @@ impl Tag {
     }
 }
 
-/// `source` with the simple HTML of the rendered view written as Markdown, line for line: `<br>` is a space, `<kbd>` an
-/// inline code span, `<summary>` a `▸` marker, a comment is removed, and the wrappers that only group text (`<p>`,
+/// `source` with the simple HTML of the rendered view written as Markdown, line for line: `<br>` is a space, `<kbd>` and
+/// `<code>` an inline code span, `<summary>` a `▸` marker, a comment is removed, and the wrappers that only group text (`<p>`,
 /// `<div>`, `<details>`, `<sub>`, and the rest of `wrapper`) are removed. Fenced code and code spans are left alone, and
 /// every line keeps its line break, so the line numbers hold. Since v0.15.0.
 pub fn simplified(source: &str) -> Cow<'_, str> {
@@ -56,7 +56,7 @@ pub fn simplified(source: &str) -> Cow<'_, str> {
 }
 
 /// The marker character and run length of a fence that opens on `line`.
-fn opens_fence(line: &str) -> Option<(char, usize)> {
+pub(super) fn opens_fence(line: &str) -> Option<(char, usize)> {
     let text = line.trim_start();
     let marker = text.chars().next().filter(|c| *c == '`' || *c == '~')?;
     let length = text.chars().take_while(|c| *c == marker).count();
@@ -64,7 +64,7 @@ fn opens_fence(line: &str) -> Option<(char, usize)> {
 }
 
 /// Whether `line` closes a fence opened with `length` of `marker`: a run at least as long, and nothing after it.
-fn closes_fence(line: &str, marker: char, length: usize) -> bool {
+pub(super) fn closes_fence(line: &str, marker: char, length: usize) -> bool {
     let text = line.trim();
     let run = text.chars().take_while(|c| *c == marker).count();
     run >= length && text[run..].trim().is_empty()
@@ -123,7 +123,7 @@ fn rewrite_line(line: &str, comment: &mut bool) -> String {
 fn replacement(tag: &Tag) -> Option<&'static str> {
     match (tag.name.as_str(), tag.closing) {
         ("br", false) => Some(" "),
-        ("kbd", _) => Some("`"),
+        ("kbd" | "code", _) => Some("`"),
         ("summary", false) => Some("▸ "),
         ("summary", true) => Some(""),
         ("sub" | "sup" | "small" | "p" | "div" | "details" | "center", _) => Some(""),
@@ -144,7 +144,7 @@ pub fn tags(text: &str) -> Option<Vec<Tag>> {
 }
 
 /// The tag at the start of `text`, and the text after it.
-fn tag(text: &str) -> Option<(Tag, &str)> {
+pub(super) fn tag(text: &str) -> Option<(Tag, &str)> {
     let body = text.strip_prefix('<')?;
     let (closing, body) = match body.strip_prefix('/') {
         Some(rest) => (true, rest),

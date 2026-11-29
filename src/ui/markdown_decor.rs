@@ -45,7 +45,7 @@ pub fn decorate(spans: Vec<InlineSpan>, source: &str, decor: &Decor) -> Vec<Inli
         return chips(&badges, decor);
     }
     match alerts::opening(source) {
-        Some((alert, length)) => label(spans, &source[..length], alert, decor),
+        Some((alert, marker)) => label(spans, marker, alert, decor),
         None => spans,
     }
 }
@@ -68,21 +68,38 @@ fn chips(badges: &[Badge], decor: &Decor) -> Vec<InlineSpan> {
     out
 }
 
-/// The marker at the start of the first span becomes the alert's label, in the alert's colour and bold; the text after
-/// the marker stays in the span's own style. A span that does not start with the marker is left as it is.
-fn label(mut spans: Vec<InlineSpan>, marker: &str, alert: Alert, decor: &Decor) -> Vec<InlineSpan> {
-    if !spans.first().is_some_and(|first| first.span.content.starts_with(marker)) {
-        return spans;
+/// The marker at the start of the paragraph becomes the alert's label, in the alert's colour and bold; the text after the
+/// marker stays in the style of the span it is in. The engine may split a marker over spans (an escaped `[` is one span),
+/// so the marker is matched across them. A paragraph whose spans do not spell the marker is left as it is.
+fn label(spans: Vec<InlineSpan>, marker: &str, alert: Alert, decor: &Decor) -> Vec<InlineSpan> {
+    let (mut pos, mut index, mut leftover) = (0, 0, None);
+    while pos < marker.len() {
+        let Some(content) = spans.get(index).map(|span| span.span.content.to_string()) else { return spans };
+        let remaining = &marker[pos..];
+        if content.len() <= remaining.len() {
+            if !remaining.starts_with(&content) {
+                return spans;
+            }
+            pos += content.len();
+            index += 1;
+        } else {
+            if !content.starts_with(remaining) {
+                return spans;
+            }
+            leftover = Some(content[remaining.len()..].to_owned());
+            pos = marker.len();
+        }
     }
-    let mut first = spans.remove(0);
-    let rest = first.span.content[marker.len()..].to_owned();
+    let mut tail = spans;
+    let rest = tail.split_off(index);
     let label = Span::styled(alert.label(), Style::new().fg(decor.alerts[alert as usize]).bold());
     let mut out = vec![InlineSpan::from(label)];
-    if !rest.is_empty() {
-        first.span.content = Cow::Owned(rest);
+    let mut rest = rest.into_iter();
+    if let (Some(text), Some(mut first)) = (leftover.filter(|text| !text.is_empty()), rest.next()) {
+        first.span.content = Cow::Owned(text);
         out.push(first);
     }
-    out.extend(spans);
+    out.extend(rest);
     out
 }
 

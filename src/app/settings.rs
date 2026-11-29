@@ -105,6 +105,9 @@ fn step(app: &App, m: &mut Model, ui: &mut Ui, row: Row, forward: bool) {
     if row == Row::Images {
         picture::images(m, ui);
     }
+    if row == Row::CodeLanguage {
+        ui.markdown.set_labels(m.settings.values.code_language);
+    }
     follow(app, m, row);
     if themed {
         restyle(app, m, ui);
@@ -160,6 +163,7 @@ fn apply(m: &mut Model, row: Row) -> bool {
         Row::PollSeconds
         | Row::TabWidth
         | Row::Images
+        | Row::CodeLanguage
         | Row::MaxTextSize
         | Row::DiffContext
         | Row::DiffContextWide
@@ -212,6 +216,9 @@ pub fn saved(app: &App, m: &mut Model, ui: &mut Ui, result: Result<(), String>) 
                 themed |= apply(m, change.row);
                 if change.row == Row::Images {
                     picture::images(m, ui);
+                }
+                if change.row == Row::CodeLanguage {
+                    ui.markdown.set_labels(m.settings.values.code_language);
                 }
                 follow(app, m, change.row);
             }

@@ -47,6 +47,8 @@ pub const DIFF_CONTEXT_WIDE: u32 = 12;
 pub const TAB_WIDTH: u32 = 4;
 /// Whether the rendered Markdown view draws the pictures its image boxes name. Since v0.14.0.
 pub const IMAGES: bool = true;
+/// Whether a highlighted code panel in the rendered Markdown view names its language. Since v0.15.0.
+pub const CODE_LANGUAGE: bool = false;
 /// The glyphs of the tree: Nerd Font icons, or plain `▸` and `▾` for folders. Since v0.14.0.
 pub const ICONS: Icons = Icons::Nerd;
 /// Whether the app turns mouse tracking on at start; a change applies at the next start. Since v0.14.0.
@@ -99,6 +101,8 @@ pub struct Settings {
     pub tab_width: u32,
     /// Whether the rendered Markdown view draws pictures; off, its image boxes stay without them. Since v0.14.0.
     pub images: bool,
+    /// Whether a code panel names its language in its top-right corner (`code_language`). Since v0.15.0.
+    pub code_language: bool,
     pub icons: Icons,
     /// Whether mouse tracking is on at start (`mouse`). Since v0.14.0.
     pub mouse: bool,
@@ -130,6 +134,7 @@ impl Default for Settings {
             diff_context_wide: DIFF_CONTEXT_WIDE,
             tab_width: TAB_WIDTH,
             images: IMAGES,
+            code_language: CODE_LANGUAGE,
             icons: ICONS,
             mouse: MOUSE,
             max_text_size: MAX_TEXT_SIZE,
@@ -181,6 +186,7 @@ pub fn parse(text: &str) -> Parsed {
         diff_context_wide: whole(&object, Row::DiffContextWide, DIFF_CONTEXT_WIDE, notices),
         tab_width: whole(&object, Row::TabWidth, TAB_WIDTH, notices),
         images: boolean(&object, "images", IMAGES, notices),
+        code_language: boolean(&object, "code_language", CODE_LANGUAGE, notices),
         icons: icons(&object, notices),
         mouse: boolean(&object, "mouse", MOUSE, notices),
         max_text_size: whole(&object, Row::MaxTextSize, MAX_TEXT_SIZE, notices),
@@ -198,7 +204,7 @@ pub fn parse(text: &str) -> Parsed {
 /// The keys `parse` reads: the Settings page's rows and `file_associations`. Every lookup goes through `field`, which
 /// asserts its key is here, and the schema's properties are tested against this list, so a key cannot be parsed
 /// without a schema property.
-pub const KEYS: [&str; 20] = [
+pub const KEYS: [&str; 21] = [
     "auto_preview",
     "sidebar_jump",
     "reader_jump",
@@ -209,6 +215,7 @@ pub const KEYS: [&str; 20] = [
     "diff_context_wide",
     "tab_width",
     "images",
+    "code_language",
     "icons",
     "mouse",
     "max_text_size",
@@ -353,7 +360,7 @@ fn row_property(row: Row, defaults: &Settings) -> Value {
             let range = row.range().expect("a number row has a range");
             json!({ "type": "integer", "minimum": range.start(), "maximum": range.end(), "default": default, "description": help })
         }
-        Row::Images => {
+        Row::Images | Row::CodeLanguage => {
             json!({ "type": "boolean", "default": default, "description": help })
         }
         Row::Icons => {
@@ -566,6 +573,7 @@ impl Settings {
             Row::PollSeconds => self.poll_seconds.to_string(),
             Row::TabWidth => self.tab_width.to_string(),
             Row::Images => self.images.to_string(),
+            Row::CodeLanguage => self.code_language.to_string(),
             Row::MaxTextSize => self.max_text_size.to_string(),
             Row::DiffContext => self.diff_context.to_string(),
             Row::DiffContextWide => self.diff_context_wide.to_string(),
@@ -587,6 +595,7 @@ impl Settings {
             Row::PollSeconds => Value::from(self.poll_seconds),
             Row::TabWidth => Value::from(self.tab_width),
             Row::Images => Value::Bool(self.images),
+            Row::CodeLanguage => Value::Bool(self.code_language),
             Row::MaxTextSize => Value::from(self.max_text_size),
             Row::DiffContext => Value::from(self.diff_context),
             Row::DiffContextWide => Value::from(self.diff_context_wide),
@@ -608,6 +617,7 @@ impl Settings {
             Row::PollSeconds => self.poll_seconds = from.poll_seconds,
             Row::TabWidth => self.tab_width = from.tab_width,
             Row::Images => self.images = from.images,
+            Row::CodeLanguage => self.code_language = from.code_language,
             Row::MaxTextSize => self.max_text_size = from.max_text_size,
             Row::DiffContext => self.diff_context = from.diff_context,
             Row::DiffContextWide => self.diff_context_wide = from.diff_context_wide,
@@ -649,6 +659,7 @@ impl Settings {
             Row::AutoPreview => next.auto_preview = !self.auto_preview,
             Row::GitGutter => next.git_gutter = !self.git_gutter,
             Row::Images => next.images = !self.images,
+            Row::CodeLanguage => next.code_language = !self.code_language,
             Row::SidebarJump
             | Row::ReaderJump
             | Row::PollSeconds

@@ -2002,7 +2002,8 @@ Consequences:
 
 - (positive) Each kind reads at a glance, in every bundled theme, with no engine change.
 - (negative) The bar is not coloured per kind, unlike GitHub's.
-- (negative) A paragraph outside a quote that opens with `[!NOTE]` on its own line is labelled too: the hook sees the paragraph, not its quote.
+- (negative) The label is in the palette's colours, not GitHub's, which the coordinator accepted on 2026-11-29.
+- (positive) Only a quote's marker is labelled: the quote pass writes a backslash before it (`\\[!NOTE]`), which the engine reads as nothing and the hook sees in the paragraph's source. A `[!NOTE]` outside a quote stays text (fixed in phase 3, the coordinator's instruction of 2026-11-29).
 
 Alternatives considered:
 
@@ -2033,12 +2034,61 @@ Decision (owner's plan decision D8, amended by the coordinator on 2026-11-29: `<
 Consequences:
 
 - (positive) A README's `<br>`, `<kbd>`, and `<details>` read as they do on GitHub, and the line count holds for search and the signs.
-- (negative) `<sub>`, `<sup>`, and `<small>` are not dimmed: the text is plain, since a source rewrite cannot style it. This is a limit of the rewrite, not a decision.
+- (negative) `<sub>`, `<sup>`, and `<small>` are not dimmed: the text is plain, since a source rewrite cannot style it. Accepted by the coordinator on 2026-11-29.
 - (negative) `<details>` is not folded: its body shows, as D8 says.
 
 Alternatives considered:
 
 - A line break for `<br>` — rejected by the coordinator: it adds a line, which breaks the line count the search and the signs rely on.
+
+### Decision: an image table is a stack of picture cards, and the source lines of the view are mapped back to the file
+
+Context: a README's screenshot table, `<table>` with a picture and a caption in each cell, is HTML the engine shows as source. Drawn as pictures, each cell is a box and its caption, so the table grows in lines: four cells take twelve source lines in place of the table's ten. The git signs and the rendered search read the source by line (`ui/markdown.rs` `block_lines` feeds `reader/rendered_signs.rs`), so a longer view would put every line below the table out of step with the file.
+
+Decision (owner's plan decision D9, with the coordinator's choice on 2026-11-29: let the table grow and map the lines): `reader/tables.rs` `cards` writes each `<img>` in a cell as a box fence and the cell's text without the images as a paragraph, and it reports for each line of the result the source lines it came from (`Cards::from`). Every line of a table comes from the table's lines. `ui/markdown_images.rs` `prepared_lines` keeps that map with the text, and `ui/markdown.rs` `block_lines` returns each block's source lines through it, so the signs read the file's lines. The search reads blocks by index, and each block is drawn at its own top (`block_tops`), so a hit below the table lands on its own block. A table with no image, or one in a fence, is left as source.
+
+Consequences:
+
+- (positive) The README's screenshots draw as pictures with their captions, and the lines below the table keep their git signs.
+- (negative) A changed table marks every card made from it: the card's bar covers the table's lines, since a card cannot name its own line.
+- (negative) A cell's links (`<a href>`) are not links in a card's caption: the caption is text. A limit, not a decision.
+
+Alternatives considered:
+
+- Packing the captions into the box fences so the line count holds — rejected: the box format would carry the caption, and four cards still take more lines than the ten a README's table has.
+- Keeping the table as source — rejected by the owner: the screenshots are the point of the table.
+
+### Decision: the code panel's language is an option, `code_language`, off by default
+
+Context: the panel names its fence's language (the record above). A language name on every panel adds a label to each block, and the owner's screenshot of the README (2026-11-29) showed the label row as an empty band above the code when it was alone on its row.
+
+Decision (owner, 2026-11-29): `code_language` in `settings.json` (a boolean, default `false`, on the Settings page in the Reading group) turns the label on. When it is on, the label sits on the panel's top padding row, in the top-right corner, dimmed; it takes no extra row. The panel is symmetric: two columns of padding left and right of the code, and one panel row above and below it, whether or not the label is on. The line map is unchanged: the panel is drawn from the same source lines, so the signs and the search read the same blocks.
+
+Consequences:
+
+- (positive) The label is off by default, so a README reads as the owner's screenshot did before the option, with the panel padding.
+- (negative) A panel is two rows taller than the code, one above and one below; a block of three lines is five rows.
+- (negative) The Settings page edits sixteen keys, not fifteen.
+
+Alternatives considered:
+
+- A label on its own row above the code — rejected by the owner: it reads as an empty band.
+
+### Decision: a highlighted fence's panel names its language, and an unhighlighted fence has no label
+
+Context: the engine picks a fence's renderer by the filetype its info string resolves to, and a renderer is registered for each name fmc highlights (`opentui-0.9.9/src/widget/markdown.rs`, `code_block`). A fence with no language, or one fmc does not highlight, gets no renderer, so no hook can add a label to it. A renderer cannot be registered for every fence: the names are not known until the document is read.
+
+Decision (owner's plan decision D10, the coordinator's choice on 2026-11-29: label the highlighted languages and record the limit): each highlighted fence's panel shows the info string's first word (`sh`, `rust`) in the top-right corner, dimmed, with a column of padding on each side, on a row above the code. A fence without a highlighted language keeps the engine's look with no label. The same panel draws with and without a search mark, so the marks and the count do not change.
+
+Consequences:
+
+- (positive) A highlighted block says what it is, at a glance, in every bundled theme.
+- (negative) A plain fence and a fence in a language fmc does not highlight have no label.
+- (negative) A highlighted panel is one row taller than before, for its label. The git sign of a changed block covers the label row as well.
+
+Alternatives considered:
+
+- Register a renderer for every language the document names — rejected for this release: it adds a registration step per document, and the unlabelled fences would still need the engine's look.
 
 ### fmc remembers the UI state for each browsed folder
 

@@ -137,3 +137,46 @@ fn simple_html_draws_as_its_markdown_on_the_same_lines() {
     let (y, x) = find(&capture, "Ctrl").unwrap_or_else(|| panic!("{text}"));
     assert_eq!(capture.cell(x, y).expect("a cell of the key").bg, color(DARK.code_bg));
 }
+
+#[test]
+fn a_hit_below_an_image_table_names_its_source_line_and_its_drawn_row() {
+    let table = "<table>\n<tr><td><img src=\"assets/missing/find.png\" alt=\"Find\"><br><sub>Find lists matches.</sub></td></tr>\n</table>\n";
+    let source = format!("# Hogwarts\n\n{table}\nSophie Neveu owns the Louvre.\n");
+    let (app, view) = rendered(80, &source);
+    let capture = app.render();
+    let hits = view.index(&source).hits("Sophie");
+    assert_eq!(hits.len(), 1, "{}", app.text());
+    let block = hits[0].block;
+    // The hit's block is the paragraph of the file's line with `Sophie`, and it is drawn on the row of the search's jump.
+    let line = source.lines().position(|text| text.contains("Sophie")).expect("the line");
+    assert!(view.block_lines(&source)[block].contains(&line), "{:?}", view.block_lines(&source));
+    let (top, _) = view.block_tops()[block];
+    assert_eq!(Some(top), find(&capture, "Sophie").map(|(row, _)| row), "{}", app.text());
+}
+
+#[test]
+fn an_alert_marker_outside_a_quote_is_plain_text() {
+    let (app, _view) = rendered(80, "[!NOTE]\nOutside a quote.\n");
+    let text = app.text();
+    assert!(text.contains("[!NOTE]") && text.contains("Outside a quote."), "{text}");
+    assert!(!text.contains("ℹ Note"), "{text}");
+}
+
+#[test]
+fn an_image_table_draws_its_boxes_and_captions_without_the_tags() {
+    let table = "<table>\n<tr>\n<td><img src=\"assets/missing/markdown.png\" alt=\"Markdown note\"><br><sub>Markdown in the reader.</sub></td>\n<td><img src=\"assets/missing/find.png\" alt=\"Find\"><br><sub>Find lists matches.</sub></td>\n</tr>\n</table>\n";
+    let (app, _view) = rendered(100, table);
+    let text = app.text();
+    assert!(text.contains("Markdown in the reader.") && text.contains("Find lists matches."), "{text}");
+    assert!(!text.contains("<img") && !text.contains("<sub>") && !text.contains("<table>"), "{text}");
+}
+
+#[test]
+fn zz_explore_box() {
+    let table = "<table>\n<tr>\n<td><img src=\"assets/screenshots/settings-theme.png\" alt=\"Settings\"><br><sub>The Settings page caption.</sub></td>\n</tr>\n</table>\nAfter.\n";
+    let (app, _view) = rendered(100, table);
+    let capture = app.render();
+    for y in 0..capture.height.min(14) {
+        eprintln!("ROW{y:02} {:?}", capture.row(y).trim_end());
+    }
+}

@@ -15,8 +15,9 @@ phases:
 
     - id: 3
       title: HTML image tables as cards, code labels
-      status: pending
-      note: —
+      status: done
+      note: "Verify green (1070 tests). Live run on README, dark at 140 columns: the four screenshot cells draw as pictures with their captions (the picture rows are blank in text capture), the captions have no tags, the code panels hold. Fixture, dark at 80: rust and sh top-right on their panels; a plain fence has no label. Decisions: D9 option 1 (the table grows, with a line map for the signs and search; tests: a sign below a grown table on its drawn row, a search hit's block names its source line and drawn row, the map is identity without a table). D10: a highlighted fence is labelled, an unhighlighted one is not (the engine finds a renderer only by an exact registered filetype). Alert marker outside a quote: fixed (the quote pass escapes it). Phase 2 commit is ab1597a."
+
     - id: 4
       title: Docs sync, agent docs sync, ledger close, handover
       status: pending

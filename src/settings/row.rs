@@ -13,6 +13,7 @@ pub enum Row {
     PollSeconds,
     TabWidth,
     Images,
+    CodeLanguage,
     MaxTextSize,
     DiffContext,
     DiffContextWide,
@@ -24,7 +25,7 @@ pub enum Row {
 
 impl Row {
     /// The page's rows, top to bottom; the rows of a group are adjacent.
-    pub const ALL: [Row; 15] = [
+    pub const ALL: [Row; 16] = [
         Row::AutoPreview,
         Row::SidebarJump,
         Row::ReaderJump,
@@ -33,6 +34,7 @@ impl Row {
         Row::PollSeconds,
         Row::TabWidth,
         Row::Images,
+        Row::CodeLanguage,
         Row::MaxTextSize,
         Row::DiffContext,
         Row::DiffContextWide,
@@ -53,6 +55,7 @@ impl Row {
             Row::PollSeconds => "poll_seconds",
             Row::TabWidth => "tab_width",
             Row::Images => "images",
+            Row::CodeLanguage => "code_language",
             Row::MaxTextSize => "max_text_size",
             Row::DiffContext => "diff_context",
             Row::DiffContextWide => "diff_context_wide",
@@ -74,6 +77,7 @@ impl Row {
             Row::PollSeconds => "Poll interval",
             Row::TabWidth => "Tab width",
             Row::Images => "Images",
+            Row::CodeLanguage => "Code language",
             Row::MaxTextSize => "Max text size",
             Row::DiffContext => "Context lines",
             Row::DiffContextWide => "Wide context",
@@ -87,7 +91,12 @@ impl Row {
     /// The group the row sits in on the page: the rows of a group are adjacent in `ALL`.
     pub fn section(self) -> &'static str {
         match self {
-            Row::TabWidth | Row::Images | Row::MaxTextSize | Row::DiffContext | Row::DiffContextWide => "Reading",
+            Row::TabWidth
+            | Row::Images
+            | Row::CodeLanguage
+            | Row::MaxTextSize
+            | Row::DiffContext
+            | Row::DiffContextWide => "Reading",
             Row::Icons | Row::ThemeMode | Row::DarkTheme | Row::LightTheme => "Appearance",
             _ => "Browsing",
         }
@@ -95,7 +104,7 @@ impl Row {
 
     /// A row whose value is on or off.
     pub fn toggle(self) -> bool {
-        matches!(self, Row::AutoPreview | Row::GitGutter | Row::Images)
+        matches!(self, Row::AutoPreview | Row::GitGutter | Row::Images | Row::CodeLanguage)
     }
 
     /// The row's one-line help, under the list while the row is selected.
@@ -109,6 +118,7 @@ impl Row {
             Row::PollSeconds => "Seconds between checks of the folder.",
             Row::TabWidth => "Spaces a tab takes in the text reader.",
             Row::Images => "Pictures in the rendered Markdown view.",
+            Row::CodeLanguage => "Language name on code panels in Markdown.",
             Row::MaxTextSize => "MiB of a text file read before it is cut.",
             Row::DiffContext => "Lines of context around each change.",
             Row::DiffContextWide => "Lines of context in the wide view.",

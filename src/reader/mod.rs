@@ -22,3 +22,4 @@ pub mod position;
 pub mod rendered_search;
 pub mod rendered_signs;
 pub mod search;
+pub mod tables;

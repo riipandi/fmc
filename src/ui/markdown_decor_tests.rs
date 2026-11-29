@@ -21,7 +21,7 @@ fn a_badge_row_is_chips_and_the_link_suffixes_go() {
 
 #[test]
 fn an_alert_marker_becomes_its_label_and_the_rest_keeps_its_text() {
-    let source = "[!WARNING]\nMind the stairs.";
+    let source = "\\[!WARNING]\nMind the stairs.";
     let spans = vec![plain_span("[!WARNING]\nMind the stairs.")];
     let out = decorate(spans, source, &Decor::new(&DARK));
     let texts: Vec<&str> = out.iter().map(|span| span.span.content.as_ref()).collect();
@@ -34,4 +34,13 @@ fn a_paragraph_that_is_neither_is_left_alone() {
     let spans = vec![plain_span("Lumos, and [a link](https://hogwarts.test).")];
     let out = decorate(spans.clone(), "Lumos, and [a link](https://hogwarts.test).", &Decor::new(&DARK));
     assert_eq!(out, spans);
+}
+
+#[test]
+fn a_marker_the_engine_split_over_spans_still_becomes_the_label() {
+    let source = "\\[!TIP]\nDo this.";
+    let spans = vec![plain_span("["), plain_span("!TIP]\nDo this.")];
+    let out = decorate(spans, source, &Decor::new(&DARK));
+    let texts: Vec<&str> = out.iter().map(|span| span.span.content.as_ref()).collect();
+    assert_eq!(texts, ["✦ Tip", "\nDo this."]);
 }

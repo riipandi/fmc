@@ -411,6 +411,7 @@ pub fn run(
     }
     let ui = Rc::new(RefCell::new(build(&app, model.borrow().palette(), model.borrow().dark())));
     ui.borrow().markdown.set_images(model.borrow().settings.values.images);
+    ui.borrow().markdown.set_labels(model.borrow().settings.values.code_language);
     #[cfg(debug_assertions)]
     overlay::debug_open(&mut model.borrow_mut(), &ui.borrow());
     paint(&app, &mut model.borrow_mut(), &mut ui.borrow_mut());

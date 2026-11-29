@@ -28,8 +28,10 @@ pub const MARK_LAYER: u32 = 2;
 /// The styles of a mark: every match, and the match the view is on (`target_bg`). A palette change rebuilds them.
 pub struct Styles {
     pub text: Color,
-    /// The background of a code block's panel, which a block with a mark keeps as well. Since v0.15.0.
+    /// The background of a code block's panel. Since v0.15.0.
     pub code_bg: Color,
+    /// The colour of a panel's language label. Since v0.15.0.
+    pub label: Color,
     pub theme: Arc<SyntaxTheme>,
     pub matched: Style,
     pub current: Style,
@@ -50,6 +52,8 @@ pub struct Mark {
 pub struct Paint {
     pub mark: RefCell<Option<Mark>>,
     pub styles: RefCell<Option<Styles>>,
+    /// Whether a code panel names its language (`code_language`). Since v0.15.0.
+    pub labels: Cell<bool>,
     prose: Cell<usize>,
     code: Cell<usize>,
 }
@@ -136,15 +140,8 @@ fn split(
 /// and any other fence keeps the default block (`None`), so its look does not change.
 pub fn paint_code(block: &CodeBlock<'_>, paint: &Paint) -> Option<AnyWidget> {
     let slot = count_code(paint);
-    let mark = paint.mark.borrow();
-    let mark = mark.as_ref()?;
     let styles = paint.styles.borrow();
     let styles = styles.as_ref()?;
-    let ranges = match_ranges(block.code, &mark.query);
-    if ranges.is_empty() {
-        return None;
-    }
-    let current = mark.current.as_ref().filter(|(slot_of, _)| *slot_of == Slot::Code(slot)).map(|(_, at)| at);
     let code = Code::new(block.app)
         .syntax_theme(Arc::clone(&styles.theme))
         .fg(styles.text)
@@ -152,12 +149,26 @@ pub fn paint_code(block: &CodeBlock<'_>, paint: &Paint) -> Option<AnyWidget> {
         .set_code(block.code)
         .wrap(WrapMode::Word)
         .focusable(false);
+    let mark = paint.mark.borrow();
+    if let Some(mark) = mark.as_ref() {
+        let ranges = match_ranges(block.code, &mark.query);
+        if !ranges.is_empty() {
+            mark_code(&code, &ranges, mark, slot, styles);
+        }
+    }
+    Some(panel(block, styles, &code, paint.labels.get()).as_any())
+}
+
+/// Lays the search layer over a code block's matches, the current one in its own style. A block whose buffer refuses the
+/// groups keeps no marks, and the panel still draws.
+fn mark_code(code: &Code, ranges: &[Range<usize>], mark: &Mark, slot: usize, styles: &Styles) {
+    let current = mark.current.as_ref().filter(|(slot_of, _)| *slot_of == Slot::Code(slot)).map(|(_, at)| at);
     let buffer = code.buffer();
     let context = buffer.context();
     let (Ok(matched), Ok(current_group)) =
         (context.group_set(&["opentui.search.match"]), context.group_set(&["opentui.search.current"]))
     else {
-        return None;
+        return;
     };
     if let Ok(table) = syntax::table(context, &styles.theme, styles.matched, styles.current) {
         let _ = buffer.set_syntax_style(Some(&table));
@@ -170,7 +181,28 @@ pub fn paint_code(block: &CodeBlock<'_>, paint: &Paint) -> Option<AnyWidget> {
         })
         .collect();
     let _ = buffer.set_layer(MARK_LAYER, 0..u32::MAX, &runs);
-    Some(View::new(block.app).bg(styles.code_bg).child(&code).as_any())
+}
+
+/// A code block's panel: the code on the code background, two columns in from each side, with one row above and one below.
+/// The top row holds the fence's language in its right corner, dimmed, when `labels` is on; otherwise it is blank.
+/// Since v0.15.0.
+fn panel(block: &CodeBlock<'_>, styles: &Styles, code: &Code, labels: bool) -> View {
+    let header = View::new(block.app).row().bg(styles.code_bg).height(1).child(&View::new(block.app).grow(1.0));
+    let header = match labels.then(|| language_label(block, styles)) {
+        Some(tag) => header.child(&tag),
+        None => header,
+    };
+    let inset =
+        View::new(block.app).bg(styles.code_bg).padding_edge(Edge::Left, 2).padding_edge(Edge::Right, 2).child(code);
+    let footer = View::new(block.app).bg(styles.code_bg).height(1);
+    View::new(block.app).bg(styles.code_bg).child(&header).child(&inset).child(&footer)
+}
+
+/// The fence's first word, dimmed, in the panel's top-right corner, two columns in from the edge.
+fn language_label(block: &CodeBlock<'_>, styles: &Styles) -> View {
+    let language = block.info.split_whitespace().next().unwrap_or("");
+    let label = Text::new(block.app, language).fg(styles.label).bg(styles.code_bg).dim();
+    View::new(block.app).bg(styles.code_bg).padding_edge(Edge::Right, 2).child(&label)
 }
 
 /// Numbers one code block, drawn by a renderer or not. Every renderer calls it, the diagram renderer included, so the

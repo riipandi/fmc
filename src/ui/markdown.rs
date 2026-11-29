@@ -119,6 +119,7 @@ impl MarkdownView {
         *self.paint.styles.borrow_mut() = Some(Styles {
             text,
             code_bg: color(p.code_bg),
+            label: color(p.dim),
             theme,
             matched: Style::new().fg(color(p.match_fg)).bg(color(p.match_bg)).bold(),
             current: Style::new().fg(text).bg(color(p.target_bg)).bold(),
@@ -242,6 +243,14 @@ impl MarkdownView {
         self.apply();
     }
 
+    /// Turns the language names on code panels on or off (`code_language`). A change draws the blocks again. Since v0.15.0.
+    pub fn set_labels(&self, on: bool) {
+        if self.paint.labels.get() != on {
+            self.paint.labels.set(on);
+            self.apply();
+        }
+    }
+
     /// Turns the pictures of the boxes on or off (`images`). A change draws the boxes again; turning them on asks for the
     /// pictures the cache lacks (`app/picture.rs`). Since v0.14.0.
     pub fn set_images(&self, on: bool) {
@@ -300,11 +309,12 @@ impl MarkdownView {
         if let Some(lines) = cached {
             return lines;
         }
+        let prepared = markdown_images::prepared_lines(source);
         let lines = Rc::new(
-            markdown_blocks::split(&markdown_images::prepared(source))
+            markdown_blocks::split(&prepared.text)
                 .blocks
                 .into_iter()
-                .map(|block| block.lines)
+                .map(|block| source_lines(&prepared.from, block.lines))
                 .collect::<Vec<_>>(),
         );
         *self.lines.borrow_mut() = Some((source.to_owned(), Rc::clone(&lines)));
@@ -351,6 +361,14 @@ fn table_options(p: &Palette) -> MarkdownTableOptions {
         cell_padding_x: Some(1),
         border_color: Some(color(p.border)),
         ..MarkdownTableOptions::default()
+    }
+}
+
+/// The source lines a block of the view came from: from its first line's source to its last line's.
+fn source_lines(from: &[Range<usize>], lines: Range<usize>) -> Range<usize> {
+    match (from.get(lines.start), lines.end.checked_sub(1).and_then(|last| from.get(last))) {
+        (Some(first), Some(last)) => first.start..last.end,
+        _ => 0..0,
     }
 }
 

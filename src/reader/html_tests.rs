@@ -64,6 +64,11 @@ fn kbd_is_an_inline_code_span() {
 }
 
 #[test]
+fn code_is_an_inline_code_span_too() {
+    assert_eq!(simple("Run <code>fmc</code> now.\n"), "Run `fmc` now.\n");
+}
+
+#[test]
 fn details_and_summary_show_the_summary_with_a_marker() {
     let source = "<details>\n<summary>Spells</summary>\n\nLumos.\n</details>\n";
     assert_eq!(simple(source), "\n▸ Spells\n\nLumos.\n\n");
