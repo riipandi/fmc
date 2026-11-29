@@ -56,6 +56,7 @@ fmc hands a file or folder to the platform's launcher through `services/launch.r
 - A new dependency needs the owner's approval. Declare it once in `[dependencies]` of `Cargo.toml`, at the version the owner approved.
 - `cargo add`, `cargo remove`, `cargo install`, and edits to `Cargo.toml` are behind a permission prompt (`.claude/settings.json`).
 - No backward compatibility (early-stage project): a replaced name, shape, or stored value is removed, not aliased or migrated.
+- The advisory `RUSTSEC-2026-0543` (chrono, unmaintained) is accepted in `deny.toml` (owner, 2026-11-30): chrono reaches fmc only through `mermaid-text`, and the entry goes when `mermaid-text` drops it.
 
 ### Approved for phase 1 (owner, 2026-11-26)
 
