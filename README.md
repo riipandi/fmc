@@ -18,6 +18,38 @@ fmc was originally ported from [Scouter](https://github.com/indrazm/scouter). It
 
 It runs on macOS (Apple silicon and Intel) and Linux (x86_64 and aarch64).
 
+![fmc browsing its own repository: the file tree with src/main.rs selected, and the file open in the reader with syntax colours](assets/screenshots/browse-code.png)
+
+## Features
+
+fmc reads first. It changes a file only when you ask, from the file list, and only inside the folder you opened.
+
+- **Browse.** A tree of the folder, with git marks on changed files and folders, icons, and ignored entries dimmed. Dotfiles can be hidden. The tree and the open file refresh about every two seconds, so a change by an editor or an agent shows up without a reload.
+- **Read code.** Syntax colours for more than 50 languages and config formats, from Rust and Python to Dockerfile, Nix, and Terraform.
+- **Preview Markdown.** Headings, tables, task lists, and highlighted code blocks, with YAML or TOML front matter. Mermaid diagrams are drawn as boxes, and local images as pictures. A terminal without image support shows them as coloured blocks.
+- **Find.** Find a file by name, with substring or fuzzy matching (`Ctrl+F`), or search the text inside files, with a preview of each match.
+- **Review changes.** The changes screen shows every file git reports as changed, as one diff or stacked, unified or side by side, with folding and hunk jumps. The reader marks the lines that differ from `HEAD`.
+- **Manage files.** Create, rename, copy, move, and delete from the file list, with marks for several rows. Deletes go to the Trash, and nothing is overwritten.
+- **Open in other apps.** Open a file in its default app or one you pick, open a folder in your editor, or show an item in Finder or File Manager.
+- **Hex view.** Binary files, and text that is not UTF-8, open in a hex view with offsets, coloured bytes, an ASCII column, and search.
+- **Settings and themes.** A Settings page (`Ctrl+,`, or `:settings` in any terminal) for eight settings. There are 16 bundled themes, nine dark and seven light, and you can add your own.
+- **Remembers your layout.** Sidebar width, wrapping, dotfiles, and the find mode carry over to the next run.
+
+Every action has a key, and the mouse works too. Icons need a [Nerd Font](https://www.nerdfonts.com/) in your terminal.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="assets/screenshots/markdown-preview.png" alt="A Markdown note rendered in fmc: front matter, a table, a Mermaid flowchart drawn as boxes, and task items"><br><sub>Markdown in the reader: front matter, a table, a Mermaid flowchart drawn as boxes, and task lists.</sub></td>
+    <td width="50%" valign="top"><img src="assets/screenshots/find-content.png" alt="Text search in fmc: the list of matching lines with a preview of the file, the match highlighted"><br><sub>Find text: <code>/</code>, then <code>Tab</code>, lists each matching line with its file, and previews the match.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="assets/screenshots/git-changes.png" alt="The changes screen in fmc: the changed files on the left, the diff of the selected file on the right"><br><sub>The changes screen: every file git reports as changed, with the diff of the selected one.</sub></td>
+    <td width="50%" valign="top"><img src="assets/screenshots/settings-theme.png" alt="The Settings page in fmc, with the tokyo-night theme chosen as the dark theme"><br><sub>The Settings page, here with the bundled tokyo-night theme as the dark theme.</sub></td>
+  </tr>
+</table>
+
 ## Install
 
 With Homebrew, on macOS or Linux:
@@ -60,6 +92,18 @@ Quit with `Ctrl+q` or `:q`.
 
 Welcome, and thank you for your interest in contributing to this project! There are many ways in which you can contribute,
 beyond writing code. You can read this repository’s [Contributing Guidelines](./CONTRIBUTING.md) to learn how to contribute.
+
+## Acknowledgements
+
+fmc builds on several open-source projects:
+
+- **[Scouter](https://github.com/indrazm/scouter)** by Indra Zulfi Mushoddaq — the terminal file viewer fmc was originally ported from: its look, its layout, and its keys (MIT).
+- **[OpenTUI](https://github.com/anomalyco/opentui)** — the terminal UI framework and native renderer that draws every screen (MIT).
+- **[Tree-sitter](https://tree-sitter.github.io/tree-sitter/)** and its grammar authors — syntax highlighting for every language fmc reads (MIT).
+- **[mermaid-text](https://github.com/leboiko/markdown-reader/tree/master/crates/mermaid-text)** by Luis Eduardo Boiko Ferreira — Mermaid diagrams drawn as text in the Markdown preview (MIT).
+- **[Frizbee](https://github.com/saghen/frizbee)** by Liam Dyer — the fuzzy matcher behind the fuzzy file-name search (MIT).
+
+Every crate fmc ships, with its license text, is listed in `THIRD_PARTY_LICENSES.html`, included in each release.
 
 ## License
 

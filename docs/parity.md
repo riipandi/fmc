@@ -7,7 +7,7 @@ fmc was originally ported from [Scouter](https://github.com/indrazm/scouter), a 
 ## Name and command line
 
 - fmc shows its own name and version where Scouter shows `scouter`: on the welcome screen, in `--help` and `--version`, and in error messages.
-- The welcome screen's tagline reads `a quiet terminal file manager`, and its closing line reads `Space opens the menu.`. Scouter reads `a quiet, read-only file viewer` and `No editing. Just reading.`, because fmc now changes files.
+- The welcome screen's tagline reads `A handy terminal file manager`, and its closing line reads `Space opens the menu.`. Scouter reads `a quiet, read-only file viewer` and `No editing. Just reading.`, because fmc now changes files.
 - There is no `--upgrade`. To update fmc, install a new build (see [Install](install.md)).
 
 ## Keys

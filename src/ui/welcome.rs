@@ -38,7 +38,7 @@ fn line(app: &App, segments: &[Seg], p: &Palette, margin_top: u16) -> Text {
 const PROMPT: &str = "Select a file and press Enter.";
 /// The tagline, after the wordmark: fmc is a file manager as well as a viewer, where Scouter says
 /// `a quiet, read-only file viewer` (`src/ui/welcome.ts:46`).
-const TAGLINE: &str = "a quiet terminal file manager";
+const TAGLINE: &str = "A handy terminal file manager";
 /// The closing line after `Press ? for every key.`; Scouter says `No editing. Just reading.` (`src/ui/welcome.ts:80`).
 const MENU_HINT: &str = "Space opens the menu.";
 

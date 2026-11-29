@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The welcome screen's tagline reads `A handy terminal file manager`.
+
 ## [0.12.0] - 2026-11-29
 
 fmc now runs on macOS Intel and on Linux x86_64 and aarch64, ships through Homebrew, Nix, `.deb` and `.rpm` packages, and an install script with stable, canary, and pinned versions, opens files in other apps on Linux, and `:settings` opens the Settings page on any terminal.

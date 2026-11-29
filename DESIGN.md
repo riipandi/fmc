@@ -1,6 +1,6 @@
 ---
 name: fmc
-description: A quiet terminal viewer and file manager. The look is Scouter's, cell for cell; the menu and the dialog are fmc's own.
+description: A handy terminal viewer and file manager. The look is Scouter's, cell for cell; the menu and the dialog are fmc's own.
 colors:
   dark:
     text: "#d4d8de"
