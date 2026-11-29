@@ -154,6 +154,8 @@ pub struct Palette {
     pub target_gutter: Hex,
     pub wordmark: [Hex; 3],
     pub fallback_background: Hex,
+    /// The background of code: a fenced block's panel and an inline code span. Since v0.15.0.
+    pub code_bg: Hex,
     pub syntax: Syntax,
 }
 
@@ -184,6 +186,7 @@ pub const DARK: Palette = Palette {
     target_gutter: Hex::new("#343b66"),
     wordmark: [Hex::new("#a5b4fc"), Hex::new("#818cf8"), Hex::new("#6366f1")],
     fallback_background: Hex::new("#131519"),
+    code_bg: Hex::new("#1c1f26"),
     syntax: Syntax {
         keyword: Hex::new("#c792ea"),
         string: Hex::new("#a7c7a1"),
@@ -221,6 +224,7 @@ pub const LIGHT: Palette = Palette {
     target_gutter: Hex::new("#c7d2fe"),
     wordmark: [Hex::new("#6366f1"), Hex::new("#4f46e5"), Hex::new("#3730a3")],
     fallback_background: Hex::new("#f6f8fa"),
+    code_bg: Hex::new("#f6f8fa"),
     syntax: Syntax {
         keyword: Hex::new("#8250df"),
         string: Hex::new("#116329"),

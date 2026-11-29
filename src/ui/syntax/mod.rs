@@ -231,8 +231,14 @@ pub fn theme(p: &Palette) -> SyntaxTheme {
         .style("markup.bold", Style::new().bold())
         .style("markup.strong", Style::new().bold())
         .style("markup.italic", Style::new().italic())
-        .style("markup.raw", string)
-        .style("markup.link", function.underline());
+        // A code span is a chip on the code background. `markup.raw.block` is left unstyled on purpose, so a fenced
+        // block in a source view keeps no fill.
+        .style("markup.raw", string.bg(color(p.code_bg)))
+        // Links keep their colour and lose the underline, as GitHub draws them; the URL suffix still shows the address.
+        .style("markup.link", function)
+        .style("markup.link.label", function)
+        .style("markup.link.url", function)
+        .style("markup.quote", fg(p.muted));
     for name in ["number", "boolean", "constant", "type", "constructor", "label", "namespace", "escape"] {
         theme.set(name, constant);
     }

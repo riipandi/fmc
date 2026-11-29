@@ -1,6 +1,6 @@
 # Rust
 
-updated: 2026-11-29T18:29:40+07:00
+updated: 2026-11-29T20:30:00+07:00
 
 Rust contracts and traps for the `fmc` crate. Gates and commands: `shape.md`. Cross-area rules: `rules.md`.
 
@@ -67,6 +67,7 @@ The layout and its reasoning: `architecture.md` ("a pure core, I/O services, and
 - **The tree is drawn from a scroll position.** `ui/tree.rs` paints only the visible rows; the scrollbar column exists only while the list overflows (a hidden widget takes no space).
 - **The Settings list's window is set from the viewport at each paint.** `app/settings.rs` `fit` sets the window's height from the paint's `viewport` (`app/mod.rs`, the same rows as the tree's list), less the four rows under the list (`ui/settings.rs` `BELOW_LIST`). A change to the rows under the list (the padding, the key line, or the help line) must change `BELOW_LIST`, or the help line clips at a short height.
 - **Overlapping captures cascade as Core's.** The vendored grammars register with `Grammar::core_captures()` (`src/ui/syntax/mod.rs`, `grammar`). Without it, a TOML key takes `(bare_key) @type`'s style where Scouter shows `(pair ...) @property`'s; with it, every vendored grammar's captures match Scouter's (plan-00001 phase 11). Rust, bundled with `opentui`, is registered by the binding and matched Scouter without it.
+- **A code panel's fill is the palette's `code_bg`, in both renderers.** The engine's default fenced block takes `MarkdownColors.code_bg`, but a block that a renderer draws (every highlighted language, and the same blocks with a search mark) sets its own `View` background: `ui/markdown_search.rs` `paint_code` reads `Styles.code_bg`. A renderer that keeps a transparent background drops the panel, and the search mark alone shows it.
 - **Core's queries use `#match?`, not `#lua-match?`.** The binding evaluates tree-sitter's regex predicates and ignores unknown ones, so a `#lua-match?` would colour every identifier. `src/ui/syntax/queries/{typescript,typescriptreact,zig}/highlights.scm` carry the translation (same patterns; the comment pattern takes `(?s)`); the test `typescript_names_a_property_as_core_does` pins one capture.
 - **The Markdown injections are the binding's own.** `src/ui/syntax/queries/markdown/injections.scm` is the text of `MARKDOWN_INJECTIONS` (`opentui-0.9.9/src/syntax/highlight.rs`), not Core's: Core's `#set-lang-from-info-string!` and `#offset!` are not evaluated, and inline text needs `injection.include-unnamed-children` to keep its backticks in the string colour.
 - **The finder's fuzzy positions are byte offsets.** `neo_frizbee` reports the bytes of each matched character, and a character of several bytes is reported by all of them. `find/mod.rs` `char_positions` turns them into character positions, which `ui/tree.rs` `marked_text` draws (the test `fuzzy_positions_are_the_character_positions_of_the_match` pins it).

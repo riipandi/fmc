@@ -56,3 +56,47 @@ fn a_mermaid_fence_beside_a_heading_still_draws() {
     assert!(text.contains('┌') && text.contains("Harry Potter"), "{text}");
     assert!(!text.contains("flowchart LR"), "the diagram replaces its source: {text}");
 }
+
+/// The text the code span and the code block share in the dark palette: the panel's fill.
+const CODE_SOURCE: &str = "# Spells\n\n```rust\nlet spell = \"Expecto Patronum\";\n```\n\nThe `Potions` shelf.\n";
+
+#[test]
+fn a_code_block_and_a_code_span_sit_on_the_code_background() {
+    for columns in [60, 100] {
+        let (app, _view) = rendered(columns, CODE_SOURCE);
+        let capture = app.render();
+        let code = color(DARK.code_bg);
+        let (y, x) = find(&capture, "let spell").unwrap_or_else(|| panic!("{}", app.text()));
+        let end = x + "let spell = \"Expecto Patronum\";".chars().count() as u32;
+        // The panel fills past the text to its right edge, so the cell after the last character is on the panel too.
+        for column in [x, end] {
+            let cell = capture.cell(column, y).expect("a cell of the code block");
+            assert_eq!(cell.bg, code, "column {column} of the block at {columns} columns");
+        }
+        let (y, x) = find(&capture, "Potions").unwrap_or_else(|| panic!("{}", app.text()));
+        assert_eq!(capture.cell(x, y).expect("a cell of the span").bg, code, "the span at {columns} columns");
+        assert_ne!(capture.cell(0, y).expect("the page").bg, code, "the page is not a panel");
+    }
+}
+
+#[test]
+fn a_link_keeps_its_colour_and_loses_the_underline() {
+    let (app, _view) = rendered(80, "Visit [Gringotts](https://gringotts.test) today.\n");
+    let capture = app.render();
+    let (y, x) = find(&capture, "Gringotts").unwrap_or_else(|| panic!("{}", app.text()));
+    let cell = capture.cell(x, y).expect("a cell of the link");
+    assert_eq!(cell.fg, color(DARK.syntax.function));
+    assert!(!cell.attributes.contains(Attributes::UNDERLINE), "{}", app.text());
+}
+
+#[test]
+fn a_table_is_as_wide_as_its_cells_with_light_borders() {
+    let source = "| Spell | Does |\n|---|---|\n| Lumos | Light |\n";
+    let (app, _view) = rendered(100, source);
+    let capture = app.render();
+    // Each column is its widest cell plus a space on each side: `Spell` is 5 wide, so its column is 7.
+    let (y, x) = find(&capture, "┌").unwrap_or_else(|| panic!("{}", app.text()));
+    assert!(capture.row(y).contains("┌───────┬───────┐"), "{}", app.text());
+    assert_eq!(capture.cell(x, y).expect("a border cell").fg, color(DARK.border));
+    assert!(capture.row(y + 1).contains("│ Spell │ Does  │"), "{}", app.text());
+}

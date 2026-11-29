@@ -104,6 +104,7 @@ A theme file is strict JSON, with no comments:
 
 - `mode` is `"dark"` or `"light"`. The id must be used in the slot of its mode. `name` is optional, and it defaults to the id.
 - The 24 colour keys are required, and each is a `#rrggbb` value. fmc checks `bg2`, `vis`, `cmd`, `ty`, `mac`, and `prop`, but does not show them. Any other key is ignored.
+- `code_bg` is optional, a `#rrggbb` value for the background of code blocks and inline code. Without it, the background is `bg` mixed halfway toward `sel`.
 - A file that cannot be read or parsed is skipped, and the footer names it. The id `default` cannot be a file, because the built-in palette uses it.
 - A `dark_theme` or `light_theme` that is not a theme, or that names a theme of the other mode, keeps `default` for that slot. The footer says so.
 - The page background is the terminal's background, tinted the same way. When `theme_mode` forces a mode that differs from the terminal's, the page uses the palette's own background.

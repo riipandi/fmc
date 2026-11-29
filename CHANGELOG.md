@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The rendered Markdown view draws code blocks on a panel and inline code as a chip, sizes tables to their content with light borders, and draws links without an underline. A theme file may set `code_bg`, the code background; without it, fmc derives one from the theme.
+
 ## [0.14.0] - 2026-11-29
 
 Settings gain nine more options, and the choices fmc remembers are now kept for each folder you browse.

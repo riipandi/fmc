@@ -27,6 +27,8 @@ pub const MARK_LAYER: u32 = 2;
 /// The styles of a mark: every match, and the match the view is on (`target_bg`). A palette change rebuilds them.
 pub struct Styles {
     pub text: Color,
+    /// The background of a code block's panel, which a block with a mark keeps as well. Since v0.15.0.
+    pub code_bg: Color,
     pub theme: Arc<SyntaxTheme>,
     pub matched: Style,
     pub current: Style,
@@ -160,7 +162,7 @@ pub fn paint_code(block: &CodeBlock<'_>, paint: &Paint) -> Option<AnyWidget> {
         })
         .collect();
     let _ = buffer.set_layer(MARK_LAYER, 0..u32::MAX, &runs);
-    Some(View::new(block.app).bg(Color::TRANSPARENT).child(&code).as_any())
+    Some(View::new(block.app).bg(styles.code_bg).child(&code).as_any())
 }
 
 /// Numbers one code block, drawn by a renderer or not. Every renderer calls it, the diagram renderer included, so the

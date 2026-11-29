@@ -1,6 +1,6 @@
 # Architecture
 
-updated: 2026-11-29T18:59:05+07:00
+updated: 2026-11-29T20:30:00+07:00
 
 The architecture and the reasoning behind it. The layout lives in `shape.md`; the binding rules derived from these decisions live in `rules.md` and `rust.md`. This file keeps the why, so a settled decision is not re-litigated.
 
@@ -1928,6 +1928,69 @@ Consequences:
 Alternatives considered:
 
 - Keep the parity rule and tidy the comments only — rejected: the folder view, Markdown, and the update plans each break parity, so the rule would be broken in every release.
+
+### Decision: the rendered Markdown view draws as GitHub does, where a terminal can
+
+Context: the owner's screenshot of fmc's README (2026-11-29) showed code blocks with no panel, a table whose first column took half the width, and HTML as source. The rendered view followed OpenTUI's default look, which was chosen for parity with Scouter (`research/scouter-inventory.md` §7). With the parity goal retired, the reference is GitHub's rendering, which the README and most of the Markdown fmc reads were written for.
+
+Decision (owner, 2026-11-29, plan-00027 D1): each element follows GitHub's rendering where a terminal can draw it. Headings are unchanged: each keeps its `#` marker and gets no rule underneath (plan-00027 D4, the owner's choice; the 2026-11-27 record above stands). Bullets stay `-`, since the engine has no bullet option. Footnotes and math are out of scope.
+
+Consequences:
+
+- (positive) A README and a docs page read the way they read on GitHub: code on a panel, badges as chips, tables that fit their cells.
+- (negative) The rendered view no longer matches Scouter's Markdown look; the source view (`m` again) is unchanged.
+
+Alternatives considered:
+
+- Keep the engine's look and wait for parity work — rejected by the owner: the screenshot is the reason for the change.
+- Hide the heading markers and draw GitHub's rule under H1 and H2 — rejected by the owner (D4).
+
+### Decision: a `code_bg` theme role paints code panels and code spans
+
+Context: OpenTUI's code blocks take their background from `MarkdownColors.code_bg`, and fmc passed a transparent one, so a block had no panel. A block with a search mark is drawn by fmc's own renderer, which also had no fill. No palette token named a code background.
+
+Decision (owner, 2026-11-29, plan-00027 D2): `Palette.code_bg` is a token of every palette. The built-in dark pair uses `#1c1f26` and the light pair `#f6f8fa` (GitHub's code background). A theme file may set `code_bg`; without it, the value is `bg` mixed halfway toward `sel`, which keeps every bundled theme and every user theme that predates the role working. The view paints it behind a fenced block (the engine's default block, and fmc's renderer with a mark), and `markup.raw` paints it behind an inline code span.
+
+Consequences:
+
+- (positive) A code block is a panel, and an inline code span is a chip, in every bundled theme.
+- (negative) The bundled themes' code background is derived, not chosen per theme; the owner can set `code_bg` in a user theme to change it. The source view of a Markdown file shows code spans on the same chip, while its fenced blocks keep no fill (`markup.raw.block`).
+
+Alternatives considered:
+
+- A fixed code background for every theme — rejected: it ignores the theme's own page and selection colours.
+- Editing the 16 bundled theme files to add `code_bg` — rejected for now: the files are the bjarneo/editor catalog, and a derived value is the same rule for all of them.
+
+### Decision: tables are as wide as their cells, with light borders and no header fill
+
+Context: OpenTUI's default table is a grid whose columns share the spare width evenly (`opentui-0.9.9/src/widget/text_table.rs:13-22,226`), so a README's two-column table gave its first column half the width. Its header is styled by the `markup.heading` scope, which the source view of a Markdown file shares for its table cells (`queries/markdown/highlights.scm`).
+
+Decision (owner, 2026-11-29, plan-00027 D3): the rendered view sets `ColumnWidthMode::Content`, one cell of padding on each side, and borders in the theme's `border` colour. Alignment and wrapping stay the engine's. The header is bold in the heading colour, with no fill: a fill needs a header style the engine does not offer, and the only scope that reaches it is the source view's table scope, which would fill every source table cell. This is a deviation from D3 as drafted (the header on `code_bg`).
+
+Consequences:
+
+- (positive) Each column is its widest cell plus two cells of padding, so a short key column stays short.
+- (negative) The header row has no background, unlike GitHub's.
+
+Alternatives considered:
+
+- A header fill through the source scope — rejected: the source view's pipe table cells use the same scope, so every source cell would be filled.
+- A custom table widget — rejected: the engine's table already wraps and aligns, and a second one is more code to keep in step.
+
+### Decision: links lose the underline and keep the address where OSC 8 is missing
+
+Context: the engine underlines a link's label and its URL with the `markup.link` scope, and a terminal without OSC 8 prints the URL in brackets after the label, so the address stays visible.
+
+Decision (owner, 2026-11-29, plan-00027 D5): the label and the URL keep the link colour and lose the underline. The `(url)` suffix stays in terminals without OSC 8: hiding it would lose the address.
+
+Consequences:
+
+- (positive) A link reads as a coloured word, as on GitHub.
+- (negative) Without the underline, a link is told apart from text by its colour only.
+
+Alternatives considered:
+
+- Keep the underline — rejected by plan-00027 D5: it is the one visual cue GitHub drops for links.
 
 ### fmc remembers the UI state for each browsed folder
 

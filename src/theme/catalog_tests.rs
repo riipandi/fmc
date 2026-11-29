@@ -139,6 +139,16 @@ fn each_failure_names_its_reason() {
 }
 
 #[test]
+fn a_code_bg_role_is_read_and_a_file_without_it_derives_one() {
+    let with_code = DUSK.replace("\"on\": \"#101418\"", "\"on\": \"#101418\", \"code_bg\": \"#202830\"");
+    assert_eq!(&*parse("hogwarts-dusk", &with_code).unwrap().palette.code_bg, "#202830");
+    // Without the role, code_bg is bg mixed halfway toward sel (#101418 and #2c365e).
+    assert_eq!(&*parse("hogwarts-dusk", DUSK).unwrap().palette.code_bg, "#1e253b");
+    let reason = parse("hogwarts-dusk", &with("code_bg", "#20283")).unwrap_err();
+    assert_eq!(reason, "role \"code_bg\" must be #rrggbb, not \"#20283\"");
+}
+
+#[test]
 fn a_role_may_be_upper_case_and_is_kept_lower_case() {
     let theme = parse("hogwarts-dusk", &with("fg", "#DFE6EE")).unwrap();
     assert_eq!(&*theme.palette.text, "#dfe6ee");

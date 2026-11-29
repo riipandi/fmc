@@ -1,12 +1,13 @@
 ---
-status: awaiting-approval
+status: in-progress
 created: 2026-11-29T17:35:28+07:00
-updated: 2026-11-29T17:35:28+07:00
+updated: 2026-11-29T20:00:12+07:00
 phases:
     - id: 1
       title: Block styles - code panels, inline code, tables, quotes, links
-      status: pending
-      note: —
+      status: done
+      note: "Verify green (1036 tests, 4 new). Live run on README and the fixture, dark and light, 80 and 140 columns: code panels and chips on code_bg, tables content-sized, no underline. Deviations: bundled themes derive code_bg (bg mixed halfway toward sel) instead of an edited file; the table header is bold with no fill (the header scope is shared with the source view's table cells); five bundled themes list text/code-bg in SHORT (below 7:1, all above 4.5:1); the source view's inline code spans also take the chip fill. Docs landed with the phase: architecture records, rust.md, DESIGN.md token, configuration.md, CHANGELOG. Commit hash is recorded in phase 2's note."
+
     - id: 2
       title: Source rewrites - HTML tags, badges, alerts
       status: pending

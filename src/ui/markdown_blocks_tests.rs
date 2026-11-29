@@ -316,7 +316,7 @@ fn a_code_block_renderer_draws_the_default_look() {
                     .set_code(block.code)
                     .wrap(WrapMode::Word)
                     .focusable(false);
-                Some(View::new(block.app).bg(Color::TRANSPARENT).child(&code).as_any())
+                Some(View::new(block.app).bg(color(DARK.code_bg)).child(&code).as_any())
             });
         }
         view.show(NESTED_FENCES);

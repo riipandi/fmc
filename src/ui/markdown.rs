@@ -18,7 +18,7 @@ use fmc::reader::rendered_search::Rendered;
 use fmc::theme::{Hex, Palette};
 use opentui::native::Context;
 use opentui::prelude::*;
-use opentui::widget::{Markdown, MarkdownColors};
+use opentui::widget::{ColumnWidthMode, Markdown, MarkdownColors, MarkdownTableOptions};
 
 use super::image_box;
 use super::markdown_blocks;
@@ -106,17 +106,18 @@ impl MarkdownView {
             heading: color(p.syntax.function),
             emphasis: text,
             code: color(p.syntax.string),
-            code_bg: opentui::prelude::Color::TRANSPARENT,
+            code_bg: color(p.code_bg),
             link: color(p.syntax.function),
-            quote: text,
+            quote: color(p.muted),
             marker: text,
             // Core draws table and rule borders in this grey when the theme has no `conceal` scope (`index.bun.js:11729`).
             rule: color(Hex::new("#888888")),
         };
         let theme = Arc::new(syntax::theme(p));
-        self.doc.colors(colors).syntax_theme(Arc::clone(&theme)).scope_styles(true);
+        self.doc.colors(colors).syntax_theme(Arc::clone(&theme)).scope_styles(true).table_options(table_options(p));
         *self.paint.styles.borrow_mut() = Some(Styles {
             text,
+            code_bg: color(p.code_bg),
             theme,
             matched: Style::new().fg(color(p.match_fg)).bg(color(p.match_bg)).bold(),
             current: Style::new().fg(text).bg(color(p.target_bg)).bold(),
@@ -337,6 +338,17 @@ impl MarkdownView {
     /// The block rows are screen rows, which move up as the view scrolls, so the widget's own height is the total.
     pub fn rows(&self) -> usize {
         self.doc.rect().height.max(0.0) as usize
+    }
+}
+
+/// Tables are as wide as their cells need, with a cell's padding and light borders in the theme's border colour.
+/// Alignment and wrapping stay the engine's. Since v0.15.0.
+fn table_options(p: &Palette) -> MarkdownTableOptions {
+    MarkdownTableOptions {
+        width_mode: Some(ColumnWidthMode::Content),
+        cell_padding_x: Some(1),
+        border_color: Some(color(p.border)),
+        ..MarkdownTableOptions::default()
     }
 }
 

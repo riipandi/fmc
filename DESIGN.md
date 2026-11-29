@@ -29,6 +29,7 @@ colors:
     target-gutter: "#343b66"
     wordmark: ["#a5b4fc", "#818cf8", "#6366f1"]
     fallback-background: "#131519"
+    code-bg: "#1c1f26"
     syntax-keyword: "#c792ea"
     syntax-string: "#a7c7a1"
     syntax-comment: "#8b929c"
@@ -62,6 +63,7 @@ colors:
     target-gutter: "#c7d2fe"
     wordmark: ["#6366f1", "#4f46e5", "#3730a3"]
     fallback-background: "#f6f8fa"
+    code-bg: "#f6f8fa"
     syntax-keyword: "#8250df"
     syntax-string: "#116329"
     syntax-comment: "#646e78"
@@ -108,6 +110,7 @@ The pair above is the default for both modes, and `theme_mode`, `dark_theme`, an
 
 - `bg` to `fallback-background` and `match-fg`; `fg` to `text`; `fg2` to `muted`; `fg3` to `dim`; `bd` to `border`; `bg3` to `row-active-bg` and `hover`; `ac` to `accent`; `on` to `accent-ink`; `sel` to `selection-bg`; `err` to `error` and `removed`; `warn` to `modified` and `match-bg`; `ins` to `added`; and `kw`, `fn`, `str`, `num`, `com`, and `pun` to the six syntax tokens.
 - The other tokens are mixes of two roles, with fmc's own weights: `accent-soft`, `ignored`, `folder`, `added-bg`, `removed-bg`, `added-gutter`, `removed-gutter`, `target-bg`, `target-gutter`, and the first and last `wordmark`. The middle `wordmark` is `accent`.
+- `code-bg` is the code background of fenced blocks and inline code. A theme file may set it with a `code_bg` role; without one, it is `bg` mixed halfway toward `sel`.
 
 The page background is the terminal's, tinted as above. Not every bundled theme reaches the contrast the default pair does on its selection, tints, and match colours; `src/theme/theme_tests.rs` lists which pairs fall short.
 
