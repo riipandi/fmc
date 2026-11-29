@@ -1,6 +1,6 @@
 # Architecture
 
-updated: 2026-11-29T22:20:15+07:00
+updated: 2026-11-29T23:37:34+07:00
 
 The architecture and the reasoning behind it. The layout lives in `shape.md`; the binding rules derived from these decisions live in `rules.md` and `rust.md`. This file keeps the why, so a settled decision is not re-litigated.
 
@@ -2419,5 +2419,23 @@ Alternatives considered:
 
 - Adding CC0-1.0 and BSL-1.0 to the global allow list — rejected: it would admit any crate under either licence.
 - Dropping `notify` for a poll — rejected: see "Decision: file events replace the browse poll".
+
+Recorded 2026-11-29.
+
+### Decision: a canary archive prints its canary version
+
+Context: `canary.yml` names a canary `X.Y.Z-canary.N` (`canary.yml:48-52`), but `build.yml` built the crate at `Cargo.toml`'s version (`build.yml:176-178`), so `fmc-0.14.0-canary.6` printed `fmc 0.13.0`. The version job and the build job run on separate checkouts, so an edit made in the version job never reaches the build.
+
+Decision (owner, 2026-11-29; plan-00029 D6): the build job writes the version it is given into `Cargo.toml` and into the `fmc` entry of `Cargo.lock` before it builds, and fails when `--version` does not print `fmc <version>`. A release build runs the same step; its tag already matches the manifest, so the step changes nothing there. `--locked` holds because both files change together.
+
+Consequences:
+
+- (positive) A canary's `--version`, its archive name, and the version `fmc update` compares (`architecture.md`, "fmc update is a subcommand") read the same string.
+- (negative) A build from a checkout prints the manifest's version, not a canary's, so a developer build never reports a canary version.
+
+Alternatives considered:
+
+- Edit the version in `canary.yml`'s version job — rejected: the build job never sees that checkout.
+- Read the version from an environment variable with `option_env!` — rejected: the crate's own version (the welcome card's `CARGO_PKG_VERSION`) would disagree with `--version` unless both changed, and `Cargo.lock` would still name the old version.
 
 Recorded 2026-11-29.

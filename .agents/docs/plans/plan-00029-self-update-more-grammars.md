@@ -1,12 +1,12 @@
 ---
-status: awaiting-approval
+status: in-progress
 created: 2026-11-29T17:35:28+07:00
-updated: 2026-11-29T17:35:28+07:00
+updated: 2026-11-29T23:37:34+07:00
 phases:
     - id: 1
       title: Canary builds report their canary version
-      status: pending
-      note: —
+      status: done
+      note: committed on feat/self-update-grammars; hash recorded in the phase 2 note
     - id: 2
       title: Release lookup and install-method detection
       status: pending

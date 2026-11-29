@@ -170,6 +170,21 @@ jobs:
           cp -R "$RUNNER_TEMP/opentui-native" "$HOME/.cache/fmc/opentui-native/$OPENTUI_VERSION"
           scripts/opentui-native.sh
 
+      # A canary's --version prints its own version, so the manifest and the fmc entry of the lockfile take it
+      # before the build; --locked still holds because both files change together. A release's tag already matches.
+      - name: Stamp the package version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          awk -v v="$VERSION" '!done && /^version = "/ { print "version = \"" v "\""; done = 1; next } { print }' \
+            Cargo.toml > "$RUNNER_TEMP/Cargo.toml" && mv "$RUNNER_TEMP/Cargo.toml" Cargo.toml
+          awk -v v="$VERSION" '
+            hit { sub(/^version = ".*"$/, "version = \"" v "\""); hit = 0 }
+            $0 == "name = \"fmc\"" { hit = 1 }
+            { print }
+          ' Cargo.lock > "$RUNNER_TEMP/Cargo.lock" && mv "$RUNNER_TEMP/Cargo.lock" Cargo.lock
+          git diff --stat -- Cargo.toml Cargo.lock
+
       - name: Build
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
@@ -177,7 +192,7 @@ jobs:
           else
             cargo build --release --locked --target "$TARGET"
           fi
-          "target/$TARGET/release/fmc" --version
+          test "$("target/$TARGET/release/fmc" --version)" = "fmc $VERSION"
 
       - name: Check the glibc floor
         if: runner.os == 'Linux'
