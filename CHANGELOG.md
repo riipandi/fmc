@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A `code_language` setting in `settings.json` (a boolean, `false` by default, on the Settings page under Reading): when `true`, a highlighted code block in the rendered Markdown view names its language in the top-right corner of its panel.
+
+### Changed
+
+- The rendered Markdown view draws code blocks on a panel and inline code as a chip, sizes tables to their content with light borders, and draws links without an underline. A theme file may set `code_bg`, the code background; without it, fmc derives one from the theme.
+- A paragraph of badges (shields.io or remote SVG images) is drawn as chips in the badge's colour. GitHub alerts (`> [!NOTE]`, `TIP`, `IMPORTANT`, `WARNING`, `CAUTION`) draw their label in the alert's colour. An image table (a README's screenshot grid) is drawn as its pictures, each with its caption. Simple HTML is drawn as its Markdown: `<br>` is a space, `<kbd>` a key, `<details>` and `<summary>` a marker and the body, and comments are hidden.
+
 ## [0.14.0] - 2026-11-29
 
 Settings gain nine more options, and the choices fmc remembers are now kept for each folder you browse.

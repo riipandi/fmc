@@ -176,12 +176,38 @@ fn front_matter_and_an_edit_below_it_keep_their_rows_and_signs() {
     let p = &palette;
     let capture = app.render();
     let drawn = signs_drawn(&capture, p);
-    // The front matter is added lines drawn as a fence, and the edited paragraph below it is modified; each keeps its row.
+    // The front matter is added lines drawn as a fence, and the edited paragraph below it is modified. The fence's bar covers
+    // its whole panel: the padding row above the title, the title, and the padding row below it. The paragraph's bar covers
+    // its own row.
     let title = rows_of(&capture, "title: Hermione Granger");
     let robert = rows_of(&capture, "Robert Langdon");
     let rows: Vec<u32> = drawn.iter().map(|(y, _, _)| *y).collect();
-    assert_eq!(rows, [title[0], robert[0]].to_vec(), "{drawn:?}\n{}", app.text());
+    assert_eq!(rows, [title[0] - 1, title[0], title[0] + 1, robert[0]].to_vec(), "{drawn:?}\n{}", app.text());
     let colour_at = |row: u32| drawn.iter().find(|(y, _, _)| *y == row).map(|(_, _, c)| *c);
     assert_eq!(colour_at(title[0]), Some(color(p.added)), "{}", app.text());
     assert_eq!(colour_at(robert[0]), Some(color(p.modified)), "{}", app.text());
+}
+
+#[test]
+fn a_sign_below_a_grown_image_table_lands_on_its_drawn_row() {
+    // The table is written in as cards, so the view has more lines than the file here; the edited paragraph below it must
+    // still carry the bar, on the row it is drawn on.
+    let table = r#"<table>
+  <tr>
+    <td width="50%"><img src="assets/missing/markdown.png" alt="Markdown note"><br><sub>Markdown in the reader.</sub></td>
+    <td width="50%"><img src="assets/missing/find.png" alt="Find"><br><sub>Find lists matches.</sub></td>
+  </tr>
+</table>"#;
+    let edit =
+        format!("# Hogwarts\n\n{table}\n\nHermione Granger keeps the vault key.\n\nRobert Langdon owns the Louvre.\n");
+    let dir = repository(Some(&edit));
+    let (app, model, _) = reading(dir.path(), true, 60);
+    let palette = model.borrow().palette().clone();
+    let capture = app.render();
+    let drawn = signs_drawn(&capture, &palette);
+    let robert = rows_of(&capture, "Robert Langdon");
+    let hermione = rows_of(&capture, "Hermione Granger");
+    let colour_at = |row: u32| drawn.iter().find(|(y, _, _)| *y == row).map(|(_, _, c)| *c);
+    assert_eq!(colour_at(robert[0]), Some(color(palette.modified)), "{drawn:?}\n{}", app.text());
+    assert_eq!(colour_at(hermione[0]), None, "the unchanged paragraph has no bar\n{}", app.text());
 }

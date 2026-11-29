@@ -26,7 +26,7 @@ fmc reads first. It changes a file only when you ask, from the file list, and on
 
 - **Browse.** A tree of the folder, with git marks on changed files and folders, icons, and ignored entries dimmed. Dotfiles can be hidden. The tree and the open file refresh about every two seconds, so a change by an editor or an agent shows up without a reload.
 - **Read code.** Syntax colours for more than 50 languages and config formats, from Rust and Python to Dockerfile, Nix, and Terraform.
-- **Preview Markdown.** Headings, tables, task lists, and highlighted code blocks, with YAML or TOML front matter. Mermaid diagrams are drawn as boxes, and local images as pictures. A terminal without image support shows them as coloured blocks.
+- **Preview Markdown.** Headings, tables, task lists, code blocks on panels, GitHub alerts, and badges as chips, with YAML or TOML front matter. Mermaid diagrams are drawn as boxes, and local images and image tables as pictures. A terminal without image support shows them as coloured blocks.
 - **Find.** Find a file by name, with substring or fuzzy matching (`Ctrl+F`), or search the text inside files, with a preview of each match.
 - **Review changes.** The changes screen shows every file git reports as changed, as one diff or stacked, unified or side by side, with folding and hunk jumps. The reader marks the lines that differ from `HEAD`.
 - **Manage files.** Create, rename, copy, move, and delete from the file list, with marks for several rows. Deletes go to the Trash, and nothing is overwritten.

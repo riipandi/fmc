@@ -16,6 +16,7 @@ fmc reads one optional settings file when it starts. You can edit it by hand, an
 | `poll_seconds` | whole number, 1 to 60 | `2` | Seconds between checks of the open folder for changes made outside fmc. A check that takes long waits longer before the next one, up to fifteen times this. |
 | `tab_width` | whole number, 1 to 8 | `4` | How many spaces a tab takes in the text reader. |
 | `images` | `true` or `false` | `true` | Whether the rendered Markdown view draws the pictures in its image boxes. Off, a box keeps its name and its rows, without the picture. |
+| `code_language` | `true` or `false` | `false` | Whether a highlighted code block in the rendered Markdown view names its language in the top-right corner of its panel. Off, the panel has no label. |
 | `icons` | `"nerd"` or `"plain"` | `"nerd"` | `nerd` draws a Nerd Font icon for each file and folder. `plain` draws only `▸` and `▾` for folders, for a terminal without a Nerd Font. |
 | `max_text_size` | whole number of MiB, 1 to 64 | `1` | The most of a text file the reader shows, in MiB. A longer file is cut, and the footer says `first N MiB`. |
 | `diff_context` | whole number, 0 to 50 | `3` | Lines of unchanged text shown around each change in the changes view. |
@@ -71,7 +72,7 @@ At each start, fmc writes a JSON Schema for the settings file to `$XDG_CONFIG_HO
 
 ## Saving from the Settings page
 
-The Settings page edits fifteen keys: `auto_preview`, `sidebar_jump`, `reader_jump`, `git_gutter`, `find_mode`, `poll_seconds`, `tab_width`, `images`, `max_text_size`, `diff_context`, `diff_context_wide`, `icons`, `theme_mode`, `dark_theme`, and `light_theme`. Edit `file_associations`, `hidden_names`, `mouse`, `editor`, and `open_with` by hand.
+The Settings page edits sixteen keys: `auto_preview`, `sidebar_jump`, `reader_jump`, `git_gutter`, `find_mode`, `poll_seconds`, `tab_width`, `images`, `code_language`, `max_text_size`, `diff_context`, `diff_context_wide`, `icons`, `theme_mode`, `dark_theme`, and `light_theme`. Edit `file_associations`, `hidden_names`, `mouse`, `editor`, and `open_with` by hand.
 
 - Each change saves when you make it. A save reads the file again and sets only the keys the page changed. Every other key stays as it is, including keys fmc does not know and hand edits made since fmc started.
 - A save writes the keys in alphabetical order, so the first save of a file that was in another order reorders it. Values keep their types.
@@ -104,6 +105,7 @@ A theme file is strict JSON, with no comments:
 
 - `mode` is `"dark"` or `"light"`. The id must be used in the slot of its mode. `name` is optional, and it defaults to the id.
 - The 24 colour keys are required, and each is a `#rrggbb` value. fmc checks `bg2`, `vis`, `cmd`, `ty`, `mac`, and `prop`, but does not show them. Any other key is ignored.
+- `code_bg` is optional, a `#rrggbb` value for the background of code blocks and inline code. Without it, the background is `bg` mixed halfway toward `sel`.
 - A file that cannot be read or parsed is skipped, and the footer names it. The id `default` cannot be a file, because the built-in palette uses it.
 - A `dark_theme` or `light_theme` that is not a theme, or that names a theme of the other mode, keeps `default` for that slot. The footer says so.
 - The page background is the terminal's background, tinted the same way. When `theme_mode` forces a mode that differs from the terminal's, the page uses the palette's own background.

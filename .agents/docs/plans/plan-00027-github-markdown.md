@@ -1,24 +1,27 @@
 ---
-status: awaiting-approval
+status: in-progress
 created: 2026-11-29T17:35:28+07:00
-updated: 2026-11-29T17:35:28+07:00
+updated: 2026-11-29T20:31:26+07:00
 phases:
     - id: 1
       title: Block styles - code panels, inline code, tables, quotes, links
-      status: pending
-      note: —
+      status: done
+      note: "Verify green (1036 tests, 4 new). Live run on README and the fixture, dark and light, 80 and 140 columns: code panels and chips on code_bg, tables content-sized, no underline. Deviations: bundled themes derive code_bg (bg mixed halfway toward sel) instead of an edited file; the table header is bold with no fill (the header scope is shared with the source view's table cells); five bundled themes list text/code-bg in SHORT (below 7:1, all above 4.5:1); the source view's inline code spans also take the chip fill. Docs landed with the phase: architecture records, rust.md, DESIGN.md token, configuration.md, CHANGELOG. Commit ad65fba."
+
     - id: 2
       title: Source rewrites - HTML tags, badges, alerts
-      status: pending
-      note: —
+      status: done
+      note: "Verify green (1057 tests). Live run on the fixture and README, dark and light, 80 and 140 columns: badge rows are chips in their shields colours, the alert label takes the kind colour, <br> is a space, <kbd> a key, <details> a marker with its body, the comment is hidden, and the code panels hold. Checked: the engine emits a badge as alt text, a link, and the URL in brackets, and the hook sets a per-span background, so chips use the hook. Deviations: <sub>, <sup>, and <small> are not dimmed (a source rewrite cannot style text), the alert glyphs are not checked against wide-glyph terminals, and the alert colours are palette roles (accent, added, keyword, modified, error) rather than GitHub's. Commit is recorded in phase 3's note."
+
     - id: 3
       title: HTML image tables as cards, code labels
-      status: pending
-      note: —
+      status: done
+      note: "Commit 8067067 (the owner's feedback folded in, 2026-11-29: panel padding and the code_language setting). Verify green (1071 tests). Live run on README, dark at 140 columns: the four screenshot cells draw as pictures with their captions (the picture rows are blank in text capture), the captions have no tags, the code panels hold. Fixture, dark at 80: rust and sh top-right on their panels; a plain fence has no label. Decisions: D9 option 1 (the table grows, with a line map for the signs and search; tests: a sign below a grown table on its drawn row, a search hit's block names its source line and drawn row, the map is identity without a table). D10: a highlighted fence is labelled, an unhighlighted one is not (the engine finds a renderer only by an exact registered filetype). Alert marker outside a quote: fixed (the quote pass escapes it). Phase 2 commit is ab1597a. Owner feedback (2026-11-29): the panel has two columns of padding and one row above and below the code, and the language label sits on the top row when code_language is on (off by default). The garbled dotted row above the Settings caption is not reproduced: the Settings screenshot itself has a dark shadow band at its bottom edge, and the terminal here draws no graphics; the owner is asked for the terminal name. Owner feedback (2026-11-29): the panel has two columns of padding and one row above and below the code, and the language label sits on the top row when code_language is on (off by default). The garbled dotted row above the Settings caption is not reproduced: the Settings screenshot has a dark shadow band at its bottom edge, and the terminal used here draws no graphics; the owner is asked for the terminal name."
+
     - id: 4
       title: Docs sync, agent docs sync, ledger close, handover
-      status: pending
-      note: —
+      status: done
+      note: "Docs: docs/markdown.md (every element's look, the limits), docs/index.md, docs/usage.md (pointer), DESIGN.md (the Rendered Markdown section and code-bg), README.md (the Preview Markdown bullet), CHANGELOG.md (Unreleased). Architecture records for D2, D3, D5 to D10 and the coordinator's amendments; rust.md contracts for the panel, the line map, and the decoration. Ledger: index.md rows; handover-00023 (partial); handover-00020 to -00022 archived as done. Commit is recorded in phase 5's note."
     - id: 5
       title: Final validation and the 0.15.0 release
       status: pending
@@ -47,6 +50,7 @@ The owner's screenshot of fmc's README (2026-11-29) shows code blocks with no pa
 - **D1 (owner, 2026-11-29): GitHub-flavoured look.** Each element below follows GitHub's rendering where a terminal can draw it. Parity with Scouter no longer applies (plan-00026 D1).
 - **D2: a `code_bg` theme token** in every bundled theme and the theme file format (optional in user themes, falling back to the selection background mixed with the page). Code panels, inline code chips, and the front-matter panel use it.
 - **D3: tables** use `ColumnWidthMode::Content`, cell padding 1, borders in the theme's `border` colour, and a bold header on `code_bg`. Alignment and wrapping stay the engine's.
+- **Amendments (coordinator, 2026-11-29, within the owner's go-ahead).** D6: option (a), the label and icon in the alert's colour, the bar stays the quote colour. D8: `<br>` is a single space within its line (option (a)); the line count holds. The table header without a fill is accepted. D7: the engine's per-span background is available in the inline hook, so chips are drawn as planned, with no fetch. D10: decided in phase 3 (see its note).
 - **D4 (owner, 2026-11-29): headings are unchanged.** They keep their `#` marker (the 2026-11-27 record, `architecture.md:1326`, stands) and get no rule underneath. Rejected: hiding the markers; GitHub's rule under H1 and H2 (the owner declined both).
 - **D5: links lose the underline** and keep the link colour; the `(url)` suffix in terminals without OSC 8 stays (hiding it would lose the address).
 - **D6: GitHub alerts** (`> [!NOTE]`, `TIP`, `IMPORTANT`, `WARNING`, `CAUTION`) draw their label with GitHub's icon glyph and colour (blue, green, purple, amber, red) and the quote bar in that colour.

@@ -210,6 +210,7 @@ fn every_row_names_its_key_and_its_help_fits_a_line() {
             "poll_seconds",
             "tab_width",
             "images",
+            "code_language",
             "max_text_size",
             "diff_context",
             "diff_context_wide",
@@ -240,6 +241,7 @@ fn a_row_value_saves_and_reads_back_as_the_same_settings() {
         diff_context_wide: 40,
         tab_width: 2,
         images: false,
+        code_language: true,
         icons: Icons::Plain,
         max_text_size: 3,
         poll_seconds: 9,
@@ -590,6 +592,7 @@ fn the_defaults_of_the_new_keys_are_the_values_fmc_used_before() {
     assert_eq!((settings.diff_context, settings.diff_context_wide), (3, 12));
     assert_eq!(settings.tab_width, 4);
     assert!(settings.images && settings.mouse);
+    assert!(!settings.code_language, "the language is off until the owner turns it on");
     assert_eq!(settings.icons, Icons::Nerd);
     assert_eq!((settings.max_text_size, settings.poll_seconds), (1, 2));
     assert!(settings.hidden_names.is_empty());
@@ -598,7 +601,7 @@ fn the_defaults_of_the_new_keys_are_the_values_fmc_used_before() {
 #[test]
 fn the_new_keys_read_their_values() {
     let parsed = parse(
-        r#"{"hidden_names": [".Trash", "Marauders.map"], "diff_context": 0, "diff_context_wide": 200, "tab_width": 8, "images": false, "icons": "plain", "mouse": false, "max_text_size": 64, "poll_seconds": 60}"#,
+        r#"{"hidden_names": [".Trash", "Marauders.map"], "diff_context": 0, "diff_context_wide": 200, "tab_width": 8, "images": false, "code_language": true, "icons": "plain", "mouse": false, "max_text_size": 64, "poll_seconds": 60}"#,
     );
     assert!(parsed.notices.is_empty(), "{:?}", parsed.notices);
     let settings = parsed.settings;
@@ -606,7 +609,7 @@ fn the_new_keys_read_their_values() {
     assert_eq!((settings.diff_context, settings.diff_context_wide, settings.tab_width), (0, 200, 8));
     assert_eq!((settings.max_text_size, settings.poll_seconds), (64, 60));
     assert_eq!(settings.icons, Icons::Plain);
-    assert!(!settings.images && !settings.mouse);
+    assert!(!settings.images && !settings.mouse && settings.code_language);
 }
 
 /// The value of a number key, read from the settings the way the parser sets it. Since v0.14.0.

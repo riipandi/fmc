@@ -69,7 +69,15 @@ pub fn parse(id: &str, text: &str) -> Result<Theme, String> {
         }
         Some(_) => Err(format!("role \"{key}\" must be #rrggbb")),
     };
-    let palette = palette(role)?;
+    // Optional: a file without it takes the derived value (`palette`), so a file from before the role still loads.
+    let code_bg = match object.get("code_bg") {
+        None => None,
+        Some(Value::String(value)) => {
+            Some(Hex::parse(value).ok_or_else(|| format!("role \"code_bg\" must be #rrggbb, not \"{value}\""))?)
+        }
+        Some(_) => return Err("role \"code_bg\" must be #rrggbb".into()),
+    };
+    let palette = palette(role, code_bg)?;
     Ok(Theme { id: id.to_string(), name, mode, palette })
 }
 
@@ -78,9 +86,9 @@ pub fn bundled() -> Vec<Theme> {
     BUNDLED.iter().filter_map(|(id, text)| parse(id, text).ok()).collect()
 }
 
-/// The palette from the 24 roles. The source value is the role the mapping names; a derived value is fmc's own
-/// formula (`mix`). Every role is read, so a missing one fails the file.
-fn palette(role: impl Fn(&str) -> Result<Hex, String>) -> Result<Palette, String> {
+/// The palette from the 24 roles and the optional `code_bg`. The source value is the role the mapping names; a derived
+/// value is fmc's own formula (`mix`). Every role is read, so a missing one fails the file.
+fn palette(role: impl Fn(&str) -> Result<Hex, String>, code_bg: Option<Hex>) -> Result<Palette, String> {
     let (bg, bg3, bd, fg, fg2, fg3) = (role("bg")?, role("bg3")?, role("bd")?, role("fg")?, role("fg2")?, role("fg3")?);
     let (ac, ins, warn, err, sel, on) =
         (role("ac")?, role("ins")?, role("warn")?, role("err")?, role("sel")?, role("on")?);
@@ -117,6 +125,7 @@ fn palette(role: impl Fn(&str) -> Result<Hex, String>) -> Result<Palette, String
         target_gutter: mix(bg, ac, 0.3),
         wordmark: [mix(ac, fg, 0.3), ac, mix(ac, black, 0.25)],
         fallback_background: bg,
+        code_bg: code_bg.unwrap_or_else(|| mix(bg, sel, 0.5)),
         syntax: Syntax { keyword: kw, string, comment: com, constant: num, function: func, punctuation: pun },
     })
 }

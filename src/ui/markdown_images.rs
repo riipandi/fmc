@@ -6,15 +6,39 @@
 use std::borrow::Cow;
 use std::ops::Range;
 
+use fmc::reader::alerts;
 use fmc::reader::frontmatter;
+use fmc::reader::html;
 use fmc::reader::images::{self, Image};
+use fmc::reader::tables;
 
 use super::markdown_blocks;
 use super::markdown_blocks::Split;
 
-/// The source as the view draws it: front matter as a code fence (`reader/frontmatter.rs`), then each lone image as a box.
+/// The source as the view draws it, with the source lines each of its lines came from.
+pub struct Prepared {
+    pub text: String,
+    /// The source lines of each line of `text`, so a line of the view names the line of the file it is drawn from.
+    pub from: Vec<Range<usize>>,
+}
+
+/// The source as the view draws it: front matter as a code fence (`reader/frontmatter.rs`), then each image table as
+/// cards and each lone image as a box, then the simple HTML written as Markdown (`reader/html.rs` `simplified`), then
+/// each quote's alert marker escaped (`reader/alerts.rs`). Only the cards change the line count.
 pub fn prepared(source: &str) -> String {
-    as_boxes(&frontmatter::as_fence(source)).into_owned()
+    prepared_lines(source).text
+}
+
+/// `prepared`, and the source lines each of its lines came from. Since v0.15.0.
+pub fn prepared_lines(source: &str) -> Prepared {
+    let fenced = frontmatter::as_fence(source);
+    let (carded, from) = match tables::cards(&fenced) {
+        Some(cards) => (cards.text, cards.from),
+        None => (fenced.into_owned(), (0..source.split_inclusive('\n').count()).map(|at| at..at + 1).collect()),
+    };
+    let text = alerts::escape_quotes(&html::simplified(&as_boxes(&carded))).into_owned();
+    debug_assert_eq!(text.split_inclusive('\n').count(), from.len(), "every line of the view has its source lines");
+    Prepared { text, from }
 }
 
 /// The boxes of `prepared` (`prepared` gives its `split`): each box's block index and its image, in document order.

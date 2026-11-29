@@ -152,3 +152,11 @@ fn the_readme_head_is_one_box_and_the_file_keeps_its_line_count() {
     );
     assert!(out.ends_with("```\n\nAfter.\n"), "{out}");
 }
+
+#[test]
+fn the_view_lines_are_the_source_lines_when_no_table_is_rewritten() {
+    let source = "# Hogwarts\n\n![Hagrid](https://hogwarts.test/hagrid.png)\n\n<p align=\"center\">Ron</p>\n\n```rust\nfn main() {}\n```\n";
+    let prepared = prepared_lines(source);
+    assert_eq!(prepared.from.len(), source.lines().count());
+    assert!(prepared.from.iter().enumerate().all(|(at, lines)| *lines == (at..at + 1)));
+}

@@ -18,10 +18,11 @@ use fmc::reader::rendered_search::Rendered;
 use fmc::theme::{Hex, Palette};
 use opentui::native::Context;
 use opentui::prelude::*;
-use opentui::widget::{Markdown, MarkdownColors};
+use opentui::widget::{ColumnWidthMode, Markdown, MarkdownColors, MarkdownTableOptions};
 
 use super::image_box;
 use super::markdown_blocks;
+use super::markdown_decor::{Decor, decorate};
 use super::markdown_images;
 use super::markdown_pictures::{self, Draw, Pictures, Slot};
 use super::markdown_search::{
@@ -106,20 +107,23 @@ impl MarkdownView {
             heading: color(p.syntax.function),
             emphasis: text,
             code: color(p.syntax.string),
-            code_bg: opentui::prelude::Color::TRANSPARENT,
+            code_bg: color(p.code_bg),
             link: color(p.syntax.function),
-            quote: text,
+            quote: color(p.muted),
             marker: text,
             // Core draws table and rule borders in this grey when the theme has no `conceal` scope (`index.bun.js:11729`).
             rule: color(Hex::new("#888888")),
         };
         let theme = Arc::new(syntax::theme(p));
-        self.doc.colors(colors).syntax_theme(Arc::clone(&theme)).scope_styles(true);
+        self.doc.colors(colors).syntax_theme(Arc::clone(&theme)).scope_styles(true).table_options(table_options(p));
         *self.paint.styles.borrow_mut() = Some(Styles {
             text,
+            code_bg: color(p.code_bg),
+            label: color(p.dim),
             theme,
             matched: Style::new().fg(color(p.match_fg)).bg(color(p.match_bg)).bold(),
             current: Style::new().fg(text).bg(color(p.target_bg)).bold(),
+            decor: Decor::new(p),
         });
         // An empty fence keeps the default code block; the renderer is registered again on each restyle, which replaces it.
         let diagram = Colors::new(p);
@@ -170,7 +174,7 @@ impl MarkdownView {
     fn apply(&self) {
         self.paint.restart();
         let paint = Rc::clone(&self.paint);
-        self.doc.inline_hook(move |spans, _| paint_prose(spans, &paint));
+        self.doc.inline_hook(move |spans, ctx| paint_prose(decorate(spans, ctx.source, &paint.decor()), &paint));
     }
 
     /// Shows `markdown` with no marks: the search re-applies its own (`search::sync`, at each paint), since the marks
@@ -239,6 +243,14 @@ impl MarkdownView {
         self.apply();
     }
 
+    /// Turns the language names on code panels on or off (`code_language`). A change draws the blocks again. Since v0.15.0.
+    pub fn set_labels(&self, on: bool) {
+        if self.paint.labels.get() != on {
+            self.paint.labels.set(on);
+            self.apply();
+        }
+    }
+
     /// Turns the pictures of the boxes on or off (`images`). A change draws the boxes again; turning them on asks for the
     /// pictures the cache lacks (`app/picture.rs`). Since v0.14.0.
     pub fn set_images(&self, on: bool) {
@@ -297,11 +309,12 @@ impl MarkdownView {
         if let Some(lines) = cached {
             return lines;
         }
+        let prepared = markdown_images::prepared_lines(source);
         let lines = Rc::new(
-            markdown_blocks::split(&markdown_images::prepared(source))
+            markdown_blocks::split(&prepared.text)
                 .blocks
                 .into_iter()
-                .map(|block| block.lines)
+                .map(|block| source_lines(&prepared.from, block.lines))
                 .collect::<Vec<_>>(),
         );
         *self.lines.borrow_mut() = Some((source.to_owned(), Rc::clone(&lines)));
@@ -340,10 +353,29 @@ impl MarkdownView {
     }
 }
 
+/// Tables are as wide as their cells need, with a cell's padding and light borders in the theme's border colour.
+/// Alignment and wrapping stay the engine's. Since v0.15.0.
+fn table_options(p: &Palette) -> MarkdownTableOptions {
+    MarkdownTableOptions {
+        width_mode: Some(ColumnWidthMode::Content),
+        cell_padding_x: Some(1),
+        border_color: Some(color(p.border)),
+        ..MarkdownTableOptions::default()
+    }
+}
+
+/// The source lines a block of the view came from: from its first line's source to its last line's.
+fn source_lines(from: &[Range<usize>], lines: Range<usize>) -> Range<usize> {
+    match (from.get(lines.start), lines.end.checked_sub(1).and_then(|last| from.get(last))) {
+        (Some(first), Some(last)) => first.start..last.end,
+        _ => 0..0,
+    }
+}
+
 /// Registers the offscreen index's hook and renderers: every language the shown view renders, the diagram, and the box.
 fn register_capture(offscreen: &Markdown, captured: &Rc<RefCell<Vec<Captured>>>) {
     let hook = Rc::clone(captured);
-    offscreen.inline_hook(move |spans, _| capture_prose(spans, &hook));
+    offscreen.inline_hook(move |spans, ctx| capture_prose(decorate(spans, ctx.source, &Decor::plain()), &hook));
     for language in std::iter::once("mermaid").chain(std::iter::once(images::FENCE)).chain(HIGHLIGHTED.iter().copied())
     {
         let captured = Rc::clone(captured);
