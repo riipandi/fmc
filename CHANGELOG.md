@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-11-30
+
+The folder table becomes a file manager that filters its rows, renames and creates several entries in one editor, and keeps bookmarks and frequent folders, while `fmc --version` and `fmc update check` name the platform, the commit, and the date.
+
 ### Changed
 
 - `fmc update check` lines its values up in one column, names the install and its path on their own lines, and gives the running build and the newest stable release their commit and date, as `0.18.0 (3d1b956 2026-11-29)`.
@@ -333,7 +337,8 @@ These differ from Scouter v0.3.4, which a Scouter user will notice. `docs/parity
 - The changes screen opens on one file's diff. `a` stacks all files.
 - `?` shows the key list in the reader, not as a card over the panes.
 
-[Unreleased]: https://github.com/riipandi/fmc/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/riipandi/fmc/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/riipandi/fmc/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/riipandi/fmc/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/riipandi/fmc/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/riipandi/fmc/compare/v0.15.0...v0.16.0
