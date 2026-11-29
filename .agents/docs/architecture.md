@@ -2326,16 +2326,16 @@ Context: the watcher's registration (the `is_dir` check of each wanted folder an
 
 Decision (plan-00028, after phase 3):
 
-- The registration runs on a worker through `services::spawn` (`services/watch.rs` `register`), and answers with `Event::Registered`. The UI thread only sends the list of folders (`app/watch.rs` `sync`) and applies the answer (`registered`). The watch handle is shared with the worker (`Watch` is a shared registry behind a lock), so the app keeps the handle while the worker makes the calls. Creating the watcher at launch (`services/watch.rs` `Watch::new`) and every event (`changed`, `fall_back`) stay on the UI thread.
-- One registration runs at a time (`Model::watch_busy`). A change while one runs waits for its answer; the answer clears the flag and starts the next registration when the wanted folders differ from the ones the last one was asked for. A registration error falls back to the poll (the record "Decision: the browse poll is the fallback when the watcher cannot run") through the same answer.
-- The answer arms nothing on the UI thread. A folder the tree let go of while its registration ran is stopped by the registration that follows: the answer starts it, and it unwatches each path no longer wanted.
+- The registration runs on a worker through `services::spawn` (`services/watch.rs` `register`), and answers with `Event::Registered`. The UI thread only sends the list of folders (`app/watch.rs` `sync`) and applies the answer (`registered`). The watch handle is shared with the worker (`Watch` holds the registry and the stored request, each behind its own lock), so the app keeps the handle while the worker makes the calls. Creating the watcher at launch (`services/watch.rs` `Watch::new`) and every event (`changed`, `fall_back`) stay on the UI thread.
+- One registration runs at a time (`Model::watch_busy`). Each paint stores its wanted folders on the watch (`Watch::request`, which does no I/O). The answer clears the flag, records the request the registration settled (`Event::Registered`'s `settled`), and starts the next registration when the wanted folders differ from it. A registration error falls back to the poll (the record "Decision: the browse poll is the fallback when the watcher cannot run") through the same answer.
+- The worker reads the stored request before each call (`Watch::settle`). A folder the tree let go of before its call is not called at all; a call that returns for a folder let go meanwhile unwatches it at once. The answer arms nothing on the UI thread.
 - The git directory is named by a worker as before (`Event::Repository`), and the wanted list waits for that answer like any other change.
 
 Consequences:
 
 - (positive) No stat, watch, or unwatch call runs on the UI thread, and a paint that expands many folders starts one job.
 - (negative) A folder expanded while a registration runs is watched after its answer, so a file created in that gap (between the folder's listing and its watch) shows at the next change in the folder, not at once. The gap is one worker job.
-- (negative) A folder collapsed while its registration is in flight can be watched for the length of that registration's calls, until the follow-up stops it. The strict form (the worker checks the wanted list before each call) needs the wanted list shared with the worker; it was not built.
+- (negative) A call already running when its folder collapses finishes watching that folder, and the same call unwatches it when it returns: the folder is watched for that one call. Closing the gap would make the UI thread wait for the call, and the UI thread does not wait on a syscall.
 - (negative) A wanted folder that did not exist when its registration ran is watched at the next change of the wanted list, not at the next paint as before. A folder expanded in the tree exists until its parent's event re-lists it, so the gap is rare.
 
 Alternatives considered:

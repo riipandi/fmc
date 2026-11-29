@@ -101,7 +101,7 @@ pub(super) struct Model {
     pub(super) watch: Option<services::watch::Watch>,
     /// The browse poll runs because file events are off (`app/watch.rs` `fall_back`). Since v0.16.0.
     pub(super) polling: bool,
-    /// A registration of the watches is on a worker, and the folders the last one was asked for. Since v0.16.0.
+    /// A registration of the watches is on a worker, and the request the last one settled the watches to. Since v0.16.0.
     pub(super) watch_busy: bool,
     pub(super) watch_asked: Vec<(PathBuf, bool)>,
     /// The git directory of a root, as a worker answered for it, and the root the last question was for.

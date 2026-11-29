@@ -1,6 +1,8 @@
 use std::fs;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, channel};
+use std::sync::{Arc, Mutex};
+use std::thread;
 use std::time::Instant;
 
 use super::*;
@@ -134,4 +136,53 @@ fn a_pack_refs_in_a_linked_worktrees_common_directory_is_reported() {
     reported_within(&rx, Duration::from_secs(1));
     git::tests::git(&main, &["pack-refs", "--all"]);
     assert!(reported(&rx, Duration::from_secs(5), |path| path.ends_with("packed-refs")), "packed-refs is reported");
+}
+
+/// A backend that records each call. Its first call waits for `release`, so a test can change the request while the
+/// registration is in the middle of its calls.
+struct Recording {
+    calls: Arc<Mutex<Vec<PathBuf>>>,
+    gate: Option<Receiver<()>>,
+}
+
+impl Backend for Recording {
+    fn watch(&mut self, path: &Path, _: bool) -> Result<(), String> {
+        self.calls.lock().unwrap().push(path.to_path_buf());
+        if let Some(release) = self.gate.take() {
+            let _ = release.recv();
+        }
+        Ok(())
+    }
+
+    fn unwatch(&mut self, _: &Path) {}
+}
+
+#[test]
+fn a_folder_collapsed_during_a_slow_registration_is_never_watched() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let hogsmeade = root.join("Hogsmeade");
+    fs::create_dir(&hogsmeade).unwrap();
+    let (release, gate) = channel();
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let watch = Watch::with_backend(Box::new(Recording { calls: calls.clone(), gate: Some(gate) }));
+    watch.request(&[(root.clone(), false), (hogsmeade.clone(), false)]);
+    let (answer, answered) = channel();
+    let worker = watch.clone();
+    thread::spawn(move || {
+        let _ = answer.send(worker.settle().1);
+    });
+    // The first call is the root's, and it waits for the release; the bound stops the wait if it never starts.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while calls.lock().unwrap().is_empty() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(*calls.lock().unwrap(), vec![root.clone()], "the root's call is in progress");
+    // The tree collapses the folder while the root's call waits: the registration must not call the backend for it.
+    watch.request(&[(root.clone(), false)]);
+    release.send(()).unwrap();
+    let settled = answered.recv_timeout(Duration::from_secs(5)).expect("the registration answers");
+    assert!(settled.is_ok());
+    assert_eq!(*calls.lock().unwrap(), vec![root.clone()], "the collapsed folder gets no call");
+    assert_eq!(watch.watched(), [(root, false)].as_slice());
 }

@@ -177,9 +177,9 @@ pub enum Event {
     /// The watcher reported an error after it started; the app falls back to the poll.
     /// Since v0.16.0.
     WatchFailed { message: String },
-    /// The watches were registered on a worker (`services/watch.rs` `register`). An error means a watch is not in place,
-    /// and the app falls back to the poll. Since v0.16.0.
-    Registered { result: Result<(), String> },
+    /// The watches were matched on a worker (`services/watch.rs` `register`) to the request `settled` names. An error
+    /// means a watch is not in place, and the app falls back to the poll. Since v0.16.0.
+    Registered { settled: Vec<(PathBuf, bool)>, result: Result<(), String> },
     /// The git directories of the repository that holds `root` (`None` outside one), for the watch of `.git` and of a
     /// linked worktree's common directory. Since v0.16.0.
     Repository { root: PathBuf, dirs: Option<git::GitDirs> },

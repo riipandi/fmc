@@ -177,7 +177,7 @@ fn a_folder_collapsed_during_its_registration_is_unwatched_after_it() {
         // The registration asks for both folders, and its first watch waits for the release.
         watch::sync(&mut m);
         m.browser.tree.collapse(&hogsmeade);
-        // The registration is still in flight, so this sync asks for nothing new.
+        // The registration is still in flight: this sync stores the new request and starts nothing.
         watch::sync(&mut m);
     }
     release.send(()).unwrap();

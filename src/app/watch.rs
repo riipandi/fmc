@@ -23,8 +23,9 @@ pub fn start(m: &mut Model) {
 }
 
 /// Brings the watches in line with the model: each expanded folder, the open document's folder, and the repository's
-/// `.git` once a worker has named it. Runs at each paint. The registration runs on a worker, one at a time: a change
-/// while one runs waits for its answer (`registered`). Since v0.16.0.
+/// `.git` once a worker has named it. Runs at each paint. The list is stored on the watch at each paint, so a
+/// registration that is running skips a folder the tree has let go of. The registration runs on a worker, one at a time:
+/// a change while one runs waits for its answer (`registered`). Since v0.16.0.
 pub fn sync(m: &mut Model) {
     let Some(watch) = m.watch.clone() else { return };
     let root = m.browser.tree.root().to_path_buf();
@@ -33,19 +34,20 @@ pub fn sync(m: &mut Model) {
         services::watch::repository(&m.proxy, root.clone());
     }
     let wanted = wanted(m, &root);
+    watch.request(&wanted);
     if m.watch_busy || wanted == m.watch_asked {
         return;
     }
-    m.watch_asked = wanted.clone();
     m.watch_busy = true;
-    services::watch::register(&m.proxy, watch, wanted);
+    services::watch::register(&m.proxy, watch);
 }
 
-/// The answer to a registration (`Event::Registered`). A refusal falls back to the poll. The registration that follows
-/// stops any path the tree let go of while this one ran, so no watch stays on a folder that is no longer wanted.
-/// Since v0.16.0.
-pub fn registered(m: &mut Model, result: &Result<(), String>) {
+/// The answer to a registration (`Event::Registered`). The watches now match the request it `settled`, so that is what
+/// the next check compares with. A refusal falls back to the poll. The next registration starts here when the wanted
+/// folders differ from that request. Since v0.16.0.
+pub fn registered(m: &mut Model, settled: &[(PathBuf, bool)], result: &Result<(), String>) {
     m.watch_busy = false;
+    m.watch_asked = settled.to_vec();
     if let Err(message) = result {
         fall_back(m, message);
     }

@@ -244,7 +244,7 @@ pub fn apply(m: &mut Model, ui: &Ui, event: &Event) {
         }
         Event::Watched { paths, rescan } => watch::changed(m, paths, *rescan),
         Event::WatchFailed { message } => watch::fall_back(m, message),
-        Event::Registered { result } => watch::registered(m, result),
+        Event::Registered { settled, result } => watch::registered(m, settled, result),
         Event::Repository { root, dirs } => watch::repository(m, root, dirs.clone()),
         Event::Listed { path, result } => match result {
             Ok(entries) => {
