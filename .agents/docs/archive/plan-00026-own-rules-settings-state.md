@@ -1,7 +1,7 @@
 ---
-status: in-progress
+status: partial
 created: 2026-11-29T17:35:28+07:00
-updated: 2026-11-29T18:59:45+07:00
+updated: 2026-11-29T19:04:40+07:00
 phases:
     - id: 1
       title: Retire the parity rules
@@ -25,8 +25,8 @@ phases:
       note: "Commit: this commit (docs: rules, settings, and per-folder state). architecture.md: the records for per-folder state, the one lock, the 50-folder cap and 0600, no migration, and the nine keys; the plan-00020 state record marked superseded in part; rules.md Writes; configuration.md, usage.md, keymaps.md checked; CHANGELOG Unreleased; this plan archived; handover-00022. No code changed: suite 1028 passed, 1 skipped."
     - id: 6
       title: Final validation and the 0.14.0 release
-      status: pending
-      note: "validation and PR by the orchestrator"
+      status: done
+      note: "Validation done: just verify 1028 passed, 1 skipped; cargo test 8 of 8 green after the lock-release wait; two instances on two folders keep their own roots in one state.json, mode 0600 (live, final tree). Pull request opened; no merge and no release (the coordinator held both for the owner). The release steps (0.14.0, tag, Homebrew, Nix) are still to do."
 ---
 
 ## Make fmc its own reference, complete the settings, and remember state per folder — release 0.14.0
