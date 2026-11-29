@@ -125,6 +125,11 @@ pub(super) struct Model {
     /// The listing in flight for the folder table, if any: the table is dimmed while it is for another folder. Since
     /// v0.19.0.
     pub(super) folder_load: Option<super::folder::Load>,
+    /// The filter each folder's table keeps for the session, by folder path: its text narrows the rows by name. Since
+    /// v0.19.0.
+    pub(super) folder_filters: HashMap<PathBuf, String>,
+    /// The filter's line while it takes the keys, or `None` while it is closed. Since v0.19.0.
+    pub(super) folder_filter: Option<Line>,
     /// The row each folder's table last had its cursor on, by name, so a return to the folder selects it again. Since
     /// v0.18.0.
     pub(super) folder_cursors: HashMap<PathBuf, String>,
@@ -283,6 +288,8 @@ pub(super) fn new_model(app: &App, root: PathBuf, pending: Option<Pending>) -> M
         preview_generation: 0,
         folder_generation: 0,
         folder_load: None,
+        folder_filters: HashMap::new(),
+        folder_filter: None,
         folder_cursors: HashMap::new(),
         folder_sort: Sort::default(),
         matching: fmc::settings::FIND_MODE,

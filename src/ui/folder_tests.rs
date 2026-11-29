@@ -58,7 +58,8 @@ fn decor(icons: Icons) -> Decor<'static> {
 /// The table's lines for `rows` in a pane `width` cells wide, with the given columns and no `..` line or note.
 fn draw(rows: &[Row], columns: &[Column], width: usize, decor: &Decor<'_>) -> Vec<Vec<Piece>> {
     let widths = column_widths(columns, rows);
-    lines(rows, false, Fit { columns, widths: &widths, width }, None, &DARK, decor, &measure)
+    let refs: Vec<&Row> = rows.iter().collect();
+    lines(&refs, false, Fit { columns, widths: &widths, width }, None, &DARK, decor, &measure)
 }
 
 #[test]
@@ -156,8 +157,9 @@ fn a_git_state_colours_the_name_and_leaves_no_column_text() {
 fn the_parent_line_leads_the_table_as_two_dots_with_no_icon() {
     let rows = [row("owls.txt", FILE, Some(12))];
     let widths = column_widths(&[], &rows);
+    let refs: Vec<&Row> = rows.iter().collect();
     let lines = lines(
-        &rows,
+        &refs,
         true,
         Fit { columns: &[], widths: &widths, width: 40 },
         None,
@@ -176,7 +178,8 @@ fn the_selected_parent_line_takes_the_bar_and_the_accent() {
     let rows = [row("owls.txt", FILE, Some(12))];
     let widths = column_widths(&[], &rows);
     let decor = Decor { selected: Some(0), ..decor(Icons::Nerd) };
-    let lines = lines(&rows, true, Fit { columns: &[], widths: &widths, width: 40 }, None, &DARK, &decor, &measure);
+    let refs: Vec<&Row> = rows.iter().collect();
+    let lines = lines(&refs, true, Fit { columns: &[], widths: &widths, width: 40 }, None, &DARK, &decor, &measure);
     assert_eq!(lines[2][1].text, "▎");
     assert_eq!(lines[2][2].fg, DARK.accent);
     assert!(lines[2].iter().all(|piece| piece.bg == Some(DARK.row_active_bg)), "the surface fills the parent line");

@@ -68,6 +68,14 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
         repaint_after_layout(cx.app(), model, ui);
         return;
     }
+    // While the table's filter line is open, its plain keys and field edits edit the filter before any command.
+    if m.folder_filter.is_some() && prompt_takes(named.key()) {
+        cx.stop_propagation();
+        folder::filter_key(&mut m, named.key());
+        paint(cx.app(), &mut m, &mut ui.borrow_mut());
+        repaint_after_layout(cx.app(), model, ui);
+        return;
+    }
     let Step::Done(action) = m.parser.feed(named.key(), state) else {
         paint(cx.app(), &mut m, &mut ui.borrow_mut());
         return;
@@ -79,12 +87,12 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
     let body = changes::body_shows(&m);
     // A visual range ends with the key that leaves it: Esc and a file action mark it, and a second `V` drops it.
     if folder::visual_active(&m) && !folder::keeps_visual(action) {
-        if action == Action::Visual {
+        if matches!(action, Action::Visual | Action::VisualUnset) {
             folder::cancel_visual(&mut m);
         } else {
             folder::commit_visual(&mut m);
         }
-        if matches!(action, Action::Escape | Action::Visual) {
+        if matches!(action, Action::Escape | Action::Visual | Action::VisualUnset) {
             paint(cx.app(), &mut m, &mut ui.borrow_mut());
             return;
         }
@@ -116,6 +124,8 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
         Action::Escape if cx.app().selected_text().is_some() || cx.app().is_selecting() => {
             cx.app().clear_selection();
         }
+        // A second Esc on the table clears its filter; the first one closed the filter's line and kept the filter.
+        Action::Escape if table && folder::filter_active(&m) => folder::clear_filter(&mut m),
         Action::Escape if m.shown.shows_keys() => reader::close_keys(&mut m, &ui.borrow()),
         // Tab moves to the reader only when it shows a document; an empty reader cannot take focus.
         Action::SwitchPane if m.focus == Focus::List && (m.shown.has_document() || m.selected_folder()) => {
@@ -157,6 +167,14 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
         Action::RevealInFinder if m.changes.is_none() => open::reveal(&mut m),
         Action::Copy if m.shown.is_some() || m.focus == Focus::List || m.changes.is_some() => {
             if scroll::yank(&mut m, cx.app()) {
+                clear_message_later(cx.app(), model, ui);
+            }
+        }
+        Action::CopyName => {
+            if let Some(name) = folder::name_text(&m) {
+                let ok = cx.app().copy_to_clipboard(&name);
+                let text = if ok { fmc::text::copied_summary(&name) } else { scroll::COPY_FAILED.into() };
+                m.message = Some(Message { text, error: !ok });
                 clear_message_later(cx.app(), model, ui);
             }
         }
@@ -214,6 +232,8 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
         Action::Toggle if table => folder::enter(&mut m),
         Action::Collapse if table => folder::parent(&mut m),
         Action::Visual if table => folder::start_visual(&mut m),
+        Action::VisualUnset if table => folder::start_visual_unset(&mut m),
+        Action::FilterTable if table => folder::open_filter(&mut m),
         Action::SelectAll if table => folder::select_all(&mut m),
         Action::InvertMarks if table => folder::invert_marks(&mut m),
         Action::Sort(sort) if table => folder::sort(&mut m, sort),

@@ -1,16 +1,16 @@
 ---
 status: in-progress
 created: 2026-11-30T00:02:14+07:00
-updated: 2026-11-30T02:02:36+07:00
+updated: 2026-11-30T02:15:00+07:00
 phases:
     - id: 1
       title: Folder preview UX - no git column, breadcrumb and parent row, row details, loading and empty states, full mouse
       status: done
-      note: "Branch feat/folder-table-tools. Done in the phase 1 commit (`just verify` 1228 passed, 2 skipped; live at 80 and 140 columns, the `..` line, the breadcrumb cut, and the Locked error state). Deviations: the table colours names by git state, but the sidebar shows a letter and does not colour names (open question in architecture.md); header sort covers name, size, modified, extension only."
+      note: "Commit 01bcaec. `just verify` 1228 passed, 2 skipped; live at 80 and 140 columns, the `..` line, the breadcrumb cut, and the Locked error state. Deviations: the table colours names by git state, but the sidebar shows a letter and does not colour names (open question in architecture.md); header sort covers name, size, modified, extension only."
     - id: 2
       title: Filter the folder table, and the small keys (unset range, paging, copy name)
-      status: pending
-      note: —
+      status: done
+      note: "Commit: see the phase 2 line in git log (`feat(folder): filter the folder table, unset a range, page, and copy a name`). `just verify` 1237 passed, 2 skipped. Keys checked against bindings.rs: f, Alt+v, Ctrl+b, and Y were free in the table; Ctrl+f gets a no-prompt table row beside the finder's prompt row. Deviation: app/folder.rs passed 800 lines inside this phase's commit, so the filter moved to app/folder/filter.rs in the same commit (the code was new, so no separate refactor commit). Live: 80 and 140 columns, dark and light; filter typing, Enter, Esc, Esc."
     - id: 3
       title: A multi-line name editor; bulk rename and bulk create
       status: pending

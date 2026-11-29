@@ -103,6 +103,12 @@ pub enum Action {
     SelectAll,
     /// `Ctrl+r` in the folder table: inverts the marks of its rows. Since v0.18.0.
     InvertMarks,
+    /// `Alt+v` in the folder table: starts a range like `V`, and ending it removes its rows from the marks. Since v0.19.0.
+    VisualUnset,
+    /// `f` in the folder table: opens the filter, which narrows the rows by name as it is typed. Since v0.19.0.
+    FilterTable,
+    /// `Y` on a sidebar row or a table row: copies the row's name. Since v0.19.0.
+    CopyName,
     /// `,` and a letter in the folder table: orders its rows by a column, reversed for a capital. Since v0.18.0.
     Sort(Sort),
     /// `o` on a tree row or in the reader: opens the row, or the shown file, with the default app.
@@ -168,10 +174,16 @@ pub const KEY_SECTIONS: &[(&str, &[KeyRow])] = &[
         &[
             ("j k ↑ ↓", "move the selected row"),
             ("gg G", "top / bottom"),
-            ("b ^d ^u", "page / half a page"),
+            ("^f ^b b ^d ^u", "page down and up; half a page"),
             ("Enter", "open the file in the reader; show the folder in the table"),
             ("h ← Backspace", "show the folder above, not above the browsed folder"),
             ("V", "select a range of rows: Esc or Tab marks it; a second V drops it"),
+            ("Alt+v", "select a range that unmarks its rows when it ends"),
+            (
+                "f",
+                "filter the rows by name as you type; Enter keeps the filter, Esc closes the line, a second Esc clears it",
+            ),
+            ("Y", "copy the name of the row (or of the sidebar's selected entry)"),
             ("^a", "mark every row"),
             ("^r", "invert the marks of the rows"),
             (",n ,s ,m ,e", "sort by name, size, modified, or extension; a capital reverses it"),
@@ -207,7 +219,7 @@ pub const KEY_SECTIONS: &[(&str, &[KeyRow])] = &[
         "Reader",
         &[
             ("j k", "scroll"),
-            ("space b ^d ^u", "page / half a page"),
+            ("space ^f b ^b ^d ^u", "page / half a page"),
             ("gg G", "top / bottom"),
             ("120G", "go to line 120"),
             ("{ }", "previous / next paragraph"),

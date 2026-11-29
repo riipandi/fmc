@@ -322,7 +322,8 @@ pub fn fitted(columns: &[Column], rows: &[Row], width: usize) -> Vec<Column> {
 /// The summary under the rows: `N folders · M files · <size of the files>`, with `K hidden` when the noise list or the
 /// dotfiles choice hid entries. A link and any other entry count as files, and the size is each file's own `lstat`
 /// size, not a sum over folders. Since v0.18.0.
-pub fn summary(rows: &[Row], hidden: usize) -> String {
+pub fn summary<'a>(rows: impl IntoIterator<Item = &'a Row>, hidden: usize) -> String {
+    let rows: Vec<&Row> = rows.into_iter().collect();
     let folders = rows.iter().filter(|row| row.is_folder()).count();
     let files = rows.len() - folders;
     let bytes: u64 = rows.iter().filter(|row| !row.is_folder()).filter_map(|row| row.size).sum();

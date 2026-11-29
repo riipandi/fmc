@@ -46,6 +46,7 @@ fn key(spec: &str) -> Key<'_> {
                 "R" => "r",
                 "S" => "s",
                 "X" => "x",
+                "Y" => "y",
                 _ => spec,
             };
             Key { name: lower, shift: true, ..plain }
@@ -268,6 +269,7 @@ fn every_documented_key_is_bound() {
                     "→" if i > 0 && tokens[0] == "Ctrl+←" => vec!["^right".into()],
                     "Ctrl+o" => vec!["^o".into()],
                     "Alt+i" => vec!["M-i".into()],
+                    "Alt+v" => vec!["M-v".into()],
                     "Ctrl+/" => vec!["^/".into()],
                     "Ctrl+." => vec!["^.".into()],
                     "Ctrl+," => vec!["^,".into()],

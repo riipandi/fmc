@@ -17,18 +17,18 @@ use super::super::*;
 use super::{Load, ROWS_TOP, below, crumb_path, crumbs, failed, progress, slow};
 use crate::app::reader::Shown;
 
-struct Browsing {
-    app: TestApp,
-    model: Rc<RefCell<Model>>,
-    ui: Rc<RefCell<Ui>>,
-    hogsmeade: PathBuf,
-    _dir: TempDir,
+pub(super) struct Browsing {
+    pub(super) app: TestApp,
+    pub(super) model: Rc<RefCell<Model>>,
+    pub(super) ui: Rc<RefCell<Ui>>,
+    pub(super) hogsmeade: PathBuf,
+    pub(super) _dir: TempDir,
 }
 
 /// A folder `Hogsmeade` (two files, a file of `extra` more names, and the subfolder `Gringotts` with two files) beside
 /// `zz.txt`, browsed on a screen `columns` wide with its worker events wired. The selection starts on `zz.txt`, so `k`
 /// selects `Hogsmeade`. `folder_columns` replaces the setting when given.
-fn browsing(columns: u16, folder_columns: Option<Vec<Column>>, extra: usize) -> Browsing {
+pub(super) fn browsing(columns: u16, folder_columns: Option<Vec<Column>>, extra: usize) -> Browsing {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().canonicalize().unwrap();
     let hogsmeade = root.join("Hogsmeade");
@@ -73,36 +73,36 @@ impl Browsing {
         matches!(&self.model.borrow().shown, Shown::Folder(folder) if folder.path == path)
     }
 
-    fn paint(&self) {
+    pub(super) fn paint(&self) {
         paint(self.app.app(), &mut self.model.borrow_mut(), &mut self.ui.borrow_mut());
     }
 
-    fn screen(&self) -> String {
+    pub(super) fn screen(&self) -> String {
         self.paint();
         let capture = self.app.render();
         (0..capture.height).map(|y| capture.row(y)).collect::<Vec<_>>().join("\n")
     }
 
     /// Waits until the screen shows `text`: the listing and the counts come back from workers.
-    fn await_screen(&self, text: &str) {
+    pub(super) fn await_screen(&self, text: &str) {
         let shown = self.app.wait_until(Duration::from_secs(5), || self.screen().contains(text));
         assert!(shown, "the screen lacks {text:?}:\n{}", self.screen());
     }
 
     /// Selects `Hogsmeade` with a move up, which previews it after the debounce.
-    fn select_hogsmeade(&self) {
+    pub(super) fn select_hogsmeade(&self) {
         self.app.press("k");
         // The debounce is a timer on the manual clock, which runs only when the test advances it.
         self.app.advance(Duration::from_millis(150));
         self.await_screen("owls.txt");
     }
 
-    fn shows_folder(&self) -> bool {
+    pub(super) fn shows_folder(&self) -> bool {
         matches!(self.model.borrow().shown, Shown::Folder(_))
     }
 
     /// The table's header line: the line above its rule, which sits above the `..` line and the rows.
-    fn header(&self) -> String {
+    pub(super) fn header(&self) -> String {
         let screen = self.screen();
         let lines: Vec<&str> = screen.lines().collect();
         let first = lines.iter().position(|line| line.contains("Gringotts/")).expect("the first row is the subfolder");

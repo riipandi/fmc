@@ -19,6 +19,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A name too long for the folder table is cut in the middle, so its extension stays.
 - The folder table has no git column. The git state colours the name instead.
 
+### Added
+
+- `f` in the folder table filters its rows by name as you type, with the finder's matching. Enter keeps the filter, Esc closes the line, and a second Esc clears it.
+- `Alt+v` in the folder table starts a range that unmarks its rows when it ends.
+- `Ctrl+f` and `Ctrl+b` page the folder table and the reader down and up.
+- `Y` copies the name of the folder table's row, or of the sidebar's selected entry.
+
 ### Removed
 
 - The `git` column of the folder table, and its `folder_columns` name. A `git` name left in `settings.json` is skipped with the usual notice.

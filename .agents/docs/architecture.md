@@ -2575,6 +2575,37 @@ Alternatives considered:
 
 Recorded 2026-11-30.
 
+### Decision: the folder table filters by name, unsets a range, pages with Ctrl+f and Ctrl+b, and copies a name with Y
+
+Context: plan-00031 (owner, 2026-11-30, "all that is recommended and sensible") adds four tools from yazi 26.9.1 to the folder table: a filter as the user types (yazi's `f`, which yazi's filter tests show narrows and needs Esc twice), a range that unmarks its rows (yazi's unset mode), page keys, and a name copy. The keys were checked against `keys/bindings.rs`: `f`, `Alt+v`, `Ctrl+b`, and `Y` are free in the table; `Ctrl+f` is the finder's fuzzy toggle while the finder's prompt is open, so the table's page row is a no-prompt row beside it.
+
+Decision (owner, 2026-11-30; plan-00031 D1 to D4):
+
+- `f` on the table opens the filter's line under the rows, and the line replaces the details line while it takes the keys (`ui/folder.rs` `prompt`). Each typed letter narrows the rows by name at once. The matching is the finder's, in the `find_mode` the settings set (`find/mod.rs` `matches_all`). The finder's cap of 200 matches stays for the finder; the table shows every row that matches, since a cap would hide rows it could show.
+- The filter keeps the table's order, and the summary counts the rows shown and appends `· filter <text>`. The `..` line is not filtered. A filter that matches nothing says `No name matches "<text>".` in place of the rows.
+- Enter closes the line and keeps the filter; the first Esc closes the line and keeps it too; a second Esc on the table clears it, as yazi does. The filter is kept per folder path in `Model::folder_filters` for the session, and it is not saved in the state file, since the owner asked for no more state (D1). A refresh of the folder keeps it (`app/folder.rs` `refilter`).
+- `n` and `N` are not added: the filter covers finding a row (D1).
+- `Alt+v` on the table starts a range like `V`; ending it removes its rows from the marks (`browser.remove_marks`) instead of adding them. Esc or a file action ends it as `V` does, and a second `Alt+v` drops it (`app/capture.rs`, `Folder::visual_unset`).
+- `Ctrl+f` and `Ctrl+b` page down and up in the table and the reader, where no prompt is open (two no-prompt rows, `NO_PROMPT`, beside the finder's prompt row for `Ctrl+f`).
+- `Y` copies the name of the table's cursor row when the table has the focus, and the sidebar's selected entry otherwise (`app/folder.rs` `name_text`). The clipboard and its message are `y`'s (`scroll::yank`).
+
+Consequences:
+
+- (positive) A large folder narrows at once: the filter is a pass over the names, and the rows keep their order and cursor where the cursor's row still shows.
+- (positive) A range can unmark a set of rows without leaving the table, as yazi's unset mode does.
+- (negative) The filter is one string per folder path for the session, so a second instance of fmc does not see it, and a restart clears it. That is what D1 asked for.
+- (negative) Each keystroke rebuilds the index of the folder's names on the UI thread. A folder of 20 000 entries has not been timed for it; a slow filter is the first thing to move to a worker.
+
+Measured: not measured here; the table's matching is linear in the rows, and a filter on a listing of 20 000 entries has not been timed.
+
+Alternatives considered:
+
+- Reusing the finder's capped `matches` for the table — rejected: the 200-match cap would hide rows the table can show.
+- Keeping the filter in the state file — rejected: D1 asks for the session only.
+- `Ctrl+f` alone for paging — rejected: the finder's fuzzy toggle takes it while its prompt is open, so the table's page row must be a no-prompt row.
+
+Recorded 2026-11-30.
+
 ### Decision: a canary archive prints its canary version
 
 Context: `canary.yml` names a canary `X.Y.Z-canary.N` (`canary.yml:48-52`), but `build.yml` built the crate at `Cargo.toml`'s version (`build.yml:176-178`), so `fmc-0.14.0-canary.6` printed `fmc 0.13.0`. The version job and the build job run on separate checkouts, so an edit made in the version job never reaches the build.

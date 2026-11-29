@@ -11,7 +11,9 @@ use std::time::{Duration, Instant};
 use fmc::explorer::folder::{Column, Row, Sort, SortBy, column_widths, details, fit, items_text, sort_rows, summary};
 use fmc::explorer::relative;
 use fmc::explorer::{Entry, Kind};
-use fmc::keys::{Action, Focus};
+use fmc::find::{Indexed, Matching, matches_all};
+use fmc::keys::{Action, Focus, Key};
+use fmc::line_edit::{Line, edit_of, is_text};
 use fmc::reader::motion::{HALF_PAGE, PAGE};
 use fmc::text::display_label;
 use fmc::theme::Palette;
@@ -22,6 +24,10 @@ use crate::services::fs::Listing;
 use crate::services::{self, Event, fs};
 use crate::ui::folder as table;
 use crate::ui::styled::Measure;
+
+mod filter;
+use filter::filtered;
+pub use filter::{clear_filter, filter_active, filter_key, name_text, open_filter};
 
 /// The most rows a sort reorders in memory. A longer folder is listed again on a worker, which sorts it, so the table
 /// does not hold the UI thread for a long sort. Since v0.18.0.
@@ -70,6 +76,10 @@ pub struct Folder {
     follow: bool,
     /// The row a visual range started on, by path, until the range is marked. Since v0.18.0.
     visual: Option<PathBuf>,
+    /// Whether the range removes its rows from the marks when it ends, as `Alt+v` starts it. Since v0.19.0.
+    visual_unset: bool,
+    /// The indices into `rows` of the rows the table shows, in order: every row, or those the filter keeps. Since v0.19.0.
+    view: Vec<usize>,
     /// The rows whose `items` count has been asked for in this listing, so each row is asked once.
     asked: HashSet<usize>,
     /// The pane width the table last laid out for, which a click on the header is measured against. Since v0.19.0.
@@ -91,6 +101,7 @@ pub struct Load {
 impl Folder {
     pub fn new(path: &Path, generation: u64, listing: Listing, columns: Vec<Column>, parent: bool) -> Self {
         let widths = column_widths(&columns, &listing.rows);
+        let view = (0..listing.rows.len()).collect();
         Self {
             path: path.to_path_buf(),
             generation,
@@ -105,15 +116,17 @@ impl Folder {
             cursor: 0,
             follow: false,
             visual: None,
+            visual_unset: false,
+            view,
             asked: HashSet::new(),
             width: 0,
             last_click: None,
         }
     }
 
-    /// The lines the table's body takes: the `..` line and the rows. Since v0.19.0.
+    /// The lines the table's body takes: the `..` line and the shown rows. Since v0.19.0.
     fn items(&self) -> usize {
-        self.rows.len() + usize::from(self.parent)
+        self.view.len() + usize::from(self.parent)
     }
 
     /// The first line that is a row, below the `..` line. Since v0.19.0.
@@ -121,9 +134,27 @@ impl Folder {
         usize::from(self.parent)
     }
 
-    /// The row a line shows, or `None` for the `..` line and past the rows. Since v0.19.0.
+    /// The index into `rows` of the row a line shows, or `None` for the `..` line and past the shown rows. Since v0.19.0.
+    fn row_index(&self, line: usize) -> Option<usize> {
+        line.checked_sub(self.first()).and_then(|index| self.view.get(index).copied())
+    }
+
+    /// The row a line shows, or `None` for the `..` line and past the shown rows. Since v0.19.0.
     fn row_at(&self, line: usize) -> Option<&Row> {
-        line.checked_sub(self.first()).and_then(|index| self.rows.get(index))
+        self.row_index(line).map(|row| &self.rows[row])
+    }
+
+    /// Narrows the shown rows to those `filter` keeps by name, in the table's order, and keeps the cursor on its row when
+    /// that row still shows. An empty filter keeps every row. Since v0.19.0.
+    fn refilter(&mut self, filter: &str, matching: Matching) {
+        let kept = self.row_at(self.cursor).map(|row| row.name.clone());
+        self.view = filtered(&self.rows, filter, matching);
+        let first = self.first();
+        self.cursor = kept
+            .and_then(|name| self.view.iter().position(|&row| self.rows[row].name == name))
+            .map_or(first, |index| index + first)
+            .min(self.items().saturating_sub(1));
+        self.follow = true;
     }
 
     /// Whether `line` is the `..` line. Since v0.19.0.
@@ -134,7 +165,7 @@ impl Folder {
     /// The table's lines in all: the header, its rule, the body, the details line, and the summary, plus the note an
     /// empty or unreadable folder adds. Since v0.19.0.
     fn lines_total(&self) -> usize {
-        self.items() + usize::from(self.rows.is_empty()) + 4
+        self.items() + usize::from(self.view.is_empty()) + 4
     }
 
     /// Puts line `line` at the top, as far as the last screen allows. Since v0.16.0.
@@ -179,16 +210,17 @@ impl Folder {
     /// Since v0.18.0.
     fn range(&self) -> HashSet<String> {
         let Some(anchor) = &self.visual else { return HashSet::new() };
-        let Some(start) = self.rows.iter().position(|row| self.path.join(&row.name) == *anchor) else {
+        let Some(start) = self.view.iter().position(|&row| self.path.join(&self.rows[row].name) == *anchor) else {
             return HashSet::new();
         };
+        // The anchor's line and the cursor's, both included. Both are at or below the first row's line, so the range
+        // never takes the `..` line.
         let first = self.first();
-        let (low, high) = ((start + first).min(self.cursor), (start + first).max(self.cursor));
-        if high < first {
-            return HashSet::new();
-        }
-        let (low, high) = (low.max(first) - first, high - first);
-        self.rows.get(low..=high).map_or_else(HashSet::new, |rows| rows.iter().map(|row| row.name.clone()).collect())
+        let anchor_line = start + first;
+        let (low, high) = (anchor_line.min(self.cursor).max(first) - first, anchor_line.max(self.cursor) - first);
+        self.view
+            .get(low..=high)
+            .map_or_else(HashSet::new, |rows| rows.iter().map(|&row| self.rows[row].name.clone()).collect())
     }
 }
 
@@ -243,14 +275,22 @@ pub fn show(m: &mut Model, path: &Path, generation: u64, listing: Listing) {
     m.browser.keep_marks_in(path.to_path_buf());
     let columns = m.settings.values.folder_columns.clone();
     let parent = below(m.browser.tree.root(), path);
-    let (top, visual) = match m.shown.folder().filter(|folder| folder.path == path) {
-        Some(folder) => (folder.top, folder.visual.clone()),
-        None => (0, None),
+    let (top, visual, visual_unset) = match m.shown.folder().filter(|folder| folder.path == path) {
+        Some(folder) => (folder.top, folder.visual.clone(), folder.visual_unset),
+        None => (0, None, false),
     };
+    // The filter line stays open only for the folder it was opened on.
+    if m.shown.folder().is_none_or(|folder| folder.path != path) {
+        m.folder_filter = None;
+    }
+    let filter = m.folder_filters.get(path).cloned().unwrap_or_default();
     let mut folder = Folder::new(path, generation, listing, columns, parent);
     folder.top = top;
     folder.visual = visual;
-    let remembered = m.folder_cursors.get(path).and_then(|name| folder.rows.iter().position(|row| row.name == *name));
+    folder.visual_unset = visual_unset;
+    folder.refilter(&filter, m.matching);
+    let remembered =
+        m.folder_cursors.get(path).and_then(|name| folder.view.iter().position(|&row| folder.rows[row].name == *name));
     folder.cursor = remembered.map_or(folder.first(), |index| index + folder.first());
     folder.cursor = folder.cursor.min(folder.items().saturating_sub(1));
     m.shown = Shown::Folder(Box::new(folder));
@@ -321,6 +361,8 @@ pub fn sync(
     let sort = m.folder_sort;
     let list_focus = m.focus == Focus::List;
     let load = m.folder_load.clone();
+    let filter = m.shown.folder().and_then(|folder| m.folder_filters.get(&folder.path)).cloned().unwrap_or_default();
+    let prompt = m.folder_filter.as_ref().map(|line| (line.before().to_owned(), line.after().to_owned()));
     let Shown::Folder(folder) = &mut m.shown else { return None };
     folder.width = width;
     // The header, its rule, the details line, and the summary take four lines, so the lines take the rest.
@@ -330,10 +372,9 @@ pub fn sync(
     }
     folder.set_row(folder.top);
     let end = (folder.top + folder.viewport).min(folder.items());
-    let first = folder.first();
     let mut asks = Vec::new();
     for line in folder.top..end {
-        let Some(index) = line.checked_sub(first) else { continue };
+        let Some(index) = folder.row_index(line) else { continue };
         let row = &folder.rows[index];
         if row.is_folder() && row.items.is_none() && folder.asked.insert(index) {
             asks.push(index);
@@ -360,20 +401,38 @@ pub fn sync(
     let fit = table::Fit { columns: &folder.columns[..kept], widths: &widths[..kept], width };
     // The `..` line is in view only from the top, and the rows in view are the lines past it.
     let parent_shown = folder.parent && folder.top == 0 && end > 0;
-    let rows = &folder.rows[folder.top.saturating_sub(first)..end.saturating_sub(first)];
+    let first = folder.first();
+    let window: Vec<&Row> =
+        (folder.top.saturating_sub(first)..end.saturating_sub(first)).map(|at| &folder.rows[folder.view[at]]).collect();
     let note = match &folder.error {
         Some(text) => Some((text.clone(), p.error)),
         None if folder.rows.is_empty() => Some(("Empty folder · a new file · A new folder".to_string(), p.muted)),
+        None if folder.view.is_empty() => Some((format!("No name matches \"{filter}\"."), p.muted)),
         None => None,
     };
     let note = note.as_ref().map(|(text, fg)| (text.as_str(), *fg));
-    let mut lines = table::lines(rows, parent_shown, fit, note, p, &decor, measure);
-    let detail = if list_focus { folder.rows.first() } else { folder.row_at(folder.cursor) };
-    lines.push(table::details(&detail.map(details).unwrap_or_default(), width, p, measure));
+    let mut lines = table::lines(&window, parent_shown, fit, note, p, &decor, measure);
+    match &prompt {
+        Some((before, after)) => lines.push(table::prompt(before, after, width, p, measure)),
+        None => {
+            let detail = if list_focus {
+                folder.view.first().map(|&row| &folder.rows[row])
+            } else {
+                folder.row_at(folder.cursor)
+            };
+            lines.push(table::details(&detail.map(details).unwrap_or_default(), width, p, measure));
+        }
+    }
     let reading = load.as_ref().filter(|load| load.slow && load.path == folder.path);
     let text = match reading {
         Some(load) => format!("reading… {} {}", load.count, if load.count == 1 { "entry" } else { "entries" }),
-        None => summary(&folder.rows, folder.hidden),
+        None => {
+            let mut text = summary(folder.view.iter().map(|&row| &folder.rows[row]), folder.hidden);
+            if !filter.trim().is_empty() {
+                text.push_str(&format!(" · filter {filter}"));
+            }
+            text
+        }
     };
     lines.push(table::summary(&text, width, p, measure));
     // A table left on screen by a folder change is dimmed until its listing arrives.
@@ -513,16 +572,7 @@ pub fn enter(m: &mut Model) {
 pub fn cursor_entry(m: &Model) -> Option<Entry> {
     let folder = m.shown.folder()?;
     let row = folder.row_at(folder.cursor)?;
-    let kind = if row.is_folder() {
-        Kind::Directory
-    } else if row.is_link() {
-        Kind::Link
-    } else if row.mode & 0o170000 == 0o100000 {
-        Kind::File
-    } else {
-        Kind::Other
-    };
-    Some(Entry { name: row.name.clone(), path: folder.path.join(&row.name), kind })
+    Some(Entry { name: row.name.clone(), path: folder.path.join(&row.name), kind: kind_of(row) })
 }
 
 /// The screen line of the cursor's line, or `None` when no table shows one. The menu opens there. Since v0.18.0.
@@ -542,8 +592,8 @@ pub fn cursor_path(m: &Model) -> Option<PathBuf> {
 pub fn successor(m: &Model) -> Option<PathBuf> {
     let folder = m.shown.folder()?;
     let at = folder.cursor.checked_sub(folder.first())?;
-    let next = folder.rows.get(at + 1).or_else(|| at.checked_sub(1).and_then(|prev| folder.rows.get(prev)));
-    next.map(|row| folder.path.join(&row.name))
+    let next = folder.view.get(at + 1).or_else(|| at.checked_sub(1).and_then(|prev| folder.view.get(prev)));
+    next.map(|&row| folder.path.join(&folder.rows[row].name))
 }
 
 /// `s` on the table: marks the cursor's row and moves the cursor down one line, as `s` does in the sidebar. The `..`
@@ -613,12 +663,15 @@ pub fn sort(m: &mut Model, sort: Sort) {
         list(m, path);
         return;
     }
+    let filter = m.folder_filters.get(&folder.path).cloned().unwrap_or_default();
+    let matching = m.matching;
     let Shown::Folder(folder) = &mut m.shown else { return };
     let cursor = folder.row_at(folder.cursor).map(|row| row.name.clone());
     sort_rows(&mut folder.rows, sort);
+    folder.view = filtered(&folder.rows, &filter, matching);
     let first = folder.first();
     folder.cursor = cursor
-        .and_then(|name| folder.rows.iter().position(|row| row.name == name))
+        .and_then(|name| folder.view.iter().position(|&row| folder.rows[row].name == name))
         .map_or(first, |index| index + first);
     // The rows moved, so the answers for the old order (their counts, by index) are dropped, and the counts ask again.
     m.folder_generation += 1;
@@ -630,9 +683,20 @@ pub fn sort(m: &mut Model, sort: Sort) {
 
 /// `V`: starts a visual range on the cursor's row. The range ends in `commit`. Since v0.18.0.
 pub fn start_visual(m: &mut Model) {
+    start(m, false);
+}
+
+/// `Alt+v`: starts a visual range like `V`, which removes its rows from the marks when it ends. Since v0.19.0.
+pub fn start_visual_unset(m: &mut Model) {
+    start(m, true);
+}
+
+/// Starts a visual range on the cursor's row, which removes its rows from the marks when `unset`. Since v0.19.0.
+fn start(m: &mut Model, unset: bool) {
     let Shown::Folder(folder) = &mut m.shown else { return };
-    if let Some(row) = folder.row_at(folder.cursor) {
-        folder.visual = Some(folder.path.join(&row.name));
+    if let Some(path) = folder.row_at(folder.cursor).map(|row| folder.path.join(&row.name)) {
+        folder.visual = Some(path);
+        folder.visual_unset = unset;
     }
 }
 
@@ -672,9 +736,15 @@ pub fn commit_visual(m: &mut Model) {
         return;
     }
     let names = folder.range();
+    let unset = folder.visual_unset;
     folder.visual = None;
-    let paths = folder.rows.iter().filter(|row| names.contains(&row.name)).map(|row| folder.path.join(&row.name));
-    m.browser.add_marks(paths.collect::<Vec<PathBuf>>());
+    let paths: Vec<PathBuf> =
+        folder.rows.iter().filter(|row| names.contains(&row.name)).map(|row| folder.path.join(&row.name)).collect();
+    if unset {
+        m.browser.remove_marks(paths);
+    } else {
+        m.browser.add_marks(paths);
+    }
 }
 
 /// `Ctrl+a` on the table: marks every row. Since v0.18.0.
@@ -692,6 +762,23 @@ pub fn invert_marks(m: &mut Model) {
     }
 }
 
+/// A row's kind as the table's actions read it: a folder, a link, a file, or another entry. Since v0.19.0.
+fn kind_of(row: &Row) -> Kind {
+    if row.is_folder() {
+        Kind::Directory
+    } else if row.is_link() {
+        Kind::Link
+    } else if row.mode & 0o170000 == 0o100000 {
+        Kind::File
+    } else {
+        Kind::Other
+    }
+}
+
 #[cfg(test)]
 #[path = "folder_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "folder_table_tests.rs"]
+mod table_tests;

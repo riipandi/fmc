@@ -99,7 +99,7 @@ pub fn header_at(fit: Fit<'_>, x: usize) -> Option<HeaderCell> {
 /// `parent` shows it, and the `note` line when there is one (an empty folder, or an unreadable one). `decor` gives a
 /// row's git state and whether it is ignored, and a column's text is `explorer::folder::cell`. Since v0.19.0.
 pub fn lines(
-    rows: &[Row],
+    rows: &[&Row],
     parent: bool,
     fit: Fit<'_>,
     note: Option<(&str, Hex)>,
@@ -115,7 +115,7 @@ pub fn lines(
     }));
     let rule = "─".repeat(fit.width.saturating_sub(INSET + RIGHT));
     let mut lines = vec![header, vec![Piece::new(INSET, rule, p.border)]];
-    let items = parent.then_some(None).into_iter().chain(rows.iter().map(Some));
+    let items = parent.then_some(None).into_iter().chain(rows.iter().copied().map(Some));
     for (index, item) in items.enumerate() {
         let selected = decor.selected == Some(index);
         let mut line = row_line(item, &placed, name_width, p, decor, measure, selected);
@@ -209,6 +209,13 @@ fn aligned(column: Column, start: usize, cells: usize, text: &str) -> usize {
 /// The lowercase extension of a name, without its dot, as the tree's icon lookup reads it. Since v0.18.0.
 fn extension(name: &str) -> String {
     Path::new(name).extension().map_or_else(String::new, |ext| ext.to_string_lossy().to_lowercase())
+}
+
+/// The filter's line under the rows while it takes the keys: the text before the caret, the caret, and the text after it.
+/// Since v0.19.0.
+pub fn prompt(before: &str, after: &str, width: usize, p: &Palette, measure: Measure<'_>) -> Vec<Piece> {
+    let text = format!("filter {before}▏{after}");
+    vec![Piece::new(INSET, fit_start(&text, width.saturating_sub(INSET + RIGHT), measure), p.text)]
 }
 
 /// The details line under the rows, dimmed, cut at its end to the table's width. Since v0.19.0.
