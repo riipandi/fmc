@@ -215,6 +215,11 @@ jobs:
           if curl -fsIL "$url" >/dev/null 2>&1; then
             nix build .#default
             ./result/bin/fmc --version
+            # A missing entry makes the copy fall back silently, so only this check catches it.
+            rpath=$(readelf -d result/bin/fmc | sed -En 's/.*Library (runpath|rpath): \[(.*)\]/\2/p')
+            for lib in libxcb wayland; do
+              printf '%s\n' "$rpath" | tr ':' '\n' | grep -Eq "^/nix/store/[^/]+-$lib-[0-9][^/]*/lib$" || { echo "RUNPATH has no $lib: $rpath"; exit 1; }
+            done
           else
             echo "No release archive at $url yet: the flake evaluates, and its build waits for the release."
           fi

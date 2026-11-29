@@ -48,6 +48,12 @@
             # The Linux binary's only dynamic dependencies are glibc's (libc, libm, libdl, libpthread), so autoPatchelf
             # needs no buildInputs: it points the binary at the Nix glibc.
             nativeBuildInputs = lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.autoPatchelfHook ];
+            # The clipboard dlopens these on the first copy, so they are not DT_NEEDED: autoPatchelf adds their lib
+            # directories to the RUNPATH, which is where dlopen searches.
+            runtimeDependencies = lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+              pkgs.libxcb
+              pkgs.wayland
+            ];
             dontConfigure = true;
             dontBuild = true;
             installPhase = ''
@@ -65,10 +71,7 @@
               description = "Terminal file viewer and manager with Markdown, code, image, and git diff views";
               homepage = "https://github.com/riipandi/fmc";
               changelog = "https://github.com/riipandi/fmc/releases/tag/v${version}";
-              license = with lib.licenses; [
-                mit
-                asl20
-              ];
+              license = with lib.licenses; OR [ mit asl20 ];
               mainProgram = "fmc";
               maintainers = [ ];
               platforms = builtins.attrNames archives;
