@@ -95,15 +95,15 @@ beyond writing code. You can read this repository’s [Contributing Guidelines](
 
 ## Acknowledgements
 
-fmc stands on the work of others:
+fmc builds on several open-source projects:
 
-- [Scouter](https://github.com/indrazm/scouter) by [@indrazm](https://github.com/indrazm), the terminal file viewer fmc was ported from. Its look and its keys are where fmc started.
-- [OpenTUI](https://github.com/anomalyco/opentui), the terminal UI framework and native renderer that draws every screen.
-- [Tree-sitter](https://tree-sitter.github.io/tree-sitter/) and its grammar authors, for the syntax colours in every language fmc reads.
-- [mermaid-text](https://github.com/leboiko/markdown-reader/tree/master/crates/mermaid-text), which draws Mermaid diagrams as text in the Markdown preview.
-- [Frizbee](https://github.com/saghen/frizbee), the fuzzy matcher behind the fuzzy mode of the file-name search.
+- **[Scouter](https://github.com/indrazm/scouter)** by Indra Zulfi Mushoddaq — the terminal file viewer fmc was originally ported from: its look, its layout, and its keys (MIT).
+- **[OpenTUI](https://github.com/anomalyco/opentui)** — the terminal UI framework and native renderer that draws every screen (MIT).
+- **[Tree-sitter](https://tree-sitter.github.io/tree-sitter/)** and its grammar authors — syntax highlighting for every language fmc reads (MIT).
+- **[mermaid-text](https://github.com/leboiko/markdown-reader/tree/master/crates/mermaid-text)** by Luis Eduardo Boiko Ferreira — Mermaid diagrams drawn as text in the Markdown preview (MIT).
+- **[Frizbee](https://github.com/saghen/frizbee)** by Liam Dyer — the fuzzy matcher behind the fuzzy file-name search (MIT).
 
-Every other crate fmc uses is listed, with its license, in `THIRD_PARTY_LICENSES.html`, which ships with each release.
+Every crate fmc ships, with its license text, is listed in `THIRD_PARTY_LICENSES.html`, included in each release.
 
 ## License
 
