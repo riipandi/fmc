@@ -174,9 +174,12 @@ pub enum Event {
     /// A batch of file events from the watched folders (`services/watch.rs`), with the paths as the watch names them.
     /// `rescan` says the watcher lost events, so everything is read again. Since v0.16.0.
     Watched { paths: Vec<PathBuf>, rescan: bool },
-    /// The watcher failed to start or to add a watch, or reported an error; the app falls back to the poll.
+    /// The watcher reported an error after it started; the app falls back to the poll.
     /// Since v0.16.0.
     WatchFailed { message: String },
+    /// The watches were registered on a worker (`services/watch.rs` `register`). An error means a watch is not in place,
+    /// and the app falls back to the poll. Since v0.16.0.
+    Registered { result: Result<(), String> },
     /// The git directory of the repository that holds `root` (`None` outside one), for the watch of `.git`.
     /// Since v0.16.0.
     Repository { root: PathBuf, dir: Option<PathBuf> },

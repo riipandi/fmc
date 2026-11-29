@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use super::poll::{self, Chain, Tick};
 use super::{Model, gutter};
-use crate::services::{self, Event};
+use crate::services;
 use crate::ui::footer::Message;
 
 /// Starts the watcher at launch. A watcher that cannot start leaves the browse poll running. Since v0.16.0.
@@ -21,21 +21,33 @@ pub fn start(m: &mut Model) {
 }
 
 /// Brings the watches in line with the model: each expanded folder, the open document's folder, and the repository's
-/// `.git` once a worker has named it. Runs at each paint. A watch that fails sends `Event::WatchFailed`, so the
-/// fallback runs as an event, and the poll's first tick is scheduled after it. Since v0.16.0.
+/// `.git` once a worker has named it. Runs at each paint. The registration runs on a worker, one at a time: a change
+/// while one runs waits for its answer (`registered`). Since v0.16.0.
 pub fn sync(m: &mut Model) {
-    if m.watch.is_none() {
-        return;
-    }
+    let Some(watch) = m.watch.clone() else { return };
     let root = m.browser.tree.root().to_path_buf();
     if m.repo.as_ref().map(|(repo, _)| repo.as_path()) != Some(root.as_path()) && m.repo_asked.as_ref() != Some(&root) {
         m.repo_asked = Some(root.clone());
         services::watch::repository(&m.proxy, root.clone());
     }
     let wanted = wanted(m, &root);
-    if let Some(Err(message)) = m.watch.as_mut().map(|watch| watch.sync(&wanted)) {
-        let _ = m.proxy.send(Event::WatchFailed { message });
+    if m.watch_busy || wanted == m.watch_asked {
+        return;
     }
+    m.watch_asked = wanted.clone();
+    m.watch_busy = true;
+    services::watch::register(&m.proxy, watch, wanted);
+}
+
+/// The answer to a registration (`Event::Registered`). A refusal falls back to the poll. The registration that follows
+/// stops any path the tree let go of while this one ran, so no watch stays on a folder that is no longer wanted.
+/// Since v0.16.0.
+pub fn registered(m: &mut Model, result: &Result<(), String>) {
+    m.watch_busy = false;
+    if let Err(message) = result {
+        fall_back(m, message);
+    }
+    sync(m);
 }
 
 /// The folders the watches should hold, each with whether it is recursive: the expanded folders, the open document's

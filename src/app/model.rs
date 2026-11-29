@@ -101,6 +101,9 @@ pub(super) struct Model {
     pub(super) watch: Option<services::watch::Watch>,
     /// The browse poll runs because file events are off (`app/watch.rs` `fall_back`). Since v0.16.0.
     pub(super) polling: bool,
+    /// A registration of the watches is on a worker, and the folders the last one was asked for. Since v0.16.0.
+    pub(super) watch_busy: bool,
+    pub(super) watch_asked: Vec<(PathBuf, bool)>,
     /// The git directory of a root, as a worker answered for it, and the root the last question was for.
     /// Since v0.16.0.
     pub(super) repo: Option<(PathBuf, Option<PathBuf>)>,
@@ -246,6 +249,8 @@ pub(super) fn new_model(app: &App, root: PathBuf, pending: Option<Pending>) -> M
         diff_started: None,
         watch: None,
         polling: false,
+        watch_busy: false,
+        watch_asked: Vec::new(),
         repo: None,
         repo_asked: None,
         diff_options: changes::Options::default(),

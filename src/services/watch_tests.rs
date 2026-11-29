@@ -59,7 +59,7 @@ impl Backend for Refusing {
 fn a_created_file_is_reported_after_one_debounce() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().canonicalize().unwrap();
-    let (mut watch, rx) = watching();
+    let (watch, rx) = watching();
     watch.sync(&[(root.clone(), false)]).unwrap();
     let created = root.join("Hedwig.txt");
     fs::write(&created, "Hedwig\n").unwrap();
@@ -71,7 +71,7 @@ fn reads_of_the_repository_report_no_change_and_a_git_add_does() {
     let repo = git::tests::initialized();
     let root = repo.path().canonicalize().unwrap();
     let git_dir = root.join(".git");
-    let (mut watch, rx) = watching();
+    let (watch, rx) = watching();
     watch.sync(&[(git_dir.clone(), false), (git_dir.join("refs"), true)]).unwrap();
     // The commit's own writes can reach a watch that starts just after them, so they are drained before the reads.
     reported_within(&rx, Duration::from_secs(1));
@@ -93,7 +93,7 @@ fn sync_holds_the_wanted_folders_and_stops_a_collapsed_one() {
     let root = dir.path().canonicalize().unwrap();
     let hogsmeade = root.join("Hogsmeade");
     fs::create_dir(&hogsmeade).unwrap();
-    let (mut watch, _rx) = watching();
+    let (watch, _rx) = watching();
     watch.sync(&[(root.clone(), false), (hogsmeade.clone(), false)]).unwrap();
     assert_eq!(watch.watched().len(), 2);
     watch.sync(&[(root.clone(), false)]).unwrap();
@@ -106,7 +106,7 @@ fn sync_holds_the_wanted_folders_and_stops_a_collapsed_one() {
 #[test]
 fn a_refused_watch_is_an_error_and_holds_nothing() {
     let dir = tempfile::tempdir().unwrap();
-    let mut watch = Watch::with_backend(Box::new(Refusing));
+    let watch = Watch::with_backend(Box::new(Refusing));
     let error = watch.sync(&[(dir.path().to_path_buf(), false)]);
     assert_eq!(error, Err("OS file watch limit reached.".into()));
     assert!(watch.watched().is_empty());

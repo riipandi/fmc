@@ -4,6 +4,7 @@
 //! back as `Event::Watched`.
 
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use notify::{RecommendedWatcher, RecursiveMode};
@@ -17,7 +18,7 @@ use super::{Event, git, spawn};
 pub const DEBOUNCE: Duration = Duration::from_millis(200);
 
 /// Where a watch is registered: the platform's watcher, or a stand-in in tests. Since v0.16.0.
-pub trait Backend {
+pub trait Backend: Send {
     /// Starts watching `path`, its entries only or all of its tree. An error means the watch is not in place.
     fn watch(&mut self, path: &Path, recursive: bool) -> Result<(), String>;
     /// Stops a watch. A path the backend no longer holds is already stopped.
@@ -38,8 +39,13 @@ impl Backend for Native {
     }
 }
 
-/// The watches in place: each path with whether it is watched recursively. Since v0.16.0.
-pub struct Watch {
+/// The watches in place: each path with whether it is watched recursively. The app holds one handle, and a worker that
+/// registers the watches holds another, so the registration runs off the UI thread. Since v0.16.0.
+#[derive(Clone)]
+pub struct Watch(Arc<Mutex<Registry>>);
+
+/// The backend and the watches it holds.
+struct Registry {
     backend: Box<dyn Backend>,
     watched: Vec<(PathBuf, bool)>,
 }
@@ -71,21 +77,22 @@ impl Watch {
 
     /// A watch with nothing in place, over `backend`. Since v0.16.0.
     pub fn with_backend(backend: Box<dyn Backend>) -> Self {
-        Self { backend, watched: Vec::new() }
+        Self(Arc::new(Mutex::new(Registry { backend, watched: Vec::new() })))
     }
 
     /// The watches in place, each with whether it is recursive; the tests read them.
     #[cfg(test)]
-    pub fn watched(&self) -> &[(PathBuf, bool)] {
-        &self.watched
+    pub fn watched(&self) -> Vec<(PathBuf, bool)> {
+        self.registry().watched.clone()
     }
 
     /// Makes the watches match `wanted`, each path with whether it is recursive. A watch that is no longer wanted is
     /// stopped. A wanted folder that is not watched yet is added; a path that is not there yet is skipped, and a later
     /// sync adds it. Since v0.16.0.
-    pub fn sync(&mut self, wanted: &[(PathBuf, bool)]) -> Result<(), String> {
-        let backend = &mut self.backend;
-        self.watched.retain(|(path, recursive)| {
+    pub fn sync(&self, wanted: &[(PathBuf, bool)]) -> Result<(), String> {
+        let mut registry = self.registry();
+        let Registry { backend, watched } = &mut *registry;
+        watched.retain(|(path, recursive)| {
             let keep = wanted.iter().any(|(want, want_recursive)| want == path && want_recursive == recursive);
             if !keep {
                 backend.unwatch(path);
@@ -93,15 +100,26 @@ impl Watch {
             keep
         });
         for (path, recursive) in wanted {
-            let held = self.watched.iter().any(|(held, held_recursive)| held == path && held_recursive == recursive);
+            let held = watched.iter().any(|(held, held_recursive)| held == path && held_recursive == recursive);
             if held || !path.is_dir() {
                 continue;
             }
-            self.backend.watch(path, *recursive)?;
-            self.watched.push((path.clone(), *recursive));
+            backend.watch(path, *recursive)?;
+            watched.push((path.clone(), *recursive));
         }
         Ok(())
     }
+
+    /// The registry's lock. A poisoned lock still holds the watches in place, and the next sync corrects them.
+    fn registry(&self) -> MutexGuard<'_, Registry> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Registers `wanted` on a worker, as `sync` does, and answers `Event::Registered`. The worker reads the folders on
+/// disk and calls the platform's watcher, so the UI thread only sends the list. Since v0.16.0.
+pub fn register(proxy: &AppProxy, watch: Watch, wanted: Vec<(PathBuf, bool)>) {
+    spawn(proxy, move || Event::Registered { result: watch.sync(&wanted) });
 }
 
 /// The git directory of the repository that holds `root`, asked on a worker and answered as `Event::Repository`. Since

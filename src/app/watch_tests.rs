@@ -3,6 +3,7 @@
 //! the platform's watcher, except the fallback, which refuses every watch.
 
 use std::fs;
+use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
 use fmc::settings::Settings;
@@ -64,12 +65,36 @@ impl Backend for Refusing {
     fn unwatch(&mut self, _: &Path) {}
 }
 
+/// A backend whose first watch waits for `release`, so a test can change the wanted folders while a registration runs.
+struct Gated(Option<Receiver<()>>);
+
+impl Backend for Gated {
+    fn watch(&mut self, _: &Path, _: bool) -> Result<(), String> {
+        if let Some(release) = self.0.take() {
+            let _ = release.recv();
+        }
+        Ok(())
+    }
+
+    fn unwatch(&mut self, _: &Path) {}
+}
+
+/// Whether the watch holds `path`, read on the test thread while the worker's answers are applied.
+fn holds(h: &Harness, path: &Path, recursive: bool) -> bool {
+    holds_in(&h.model.borrow(), path, recursive)
+}
+
+fn holds_in(m: &Model, path: &Path, recursive: bool) -> bool {
+    m.watch.as_ref().is_some_and(|watch| watch.watched().contains(&(path.to_path_buf(), recursive)))
+}
+
 #[test]
 fn a_created_file_appears_in_the_tree_after_one_debounce() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().canonicalize().unwrap();
     let h = harness(&root);
     attach(&h);
+    assert!(h.app.wait_until(Duration::from_secs(5), || holds(&h, &root, false)), "the registration arms the root");
     let created = root.join("Hedwig.txt");
     fs::write(&created, "Hedwig\n").unwrap();
     let listed = h.app.wait_until(Duration::from_secs(5), || h.model.borrow().browser.tree.entry(&created).is_some());
@@ -84,6 +109,9 @@ fn a_git_add_refreshes_the_marks() {
     attach(&h);
     // The repository's answer names its git directory, and the watch of `.git` follows it.
     assert!(h.app.wait_until(Duration::from_secs(5), || h.model.borrow().repo.is_some()), "the repository is named");
+    let git_dir = root.join(".git");
+    let armed = h.app.wait_until(Duration::from_secs(5), || holds(&h, &git_dir, false));
+    assert!(armed, "the git directory is watched before the change");
     fs::write(root.join("Dobby.md"), "Dobby\n").unwrap();
     git::tests::git(&root, &["add", "Dobby.md"]);
     let marked = h.app.wait_until(Duration::from_secs(5), || {
@@ -107,17 +135,58 @@ fn collapsing_a_folder_drops_its_watch() {
         let mut m = h.model.borrow_mut();
         m.browser.listed(&hogsmeade, entries);
         watch::sync(&mut m);
-        let watched = m.watch.as_ref().unwrap().watched().to_vec();
-        assert!(watched.contains(&(hogsmeade.clone(), false)), "an expanded folder is watched");
     }
+    assert!(h.app.wait_until(Duration::from_secs(5), || holds(&h, &hogsmeade, false)), "an expanded folder is watched");
     {
         let mut m = h.model.borrow_mut();
         m.browser.tree.collapse(&hogsmeade);
         watch::sync(&mut m);
-        let watched = m.watch.as_ref().unwrap().watched().to_vec();
-        assert!(!watched.contains(&(hogsmeade.clone(), false)), "a collapsed folder is not watched");
-        assert!(watched.contains(&(root.clone(), false)), "the root stays watched");
     }
+    let dropped = h.app.wait_until(Duration::from_secs(5), || !holds(&h, &hogsmeade, false));
+    assert!(dropped, "a collapsed folder is not watched");
+    assert!(holds(&h, &root, false), "the root stays watched");
+}
+
+#[test]
+fn a_registration_arms_the_folders_when_its_answer_arrives() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let h = harness(&root);
+    attach(&h);
+    let armed = h.app.wait_until(Duration::from_secs(5), || {
+        let m = h.model.borrow();
+        !m.watch_busy && holds_in(&m, &root, false)
+    });
+    assert!(armed, "the root is watched once its registration is answered");
+}
+
+#[test]
+fn a_folder_collapsed_during_its_registration_is_unwatched_after_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let hogsmeade = root.join("Hogsmeade");
+    fs::create_dir(&hogsmeade).unwrap();
+    let h = harness(&root);
+    let (release, gate) = channel();
+    h.model.borrow_mut().watch = Some(Watch::with_backend(Box::new(Gated(Some(gate)))));
+    let entries =
+        services::fs::list(&hogsmeade, &h.model.borrow().browser.tree.ancestors(&hogsmeade), &Settings::default());
+    {
+        let mut m = h.model.borrow_mut();
+        m.browser.listed(&hogsmeade, entries.unwrap());
+        // The registration asks for both folders, and its first watch waits for the release.
+        watch::sync(&mut m);
+        m.browser.tree.collapse(&hogsmeade);
+        // The registration is still in flight, so this sync asks for nothing new.
+        watch::sync(&mut m);
+    }
+    release.send(()).unwrap();
+    // Settled means the follow-up's answer is applied too: the watch holds only the root, and nothing is in flight.
+    let settled = h.app.wait_until(Duration::from_secs(5), || {
+        let m = h.model.borrow();
+        !m.watch_busy && m.watch.as_ref().is_some_and(|watch| watch.watched() == [(root.clone(), false)])
+    });
+    assert!(settled, "the follow-up registration stops the collapsed folder, and its answer is applied");
 }
 
 #[test]

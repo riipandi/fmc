@@ -2290,7 +2290,7 @@ Consequences:
 - (negative) Linux holds one inotify watch per expanded folder, bounded by `max_user_watches`; past the limit the watcher fails and the poll takes over (the next record). macOS holds one FSEvents stream.
 - (negative) A worktree or submodule names its git directory with `--git-dir`, but a worktree's `refs` live in the common directory, which is not watched; a branch change made in another worktree shows at the next event of this one. A `packed-refs` rewrite is not watched either.
 - (negative) The reader's folder table (`Shown::Folder`) is not one of the watched things (the decision above names the tree), so it does not follow a change until its folder is selected again.
-- (negative) Each new watch is a syscall, and `sync` checks each wanted folder with one `is_dir` call on the UI thread when it is not watched yet (a stat, no read). That is the cost of registering a watch at a paint.
+- (negative) Each new watch is a syscall, and each wanted folder that is not watched yet gets an `is_dir` check (a stat, no read). Both run on a worker, one registration at a time (the record "the watches are registered on a worker").
 
 Measurement (release build, the same method and tree before and after; `plan-00028` phase 3): before (one run), the 20 001-file git tree cost 3.14 s over 30 s and the empty folder 0.93 s, both with the browse poll running; after (two runs), the git tree cost 0.06 s and 0.03 s, and the empty folder 0.01 s and 0.03 s, with nothing changed in the tree, so the window ran no git subprocess (a poll of the old kind spawns about eight per tick). The owner's target was the git tree within 10 % of the empty folder's baseline: 0.06 s is within 10 % of 0.93 s, and the git tree and the empty folder are both within the noise of the 4 s run that is subtracted.
 
@@ -2320,12 +2320,26 @@ Alternatives considered:
 - Failing silently — rejected: the owner asked for the notice in the footer.
 - Removing the poll once events work — rejected: the poll is the fallback the owner asked to keep, so the undo of this release is a revert.
 
-### Deviation, not yet approved: the file watcher registers on the UI thread
+### Decision: the watches are registered on a worker, one registration at a time
 
-Context: `rust.md` keeps file I/O and process spawns off the UI thread. `services/watch.rs` starts the watcher and registers its watches, which are syscalls, from `app/watch.rs` `sync` at each paint.
+Context: the watcher's registration (the `is_dir` check of each wanted folder and the platform's `watch` and `unwatch` calls) ran on the UI thread at each paint (`app/watch.rs` `sync`). `rust.md` keeps file I/O off the UI thread, and the record "Decision: file events replace the browse poll" had named the registration as a deviation not yet approved. The owner's coordinator decision (2026-11-29) moves it to a worker.
 
-Decision: registering a watch and the `is_dir` check of a wanted folder that is not watched yet run on the UI thread. Both are one syscall each (`inotify_add_watch`, a stat), with no read of file content and no subprocess. The git directory and the listings run on workers.
+Decision (plan-00028, after phase 3):
+
+- The registration runs on a worker through `services::spawn` (`services/watch.rs` `register`), and answers with `Event::Registered`. The UI thread only sends the list of folders (`app/watch.rs` `sync`) and applies the answer (`registered`). The watch handle is shared with the worker (`Watch` is a shared registry behind a lock), so the app keeps the handle while the worker makes the calls. Creating the watcher at launch (`services/watch.rs` `Watch::new`) and every event (`changed`, `fall_back`) stay on the UI thread.
+- One registration runs at a time (`Model::watch_busy`). A change while one runs waits for its answer; the answer clears the flag and starts the next registration when the wanted folders differ from the ones the last one was asked for. A registration error falls back to the poll (the record "Decision: the browse poll is the fallback when the watcher cannot run") through the same answer.
+- The answer arms nothing on the UI thread. A folder the tree let go of while its registration ran is stopped by the registration that follows: the answer starts it, and it unwatches each path no longer wanted.
+- The git directory is named by a worker as before (`Event::Repository`), and the wanted list waits for that answer like any other change.
 
 Consequences:
 
-- (negative) A paint that adds many watches (a folder with many subfolders expanded at once) pays one syscall for each. Measured costs of the watch registration are not recorded; a slow filesystem could show.
+- (positive) No stat, watch, or unwatch call runs on the UI thread, and a paint that expands many folders starts one job.
+- (negative) A folder expanded while a registration runs is watched after its answer, so a file created in that gap (between the folder's listing and its watch) shows at the next change in the folder, not at once. The gap is one worker job.
+- (negative) A folder collapsed while its registration is in flight can be watched for the length of that registration's calls, until the follow-up stops it. The strict form (the worker checks the wanted list before each call) needs the wanted list shared with the worker; it was not built.
+- (negative) A wanted folder that did not exist when its registration ran is watched at the next change of the wanted list, not at the next paint as before. A folder expanded in the tree exists until its parent's event re-lists it, so the gap is rare.
+
+Alternatives considered:
+
+- A dedicated watcher thread that owns the handle and takes a channel of requests — rejected: the same worker pattern as `services::spawn`, with a thread to keep alive.
+- Keeping the registration on the UI thread and timing it — rejected: `rust.md` forbids it, and a slow filesystem would show as a frozen frame.
+- Registering every wanted folder on each paint, with one job per paint — rejected: a paint runs on each event and each timer, so the jobs would pile up while a registration is still running.

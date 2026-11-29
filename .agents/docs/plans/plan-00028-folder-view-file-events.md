@@ -54,6 +54,10 @@ Selecting a folder in the sidebar leaves the reader as it was, and fmc re-lists 
 - **D10 (owner, 2026-11-29): licence exceptions** in `deny.toml`: `CC0-1.0` for `notify` and `BSL-1.0` for `xxhash-rust` only, as crate-scoped exceptions; `about.toml` accepts both so the notices list them; `rules.md` "Dependencies" records `notify`, `notify-debouncer-mini`, and `libc`.
 - **D11:** new items end their doc comment with `Since v0.16.0.`
 
+### Decisions after phase 3 (coordinator, under the owner's standing go-ahead, 2026-11-29)
+
+- **C1: the watches are registered on a worker.** The `is_dir` checks, the platform's `watch` and `unwatch` calls run through `services::spawn` (`services/watch.rs` `register`), and the answer is `Event::Registered`; the UI thread sends the list and applies the answer. One registration runs at a time (`Model::watch_busy`), and the answer starts the next one when the wanted folders moved. A registration still in flight when its folder collapses is stopped by the follow-up. Its own commit, `fix(watch): register watches on a worker`. Record: `architecture.md`, "the watches are registered on a worker, one registration at a time" (it replaces the deviation record of this release).
+
 ### Execution rules
 
 - Branch `feat/folder-view-file-events` from `main` after plan-00027 is released. One commit per phase; `just verify` (including `cargo deny check`) before each commit.
