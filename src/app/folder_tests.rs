@@ -2,11 +2,12 @@
 //! toggles the folder, the columns follow `folder_columns`, the reader's scroll keys move the rows, and the `items`
 //! counts of the rows in view arrive from a worker.
 
+use std::collections::BTreeSet;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use fmc::explorer::folder::Column;
+use fmc::explorer::folder::{Column, Sort, SortBy};
 use fmc::keys::Focus;
 use fmc::settings::Settings;
 use opentui::testing::TestApp;
@@ -66,6 +67,11 @@ fn browsing(columns: u16, folder_columns: Option<Vec<Column>>, extra: usize) -> 
 }
 
 impl Browsing {
+    /// Whether the table shows `path`.
+    fn shown_folder_is(&self, path: &Path) -> bool {
+        matches!(&self.model.borrow().shown, Shown::Folder(folder) if folder.path == path)
+    }
+
     fn paint(&self) {
         paint(self.app.app(), &mut self.model.borrow_mut(), &mut self.ui.borrow_mut());
     }
@@ -94,12 +100,13 @@ impl Browsing {
         matches!(self.model.borrow().shown, Shown::Folder(_))
     }
 
-    /// The table's header line: the line above its first row, which is the subfolder (folders come first).
+    /// The table's header line: two lines above its first row, which is the subfolder (folders come first), since the
+    /// rule sits between them.
     fn header(&self) -> String {
         let screen = self.screen();
         let lines: Vec<&str> = screen.lines().collect();
         let first = lines.iter().position(|line| line.contains("Gringotts/")).expect("the first row is the subfolder");
-        lines[first - 1].to_string()
+        lines[first - 2].to_string()
     }
 }
 
@@ -166,18 +173,223 @@ fn items_counts_the_entries_of_a_subfolder_in_view() {
     assert!(counted, "the subfolder's row shows its two entries:\n{}", b.screen());
 }
 
+/// The name of the row the table's cursor is on.
+fn cursor_name(b: &Browsing) -> String {
+    match &b.model.borrow().shown {
+        Shown::Folder(folder) => folder.rows[folder.cursor].name.clone(),
+        _ => panic!("no table shows"),
+    }
+}
+
+/// The table's rows are `Gringotts/`, `Honeydukes.md`, `owls.txt`, then the `scroll-NN.txt` files, so `scroll-00.txt`
+/// is row 3. The keys move the cursor, and the view follows it past the bottom of the screen.
 #[test]
-fn the_reader_scroll_keys_move_the_rows_when_the_reader_has_focus() {
+fn the_table_keys_move_the_cursor_and_the_view_follows_it() {
     let b = browsing(120, Some(vec![Column::Size]), 30);
     b.select_hogsmeade();
     b.model.borrow_mut().focus = Focus::Reader;
-    // Five rows down puts `scroll-02` first: the folder, `Honeydukes`, and `owls` and two names are above it.
-    for _ in 0..5 {
+    for _ in 0..25 {
         b.app.press("j");
     }
-    b.await_screen("scroll-02.txt");
+    assert_eq!(cursor_name(&b), "scroll-22.txt");
+    b.await_screen("scroll-22.txt");
     let screen = b.screen();
     assert!(!screen.contains("scroll-00.txt"), "the first rows scrolled out of view:\n{screen}");
+}
+
+/// Tab moves between the sidebar and the table, as it does for a file.
+#[test]
+fn tab_moves_from_the_sidebar_to_the_table_of_a_folder_and_back() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    assert_eq!(b.model.borrow().focus, Focus::Reader, "Tab takes the focus to the table");
+    assert!(b.shows_folder());
+    b.app.press("tab");
+    assert_eq!(b.model.borrow().focus, Focus::List, "Tab from the table returns to the sidebar");
+}
+
+/// With a folder selected, Tab takes the focus to the table even when the folder is empty and its table has not yet
+/// listed. Since the selection is a folder, the focus does not wait for the table.
+#[test]
+fn tab_takes_the_focus_to_the_table_of_an_empty_folder() {
+    let b = browsing_with_empty_folder();
+    b.app.press("k");
+    b.app.press("tab");
+    assert_eq!(b.model.borrow().focus, Focus::Reader, "Tab moves to the table before its listing answers");
+    b.await_screen("This folder is empty.");
+    assert!(b.shows_folder());
+    b.app.press("tab");
+    assert_eq!(b.model.borrow().focus, Focus::List);
+}
+
+/// Enter on a file in the table shows it in the reader and selects it in the sidebar.
+#[test]
+fn enter_on_a_file_shows_it_in_the_reader_and_selects_it_in_the_sidebar() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.press("j");
+    b.app.press("j");
+    assert_eq!(cursor_name(&b), "owls.txt");
+    b.app.press("return");
+    b.await_screen("Hedwig");
+    let model = b.model.borrow();
+    assert!(matches!(&model.shown, Shown::Text { path, .. } if *path == b.hogsmeade.join("owls.txt")));
+    assert_eq!(model.browser.selected(), b.hogsmeade.join("owls.txt"));
+    assert_eq!(model.focus, Focus::Reader, "a file opens with the reader focused, as Enter in the tree does");
+}
+
+/// Enter on a folder in the table shows it in the table, and selects and expands it in the sidebar; the table keeps the
+/// focus.
+#[test]
+fn enter_on_a_folder_shows_it_in_the_table_and_selects_it_in_the_sidebar() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    assert_eq!(cursor_name(&b), "Gringotts");
+    b.app.press("return");
+    let gringotts = b.hogsmeade.join("Gringotts");
+    let shown = b.app.wait_until(
+        Duration::from_secs(5),
+        || matches!(&b.model.borrow().shown, Shown::Folder(folder) if folder.path == gringotts),
+    );
+    assert!(shown, "the table shows Gringotts");
+    let model = b.model.borrow();
+    assert_eq!(model.browser.selected(), gringotts);
+    assert!(model.browser.tree.is_expanded(&gringotts), "the sidebar expands it");
+    assert_eq!(model.focus, Focus::Reader, "the table keeps the focus");
+}
+
+/// `h` shows the folder above, and stops at the browsed folder, which has none above it.
+#[test]
+fn h_shows_the_folder_above_and_stops_at_the_browsed_folder() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.press("return");
+    let gringotts = b.hogsmeade.join("Gringotts");
+    assert!(b.app.wait_until(Duration::from_secs(5), || b.shown_folder_is(&gringotts)));
+    b.app.press("h");
+    assert!(b.app.wait_until(Duration::from_secs(5), || b.shown_folder_is(&b.hogsmeade)), "h shows Hogsmeade");
+    b.app.press("h");
+    let root = b.hogsmeade.parent().unwrap().to_path_buf();
+    assert!(b.app.wait_until(Duration::from_secs(5), || b.shown_folder_is(&root)), "h shows the browsed folder");
+    b.app.press("h");
+    assert!(b.shown_folder_is(&root), "the browsed folder has no folder above it in the table");
+}
+
+/// Each folder keeps the row its cursor was on, for the session.
+#[test]
+fn the_cursor_of_a_folder_is_kept_when_the_table_comes_back_to_it() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.press("j");
+    b.app.press("j");
+    assert_eq!(cursor_name(&b), "owls.txt");
+    b.app.press("h");
+    let root = b.hogsmeade.parent().unwrap().to_path_buf();
+    assert!(b.app.wait_until(Duration::from_secs(5), || b.shown_folder_is(&root)));
+    b.app.press("return");
+    assert!(b.app.wait_until(Duration::from_secs(5), || b.shown_folder_is(&b.hogsmeade)));
+    assert_eq!(cursor_name(&b), "owls.txt", "Hogsmeade's table selects owls.txt again");
+}
+
+/// `V` starts a range on the cursor, and Esc marks every row of it in the sidebar's set.
+#[test]
+fn a_visual_range_marks_its_rows_when_esc_ends_it() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.press("V");
+    b.app.press("j");
+    b.app.press("j");
+    b.app.press("escape");
+    let marked = b.model.borrow().browser.marked().clone();
+    let hogsmeade = &b.hogsmeade;
+    let expected: BTreeSet<PathBuf> =
+        ["Gringotts", "Honeydukes.md", "owls.txt"].iter().map(|name| hogsmeade.join(name)).collect();
+    assert_eq!(marked, expected, "the range is marked");
+    assert_eq!(b.model.borrow().focus, Focus::Reader, "Esc in a range keeps the table's focus");
+}
+
+/// A second `V` drops the range without marking it.
+#[test]
+fn a_second_v_drops_the_visual_range() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.press("V");
+    b.app.press("j");
+    b.app.press("V");
+    assert!(b.model.borrow().browser.marked().is_empty(), "nothing is marked");
+    assert!(!super::visual_active(&b.model.borrow()), "the range is gone");
+}
+
+/// Leaving the table with Tab marks the range too.
+#[test]
+fn tab_marks_the_visual_range_and_leaves_the_table() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.press("V");
+    b.app.press("j");
+    b.app.press("tab");
+    assert_eq!(b.model.borrow().browser.marked().len(), 2, "Gringotts and Honeydukes are marked");
+    assert_eq!(b.model.borrow().focus, Focus::List);
+}
+
+/// Ctrl+a marks every row of the table, and Ctrl+r inverts the marks.
+#[test]
+fn ctrl_a_marks_every_row_and_ctrl_r_inverts_them() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.press("ctrl+a");
+    assert_eq!(b.model.borrow().browser.marked().len(), 3, "every row of Hogsmeade is marked");
+    b.app.press("ctrl+r");
+    assert!(b.model.borrow().browser.marked().is_empty(), "the inversion clears them");
+}
+
+/// A click on a row selects it, and focuses the table.
+#[test]
+fn a_click_on_a_row_selects_it() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.click(40, 6);
+    assert_eq!(cursor_name(&b), "Honeydukes.md");
+}
+
+/// A fixture like `browsing`, with an empty folder `Azkaban` beside `zz.txt`, selected on `zz.txt`.
+fn browsing_with_empty_folder() -> Browsing {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let azkaban = root.join("Azkaban");
+    fs::create_dir(&azkaban).unwrap();
+    fs::write(root.join("zz.txt"), "Langdon\n").unwrap();
+    let app = TestApp::new(120, 24);
+    let model = Rc::new(RefCell::new(new_model(app.app(), root.clone(), None)));
+    let ui = Rc::new(RefCell::new(build(app.app(), model.borrow().palette(), true)));
+    wire_mouse(&model, &ui);
+    capture::wire(app.app(), &model, &ui);
+    {
+        let (model, ui) = (model.clone(), ui.clone());
+        app.app().on_message(move |cx, event: &Event| {
+            tree::apply(&mut model.borrow_mut(), &ui.borrow(), event);
+            paint(cx.app(), &mut model.borrow_mut(), &mut ui.borrow_mut());
+        });
+    }
+    let entries = crate::services::fs::list(&root, &[], &Settings::default()).unwrap();
+    {
+        let mut m = model.borrow_mut();
+        m.browser.listed(&root, entries);
+        m.browser.select(&root.join("zz.txt"));
+    }
+    let browsing = Browsing { app, model, ui, hogsmeade: azkaban, _dir: dir };
+    browsing.paint();
+    browsing
 }
 
 #[test]
@@ -193,4 +405,245 @@ fn a_narrow_terminal_drops_columns_from_the_end() {
     let narrow = kept(80);
     assert!(narrow.len() < DEFAULT.len(), "a narrow pane drops some: {narrow:?}");
     assert_eq!(narrow, DEFAULT[..narrow.len()], "the columns it keeps are the first of the list");
+}
+
+#[test]
+fn the_summary_closes_the_table_with_its_counts_and_the_sizes_of_the_files() {
+    // The fixture holds one folder (Gringotts) and two files, `owls.txt` (7 bytes) and `Honeydukes.md` (13 bytes).
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.await_screen("1 folder · 2 files · 20 B");
+}
+
+#[test]
+fn the_footer_names_the_size_of_an_open_file_and_no_size_for_a_folder() {
+    let b = browsing(120, None, 0);
+    // `zz.txt` is the selection, and holds eight bytes.
+    b.app.press("return");
+    b.await_screen("8 B");
+    b.model.borrow_mut().focus = Focus::List;
+    b.select_hogsmeade();
+    assert!(!b.screen().contains("lines"), "a folder's table has no line count:\n{}", b.screen());
+}
+
+/// The header rule spans the table area from the inset to the padding edge, at 80 and 140 columns. The table area is the
+/// pane between its borders, less the bar column at its right edge; the rule starts after the two-cell inset and ends
+/// one cell short of the right padding, as the rows' last cells do. Since v0.18.0.
+#[test]
+fn the_header_rule_spans_the_table_from_the_inset_to_the_padding_edge() {
+    for columns in [80, 140] {
+        let b = browsing(columns, None, 0);
+        b.select_hogsmeade();
+        let screen = b.screen();
+        let lines: Vec<&str> = screen.lines().collect();
+        let header = lines.iter().position(|line| line.contains("name") && line.contains("│")).expect("the header row");
+        let rule = lines[header + 1];
+        let pane = rule.split_once("││").expect("the sidebar and the pane meet").1;
+        // The pane's cells, without its right border.
+        let inner: Vec<char> = pane.chars().take(pane.chars().count() - 1).collect();
+        let text: String = inner.iter().collect();
+        // The last cell of the pane is the bar's column, outside the table area.
+        let area = inner.len() - 1;
+        assert!(inner[0] == ' ' && inner[1] == ' ', "the rule starts after the inset at {columns} columns: {text:?}");
+        let run = inner[2..].iter().take_while(|&&c| c == '─').count();
+        assert_eq!(run, area - 3, "the rule runs from the inset to the padding edge at {columns} columns: {text:?}");
+        assert_eq!((inner[area - 2], inner[area - 1]), ('─', ' '), "the rule ends, then the padding cell");
+    }
+}
+
+/// The names of the table's rows, in order.
+fn row_names(b: &Browsing) -> Vec<String> {
+    match &b.model.borrow().shown {
+        Shown::Folder(folder) => folder.rows.iter().map(|row| row.name.clone()).collect(),
+        _ => panic!("no table shows"),
+    }
+}
+
+/// `,` and a letter order the table, folders first, and the cursor stays on its row. Size ascending puts `owls.txt`
+/// (seven bytes) before `Honeydukes.md` (thirteen); a capital reverses it. Since v0.18.0.
+#[test]
+fn the_sort_keys_order_the_table_and_keep_the_cursor_on_its_row() {
+    let b = browsing(120, Some(vec![Column::Size]), 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.press("j");
+    b.app.press("j");
+    assert_eq!(cursor_name(&b), "owls.txt");
+    b.app.press(",");
+    b.app.press("s");
+    assert_eq!(row_names(&b), ["Gringotts", "owls.txt", "Honeydukes.md"]);
+    assert_eq!(cursor_name(&b), "owls.txt", "the cursor stays on owls.txt");
+    assert!(b.screen().contains("size ↑"), "the size header takes an up arrow");
+    b.app.press(",");
+    b.app.press("S");
+    assert_eq!(row_names(&b), ["Gringotts", "Honeydukes.md", "owls.txt"]);
+    assert!(b.screen().contains("size ↓"), "a capital reverses it, and the arrow turns");
+    assert_eq!(b.model.borrow().folder_sort, Sort { by: SortBy::Size, desc: true });
+}
+
+/// A sort ends a pending visual range by marking it, as Tab does.
+#[test]
+fn a_sort_marks_a_pending_visual_range() {
+    let b = browsing(120, Some(vec![Column::Size]), 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.press("V");
+    b.app.press("j");
+    b.app.press(",");
+    b.app.press("n");
+    assert_eq!(b.model.borrow().browser.marked().len(), 2, "Gringotts and Honeydukes are marked");
+}
+
+/// The title of the dialog the table opened, if one is open.
+fn dialog_title(b: &Browsing) -> Option<String> {
+    match &b.model.borrow().overlay {
+        Some(fmc::overlay::Overlay::Dialog(dialog)) => Some(dialog.title.clone()),
+        _ => None,
+    }
+}
+
+/// Renaming from the table puts the caret before the extension: four backspaces take `owls`, and `hedwig` types in its
+/// place. The renamed row is the cursor's, and the table lists it. Since v0.18.0.
+#[test]
+fn rename_from_the_table_keeps_the_extension_and_the_cursor_on_the_row() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.press("j");
+    b.app.press("j");
+    assert_eq!(cursor_name(&b), "owls.txt");
+    b.app.press("r");
+    for _ in 0..4 {
+        b.app.press("backspace");
+    }
+    b.app.type_text("hedwig");
+    b.app.press("return");
+    let renamed = b.hogsmeade.join("hedwig.txt");
+    assert!(b.app.wait_until(Duration::from_secs(5), || renamed.exists()), "the file is renamed");
+    assert!(b.app.wait_until(Duration::from_secs(5), || row_names(&b).contains(&"hedwig.txt".to_string())));
+    assert_eq!(cursor_name(&b), "hedwig.txt", "the cursor is on the renamed row");
+}
+
+/// `D` on a table row asks first, and Delete moves the row to the Trash and out of the table. Since v0.18.0.
+#[test]
+fn trash_from_the_table_asks_first_and_removes_the_row_once_confirmed() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.press("j");
+    assert_eq!(cursor_name(&b), "Honeydukes.md");
+    b.app.press("D");
+    assert_eq!(dialog_title(&b).as_deref(), Some("Move to Trash?"));
+    b.app.press("tab");
+    b.app.press("return");
+    let gone = b.hogsmeade.join("Honeydukes.md");
+    assert!(b.app.wait_until(Duration::from_secs(5), || !gone.exists()), "the file is trashed");
+    assert!(b.app.wait_until(Duration::from_secs(5), || !row_names(&b).contains(&"Honeydukes.md".to_string())));
+}
+
+/// `c` on a table row and `v` on another paste into the shown folder, not into the row's file. Since v0.18.0.
+#[test]
+fn paste_from_the_table_goes_into_the_shown_folder() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.press("j");
+    b.app.press("j");
+    b.app.press("c");
+    b.app.press("k");
+    assert_eq!(cursor_name(&b), "Honeydukes.md");
+    b.app.press("v");
+    let copy = b.hogsmeade.join("owls copy.txt");
+    assert!(b.app.wait_until(Duration::from_secs(5), || copy.exists()), "the copy lands in Hogsmeade");
+    assert!(b.app.wait_until(Duration::from_secs(5), || row_names(&b).contains(&"owls copy.txt".to_string())));
+}
+
+/// A mark made on a table row is the sidebar's mark, and a listing keeps it while its folder is collapsed in the
+/// sidebar: the sidebar has no rows for the folder's children then. Since v0.18.0.
+#[test]
+fn a_mark_on_a_table_row_survives_a_listing_while_its_folder_is_collapsed() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.press("j");
+    b.app.press("j");
+    b.app.press("s");
+    let owls = b.hogsmeade.join("owls.txt");
+    assert!(b.model.borrow().browser.marked().contains(&owls), "the table's `s` marks the row");
+    let root = b.hogsmeade.parent().unwrap().to_path_buf();
+    let entries = crate::services::fs::list(&root, &[], &Settings::default()).unwrap();
+    b.model.borrow_mut().browser.listed(&root, entries);
+    assert!(b.model.borrow().browser.marked().contains(&owls), "the listing keeps the mark");
+}
+
+/// `y` on a table row copies its path, and the footer says so. Since v0.18.0.
+#[test]
+fn y_on_a_table_row_copies_its_path() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.press("j");
+    b.app.press("j");
+    b.app.press("y");
+    // The test run has no system clipboard, so the notice is the copy's, or the refusal the clipboard gives.
+    let message = b.model.borrow().message.clone().expect("a notice names the copy");
+    assert!(
+        (message.text.as_str(), message.error) == ("Copied path.", false)
+            || (message.text.as_str(), message.error) == (crate::app::scroll::COPY_FAILED, true),
+        "{message:?}"
+    );
+}
+
+/// The copy-path rows copy the relative path (`/`-separated, from the browsed folder) or the full path fmc shows, for a
+/// file, a folder without a trailing slash, a nested entry, and the marks in the tree's order. Since v0.18.0.
+#[test]
+fn the_copy_path_rows_name_a_file_a_folder_a_nested_entry_and_the_marks() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    // The first row is the folder Gringotts.
+    {
+        let m = b.model.borrow();
+        assert_eq!(crate::app::write::path_text(&m, true), Some(("Hogsmeade/Gringotts".into(), 1)));
+    }
+    // A file: owls.txt.
+    b.app.press("j");
+    b.app.press("j");
+    {
+        let m = b.model.borrow();
+        assert_eq!(crate::app::write::path_text(&m, true), Some(("Hogsmeade/owls.txt".into(), 1)));
+        let full = b.hogsmeade.join("owls.txt").to_string_lossy().into_owned();
+        assert_eq!(crate::app::write::path_text(&m, false), Some((full, 1)));
+    }
+    // A nested entry: Gringotts' key.txt, in the table Gringotts shows.
+    b.app.press("k");
+    b.app.press("k");
+    b.app.press("return");
+    assert!(b.app.wait_until(Duration::from_secs(5), || b.shown_folder_is(&b.hogsmeade.join("Gringotts"))));
+    b.app.press("j");
+    assert_eq!(cursor_name(&b), "key.txt");
+    {
+        let m = b.model.borrow();
+        assert_eq!(crate::app::write::path_text(&m, true), Some(("Hogsmeade/Gringotts/key.txt".into(), 1)));
+    }
+    // Marks: two rows of Gringotts, one per line, in the tree's order.
+    b.app.press("s");
+    b.app.press("k");
+    b.app.press("s");
+    let m = b.model.borrow();
+    assert_eq!(
+        crate::app::write::path_text(&m, true),
+        Some(("Hogsmeade/Gringotts/galleon.txt\nHogsmeade/Gringotts/key.txt".into(), 2)),
+        "the marks, one per line"
+    );
+}
+
+/// Space on a table row opens the context menu, with the copy-path rows. Since v0.18.0.
+#[test]
+fn space_on_a_table_row_opens_the_menu() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.press("space");
+    assert!(matches!(b.model.borrow().overlay, Some(fmc::overlay::Overlay::Menu(_))));
 }

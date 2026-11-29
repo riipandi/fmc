@@ -70,6 +70,8 @@ pub struct Shown {
     pub hex: bool,
     /// Something is open, so `q` closes it; the welcome screen has nothing to close.
     pub open: bool,
+    /// The folder table has focus: its keys replace the reader's. Since v0.18.0.
+    pub table: bool,
     /// The sidebar is hidden: `Tab` cannot reach it, and `Ctrl+/` shows it.
     pub sidebar_hidden: bool,
 }
@@ -85,6 +87,18 @@ pub fn hints_for(mode: Mode, pane: Pane, wrap: bool, all_files: bool, shown: Sho
         return vec![("j k", "move"), ("Enter", "change"), ("Esc q", "close"), ("^q", "quit")];
     }
     let pan: &[Hint] = if wrap { &[] } else { &[("h l", "pan")] };
+    if shown.table && mode == Mode::Browse && pane != Pane::Files {
+        return vec![
+            ("j k", "move"),
+            ("Enter", "open"),
+            ("h", "up"),
+            ("V", "select"),
+            ("Tab", "files"),
+            ("q", "close"),
+            ("?", "help"),
+            ("^q", "quit"),
+        ];
+    }
     if mode == Mode::Diff {
         let other = ("a", if all_files { "one file" } else { "all files" });
         return if pane == Pane::Files {

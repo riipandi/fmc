@@ -1,8 +1,10 @@
 //! The fixed noise list and the tree's sort order.
 
+use std::cmp::Ordering;
 use std::sync::OnceLock;
 
 use icu_collator::options::CollatorOptions;
+use icu_collator::preferences::CollationNumericOrdering;
 use icu_collator::{CollatorBorrowed, CollatorPreferences};
 
 use super::{Entry, Kind};
@@ -24,6 +26,22 @@ fn collator() -> &'static CollatorBorrowed<'static> {
         CollatorBorrowed::try_new(CollatorPreferences::default(), CollatorOptions::default())
             .expect("compiled collation data")
     })
+}
+
+/// The collation with digits compared by value, so `scroll-2` comes before `scroll-10`. Since v0.18.0.
+fn natural_collator() -> &'static CollatorBorrowed<'static> {
+    static COLLATOR: OnceLock<CollatorBorrowed<'static>> = OnceLock::new();
+    // INVARIANT: the compiled collation data ships inside the icu_collator crate, so building it cannot fail.
+    COLLATOR.get_or_init(|| {
+        let mut prefs = CollatorPreferences::default();
+        prefs.numeric_ordering = Some(CollationNumericOrdering::True);
+        CollatorBorrowed::try_new(prefs, CollatorOptions::default()).expect("compiled collation data")
+    })
+}
+
+/// The folder table's name order: natural, so digits compare by value. The tree keeps its own collation. Since v0.18.0.
+pub fn natural(left: &str, right: &str) -> Ordering {
+    natural_collator().compare(left, right)
 }
 
 /// Folders first, then names in collation order.

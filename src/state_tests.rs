@@ -17,7 +17,8 @@ fn keys(roots: &Roots) -> Vec<&str> {
 #[test]
 fn every_key_is_read_under_its_name() {
     let text = r#"{"roots": {"/srv/hogwarts/library": {"used": 7, "sidebar_width": 34, "wrap": true,
-        "diff_split": true, "diff_wide": true, "diff_all_files": true, "dotfiles": false, "find_mode": "fuzzy"}}}"#;
+        "diff_split": true, "diff_wide": true, "diff_all_files": true, "dotfiles": false, "find_mode": "fuzzy",
+        "folder_sort": "size desc"}}}"#;
     assert_eq!(
         parse(text)[LIBRARY],
         Root {
@@ -30,6 +31,10 @@ fn every_key_is_read_under_its_name() {
                 diff_all_files: Some(true),
                 dotfiles: Some(false),
                 find_mode: Some(Matching::Fuzzy),
+                folder_sort: Some(crate::explorer::folder::Sort {
+                    by: crate::explorer::folder::SortBy::Size,
+                    desc: true
+                }),
             },
         }
     );
@@ -101,6 +106,7 @@ fn the_written_text_reads_back_to_the_same_roots() {
                     diff_all_files: Some(true),
                     dotfiles: Some(true),
                     find_mode: Some(Matching::Fuzzy),
+                    folder_sort: None,
                 },
             ),
         ),
@@ -124,6 +130,7 @@ fn the_keys_under_a_root_are_the_ones_parse_reads_and_used() {
                 diff_all_files: Some(true),
                 dotfiles: Some(true),
                 find_mode: Some(Matching::Fuzzy),
+                folder_sort: Some(crate::explorer::folder::Sort::default()),
             },
         ),
     )]);
@@ -149,6 +156,7 @@ fn a_new_root_seeds_six_keys_from_the_most_recently_used_root_and_not_find_mode(
                     wrap: Some(false),
                     dotfiles: Some(true),
                     find_mode: Some(Matching::Substring),
+                    folder_sort: None,
                     ..State::default()
                 },
             ),
@@ -165,6 +173,7 @@ fn a_new_root_seeds_six_keys_from_the_most_recently_used_root_and_not_find_mode(
                     diff_all_files: Some(true),
                     dotfiles: Some(false),
                     find_mode: Some(Matching::Fuzzy),
+                    folder_sort: None,
                 },
             ),
         ),
@@ -179,6 +188,7 @@ fn a_new_root_seeds_six_keys_from_the_most_recently_used_root_and_not_find_mode(
             diff_all_files: Some(true),
             dotfiles: Some(false),
             find_mode: None,
+            folder_sort: None,
         }
     );
     assert_eq!(seed(&roots, LIBRARY).wrap, Some(false), "a known root starts from its own entry");
@@ -212,6 +222,7 @@ fn a_new_root_starts_from_the_full_snapshot_without_find_mode() {
         diff_all_files: Some(false),
         dotfiles: Some(true),
         find_mode: Some(Matching::Fuzzy),
+        folder_sort: None,
     };
     merge(&mut roots, DIAGON, State { wrap: Some(true), ..State::default() }, snapshot, 50);
     assert_eq!(
@@ -226,6 +237,7 @@ fn a_new_root_starts_from_the_full_snapshot_without_find_mode() {
                 diff_all_files: Some(false),
                 dotfiles: Some(true),
                 find_mode: None,
+                folder_sort: None,
             },
         )
     );
@@ -273,4 +285,16 @@ fn a_root_whose_folder_is_missing_is_kept() {
     merge(&mut roots, LIBRARY, State { wrap: Some(false), ..State::default() }, State::default(), 2);
     assert_eq!(roots[missing].state.wrap, Some(true), "the entry is kept with its values");
     assert_eq!(keys(&roots), [LIBRARY, missing], "keys in order");
+}
+
+#[test]
+fn the_folder_table_order_is_remembered_per_root() {
+    use crate::explorer::folder::{Sort, SortBy};
+    let sort = Sort { by: SortBy::Size, desc: true };
+    let state = State { folder_sort: Some(sort), ..State::default() };
+    let roots = BTreeMap::from([(DIAGON.to_owned(), entry(2, state))]);
+    let text = json(&roots);
+    assert!(text.contains("\"folder_sort\": \"size desc\""), "{text}");
+    assert_eq!(parse(&text)[DIAGON].state.folder_sort, Some(sort));
+    assert_eq!(parse(r#"{"roots":{"/a":{"used":1,"folder_sort":"Size"}}}"#)["/a"].state.folder_sort, None);
 }

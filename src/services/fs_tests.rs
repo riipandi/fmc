@@ -5,7 +5,7 @@ use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
 use fmc::explorer::Kind;
-use fmc::explorer::folder::{Column, ITEMS_CAP, cell, items_text};
+use fmc::explorer::folder::{Column, ITEMS_CAP, Sort, cell, items_text};
 use fmc::reader::document::Refusal;
 use std::time::{Duration, Instant};
 use tempfile::TempDir;
@@ -210,7 +210,7 @@ fn names(rows: &[fmc::explorer::folder::Row]) -> Vec<&str> {
 #[test]
 fn a_folder_row_follows_the_tree_order_and_its_kind_and_size() {
     let dir = vault();
-    let rows = folder_rows(dir.path(), &Settings::default(), false, 0..0).unwrap();
+    let rows = folder_rows(dir.path(), &Settings::default(), false, 0..0, Sort::default()).unwrap().rows;
     assert_eq!(names(&rows), ["assets", "Gringotts", "hogwarts", "node_modules", "app.log", "README.md"]);
     let folder = &rows[0];
     assert_eq!((folder.kind.as_str(), folder.size, folder.items), ("folder", None, None));
@@ -222,11 +222,26 @@ fn a_folder_row_follows_the_tree_order_and_its_kind_and_size() {
 }
 
 #[test]
+fn the_listing_counts_the_noise_and_the_dotfiles_it_hides() {
+    let dir = TempDir::new().unwrap();
+    fs::create_dir(dir.path().join("Gringotts")).unwrap();
+    fs::create_dir(dir.path().join("Hogsmeade")).unwrap();
+    for name in ["owls.txt", "Honeydukes.md", ".secret", ".DS_Store"] {
+        fs::write(dir.path().join(name), "").unwrap();
+    }
+    // `.DS_Store` is noise, so it is hidden in both states; `.secret` is a dotfile, hidden until dotfiles show.
+    let hidden = folder_rows(dir.path(), &Settings::default(), false, 0..0, Sort::default()).unwrap();
+    assert_eq!((hidden.rows.len(), hidden.hidden), (4, 2));
+    let shown = folder_rows(dir.path(), &Settings::default(), true, 0..0, Sort::default()).unwrap();
+    assert_eq!((shown.rows.len(), shown.hidden), (5, 1));
+}
+
+#[test]
 fn dotfiles_follow_the_setting_and_the_noise_stays_out() {
     let dir = vault();
-    let hidden = folder_rows(dir.path(), &Settings::default(), false, 0..0).unwrap();
+    let hidden = folder_rows(dir.path(), &Settings::default(), false, 0..0, Sort::default()).unwrap().rows;
     assert!(!names(&hidden).contains(&".gitignore"), "a dotfile is hidden while dotfiles are off");
-    let shown = folder_rows(dir.path(), &Settings::default(), true, 0..0).unwrap();
+    let shown = folder_rows(dir.path(), &Settings::default(), true, 0..0, Sort::default()).unwrap().rows;
     assert_eq!(
         names(&shown),
         ["assets", "Gringotts", "hogwarts", "node_modules", ".gitignore", "app.log", "README.md"]
@@ -239,7 +254,7 @@ fn a_link_reads_its_target_and_is_not_followed() {
     let dir = vault();
     let target = dir.path().join("hogwarts");
     symlink(&target, dir.path().join("Diagon Alley")).unwrap();
-    let rows = folder_rows(dir.path(), &Settings::default(), false, 0..0).unwrap();
+    let rows = folder_rows(dir.path(), &Settings::default(), false, 0..0, Sort::default()).unwrap().rows;
     let link = rows.iter().find(|row| row.name == "Diagon Alley").unwrap();
     assert_eq!(link.kind, format!("link → {}", target.display()));
     assert_eq!(link.items, None, "a link is not a folder, so it has no items");
@@ -252,12 +267,12 @@ fn items_count_only_the_rows_asked_and_stop_at_the_cap() {
     for number in 0..ITEMS_CAP + 4 {
         fs::write(dir.path().join("Gringotts").join(format!("galleon-{number}.txt")), "").unwrap();
     }
-    let rows = folder_rows(dir.path(), &Settings::default(), false, 0..3).unwrap();
+    let rows = folder_rows(dir.path(), &Settings::default(), false, 0..3, Sort::default()).unwrap().rows;
     assert_eq!(rows[0].items, Some(0), "an empty folder counts zero");
     assert_eq!(rows[1].items, Some(ITEMS_CAP), "a folder past the cap counts the cap");
     assert_eq!(items_text(rows[1].items), "1000+");
     assert_eq!(rows[2].items, Some(1));
-    let uncounted = folder_rows(dir.path(), &Settings::default(), false, 0..0).unwrap();
+    let uncounted = folder_rows(dir.path(), &Settings::default(), false, 0..0, Sort::default()).unwrap().rows;
     assert!(uncounted.iter().all(|row| row.items.is_none()), "rows outside the range are not counted");
 }
 
@@ -266,9 +281,9 @@ fn a_folder_without_read_access_has_no_items() {
     let dir = vault();
     let locked = dir.path().join("hogwarts");
     fs::set_permissions(&locked, std::os::unix::fs::PermissionsExt::from_mode(0o000)).unwrap();
-    let rows = folder_rows(dir.path(), &Settings::default(), false, 0..6);
+    let rows = folder_rows(dir.path(), &Settings::default(), false, 0..6, Sort::default());
     fs::set_permissions(&locked, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-    let rows = rows.unwrap();
+    let rows = rows.unwrap().rows;
     assert_eq!(rows[2].items, None, "an unreadable folder shows no count");
 }
 
@@ -279,7 +294,7 @@ fn a_ten_thousand_entry_folder_lists_under_200_ms_in_release() {
         fs::write(dir.path().join(format!("scroll-{number:05}.txt")), "").unwrap();
     }
     let started = Instant::now();
-    let rows = folder_rows(dir.path(), &Settings::default(), false, 0..0).unwrap();
+    let rows = folder_rows(dir.path(), &Settings::default(), false, 0..0, Sort::default()).unwrap().rows;
     let text: usize =
         rows.iter().map(|row| Column::ALL.iter().map(|&column| cell(row, column).len()).sum::<usize>()).sum();
     let elapsed = started.elapsed();

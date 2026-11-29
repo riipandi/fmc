@@ -1,9 +1,11 @@
 //! The app's state: `Model`, the values the screens and workers read and write, its plain helpers (the mode, the
 //! palette, the key state), and `new_model`, which builds the state a fresh app starts with.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use fmc::diff::{ChangeList, Marks};
+use fmc::explorer::folder::Sort;
 use fmc::explorer::{Browser, Tree};
 use fmc::keys::{Focus, Parser, Screen, State};
 use fmc::theme::{DARK, Hex, LIGHT, Mode, ModeChoice, Palette, page_background};
@@ -11,7 +13,7 @@ use opentui::prelude::*;
 
 use fmc::line_edit::Line;
 
-use super::{changes, find, poll, reader, remember, settings, write};
+use super::{changes, find, poll, reader, remember, settings, tree, write};
 use crate::services;
 use crate::ui::footer::Message;
 
@@ -120,6 +122,11 @@ pub(super) struct Model {
     pub(super) preview_generation: u64,
     /// Counts the folder listings the table asks for, so an answer for an older one is dropped (`app/folder.rs`). Since v0.16.0.
     pub(super) folder_generation: u64,
+    /// The row each folder's table last had its cursor on, by name, so a return to the folder selects it again. Since
+    /// v0.18.0.
+    pub(super) folder_cursors: HashMap<PathBuf, String>,
+    /// The order the folder table shows its rows in, remembered per browsed folder. Since v0.18.0.
+    pub(super) folder_sort: Sort,
     /// How the finder matches names: `find_mode` in `settings.json` sets the start, and `Ctrl+F` flips it for the run.
     pub(super) matching: fmc::find::Matching,
     /// The rows `]` and `[` move the list by, and the lines they scroll the reader by (`settings.json`).
@@ -184,6 +191,19 @@ impl Model {
         page_background(self.background.as_deref(), self.mode, self.effective(), self.palette().fallback_background)
     }
 
+    /// The folder table has focus: the reader pane shows a folder, or is about to while a selected folder lists. Since
+    /// v0.18.0.
+    pub(super) fn table_focus(&self) -> bool {
+        self.focus == Focus::Reader
+            && self.changes.is_none()
+            && (self.shown.folder().is_some() || (!self.shown.has_document() && self.selected_folder()))
+    }
+
+    /// Whether the selected row is a folder: Tab moves to the table for it, shown or still listing. Since v0.18.0.
+    pub(super) fn selected_folder(&self) -> bool {
+        tree::is_folder(self, self.browser.selected())
+    }
+
     pub(super) fn key_state(&self) -> State {
         State {
             // The changes keys hold while the body shows, and while the list has focus over a key page.
@@ -195,6 +215,7 @@ impl Model {
             focus: self.focus,
             reader_ready: self.shown.has_document(),
             previewing: self.shown.previewing(),
+            table: self.table_focus(),
             // Ctrl+o and Alt+i are left to a prompt: the finder and the search take text.
             typing: self.finder.is_some()
                 || self.search.as_ref().is_some_and(|search| search.editing)
@@ -258,6 +279,8 @@ pub(super) fn new_model(app: &App, root: PathBuf, pending: Option<Pending>) -> M
         auto_preview: fmc::settings::AUTO_PREVIEW,
         preview_generation: 0,
         folder_generation: 0,
+        folder_cursors: HashMap::new(),
+        folder_sort: Sort::default(),
         matching: fmc::settings::FIND_MODE,
         sidebar_jump: fmc::settings::SIDEBAR_JUMP,
         reader_jump: fmc::settings::READER_JUMP,

@@ -21,6 +21,28 @@ The file manager is Finder on macOS and File Manager on Linux; the rows that nam
 
 The file the list selects shows in the reader after a short pause, and the focus stays in the list. `p` turns that preview off or on for the session, and `auto_preview` in the settings sets the start. In the list, `[` and `]` move the selection by `sidebar_jump` rows and scroll the reader by `reader_jump` lines. On the changes screen they step through the hunks. See [Configuration](configuration.md).
 
+## Table
+
+The folder table is the reader's pane while a folder is selected: `Tab` moves to it from the file list, and `Tab` returns. Its cursor is the row the keys act on; each folder keeps its cursor for the session.
+
+| Action | Keys |
+| --- | --- |
+| move the selected row | `j` `k` `↑` `↓` |
+| top / bottom | `gg` `G` |
+| page / half a page | `b` `^d` `^u` |
+| open the file in the reader; show the folder in the table | `Enter` |
+| show the folder above, not above the browsed folder | `h` `←` `Backspace` |
+| select a range of rows: Esc or Tab marks it; a second V drops it | `V` |
+| mark every row | `^a` |
+| invert the marks of the rows | `^r` |
+| sort by name, size, modified, or extension; a capital reverses it | `,n` `,s` `,m` `,e` |
+| new file, new folder, rename, duplicate | `a` `A` `r` `R` |
+| move the marked rows, or the row, to the Trash | `D` `delete` |
+| copy, cut, and paste the marked rows, or the row | `c` `x` `v` |
+| mark the row and move down; clear the marks | `s` `S` |
+| context menu for the row | `space` |
+| open the row in its app, the editor, the file manager, or a picked app | `o` `e` `E` `O` |
+
 ## Files
 
 The file acts work on the selected row, or on every marked row when some are marked.

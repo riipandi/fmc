@@ -186,17 +186,18 @@ pub fn wire_mouse(model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) {
         }
     });
     // The folder table is no scroll box either: the wheel moves its rows.
+    // A click on a row selects it, as a click on the tree's row does.
     let folder_view = ui.borrow().folder.widget();
     folder_view.on_mouse({
         let (model, ui) = (model.clone(), ui.clone());
         move |cx, event| {
-            let rows = match event.kind {
-                MouseEventKind::ScrollUp => -1,
-                MouseEventKind::ScrollDown => 1,
-                _ => return,
-            };
             let mut m = model.borrow_mut();
-            folder::scroll(&mut m, rows);
+            match event.kind {
+                MouseEventKind::ScrollUp => folder::scroll(&mut m, -1),
+                MouseEventKind::ScrollDown => folder::scroll(&mut m, 1),
+                MouseEventKind::Down(MouseButton::Left) => folder::click(&mut m, event.y),
+                _ => return,
+            }
             paint(cx.app(), &mut m, &mut ui.borrow_mut());
         }
     });

@@ -36,13 +36,16 @@ pub struct Browser {
     /// The entries the user marked with `s`. A listing that drops an entry drops its mark, and a new root
     /// starts with none, since `-` builds a new browser.
     marked: BTreeSet<PathBuf>,
+    /// The folder the folder table shows. Its children's marks stay through a listing, though the sidebar has no rows for
+    /// them while the folder is collapsed. Since v0.18.0.
+    kept: Option<PathBuf>,
 }
 
 impl Browser {
     /// A browser with the root selected, which has no row: the first row is selected once the root is listed.
     pub fn new(tree: Tree) -> Self {
         let selected = tree.root().to_path_buf();
-        Self { tree, selected, top: 0, height: 0, flat: None, flat_at: 0, marked: BTreeSet::new() }
+        Self { tree, selected, top: 0, height: 0, flat: None, flat_at: 0, marked: BTreeSet::new(), kept: None }
     }
 
     /// The marked paths, in path order: a folder comes before the paths under it.
@@ -65,6 +68,11 @@ impl Browser {
         self.marked.clear();
     }
 
+    /// Marks every path in `paths`, and keeps the marks already set. Since v0.18.0.
+    pub fn add_marks(&mut self, paths: impl IntoIterator<Item = PathBuf>) {
+        self.marked.extend(paths);
+    }
+
     /// The paths a copy, move, or Trash acts on: the marked set in path order, without a marked path inside a marked
     /// folder, since the folder's action already takes it.
     pub fn targets(&self) -> Vec<PathBuf> {
@@ -81,7 +89,13 @@ impl Browser {
     /// dropped. Marks on a collapsed folder's children stay, since the tree keeps them.
     fn prune_marks(&mut self) {
         let tree = &self.tree;
-        self.marked.retain(|path| tree.entry(path).is_some());
+        let kept = self.kept.as_deref();
+        self.marked.retain(|path| tree.entry(path).is_some() || (kept.is_some() && path.parent() == kept));
+    }
+
+    /// Names the folder the table shows, whose children's marks a listing keeps. Since v0.18.0.
+    pub fn keep_marks_in(&mut self, folder: PathBuf) {
+        self.kept = Some(folder);
     }
 
     pub fn selected(&self) -> &Path {

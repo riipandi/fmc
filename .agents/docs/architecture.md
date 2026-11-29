@@ -2231,6 +2231,8 @@ Consequences:
 - (negative) The table shows the folder as it was listed until a file event in that folder re-lists it ("Decision: the shown folder's table and a linked worktree refresh on file events"); a change the watch does not report shows when the folder is selected again.
 - (negative) `o` and the jump history ignore a folder: `Shown::path` does not name a folder, so a folder table is not a place to jump back to.
 
+Superseded in part (plan-00030, 2026-11-29 to 2026-11-30): the scroll keys move a cursor, not only the view, and the table has its own keys, focus, and file actions ("Decision: the folder table has a focus, a cursor, a visual range, and its own keys"; "the folder table's rows take the file actions, through one target"). A folder shown in the table is a jump place, so `o` and the jump history now take a folder from the table's cursor, not from the shown path.
+
 Alternatives considered:
 
 - Keeping the reader as it was for folders (the record above) — superseded: the owner asked for the view.
@@ -2423,6 +2425,123 @@ Alternatives considered:
 - Dropping `notify` for a poll — rejected: see "Decision: file events replace the browse poll".
 
 Recorded 2026-11-29.
+
+### Decision: the folder table has a focus, a cursor, a visual range, and its own keys
+
+Context: the folder table only scrolled, and its keys were the reader's. The owner asked (plan-00030, D5) for rows to be selected, opened, and acted on from the table, with `Tab` moving between the sidebar and the table as it does for a file. The coordinator's amendments (A1 to A3, dated 2026-11-29) add the visual range, the marks, and the jump history.
+
+Decision (owner, 2026-11-29; plan-00030 D5, A1 to A3):
+
+- The table has focus when the reader pane shows a folder, or a folder is selected and still lists (`app/model.rs` `table_focus`). The parser's state carries it (`keys::State` `table`), and the rows of `Context::Table` come before the reader's, so `j`, `k`, `gg`, `G`, `Ctrl+d`, `Ctrl+u`, `space`, `Enter`, `h`, `V`, `Ctrl+a`, and `Ctrl+r` are the table's. The reader's file keys (`o`, `e`, `E`, `O`, `t`, and the rest) still apply to the table until the file actions of plan-00030 phase 4 take them.
+- `Tab` from the list moves to the table whenever a folder is selected, shown or still listing. A folder that is not yet shown lists when `Tab` moves, because auto-preview lists only while the list has focus. `Tab` from the table returns to the list.
+- The cursor is an index into the listing. The scroll keys move it, and the view follows it past either edge. A wheel step or a bar drag moves the view only. Each folder keeps its cursor's row, by name, for the session (`Model::folder_cursors`).
+- `Enter` on a file expands its folder in the sidebar, selects the file, and opens it with the reader focused, as `Enter` in the tree does (`tree::reveal`). `Enter` on a folder expands and selects it and shows it in the table, and the table keeps the focus (`tree::folder_opened`, with `focus_reader_on_open`). `h` shows the folder above, and stops at the browsed folder.
+- The browsed folder has no row in the sidebar. When the table shows it, the sidebar's selection falls back to its first row (`Browser::select`), and the table's listing is accepted for it (`app/preview.rs` `folder_read`).
+- A folder shown in the table is a jump place: `reader::here` names it with its top row, so `Ctrl+o` and `Alt+i` return to it. This amends "Decision: a selected folder shows its contents as a table in the reader", which left folders out of the history.
+- `V` starts a range at the cursor, stored as a path. The range is the listing's rows from the start to the cursor. Esc, Tab, `Enter`, `h`, `q`, a file action, and a sort (phase 3) add the range to the sidebar's marks, and a second `V` drops it without marking. The keys that keep a range open are the cursor's motions, `Ctrl+a`, `Ctrl+r`, copy, and resize (`app/folder.rs` `keeps_visual`).
+- `Ctrl+a` marks every row of the listing, including the rows below the screen, and `Ctrl+r` inverts the mark of each one. The marks are the browser's set, the one the sidebar's marks use. "Visible" is read as the table's rows, not the screen's (plan-00030, A3).
+- A click on a row selects it and focuses the table (`app/folder.rs` `click`, at `ROWS_TOP`, the first screen line of the rows).
+
+Consequences:
+
+- (positive) The table acts on the row the cursor is on, and its marks are the sidebar's marks: one set, drawn in the bar as the tree draws them.
+- (positive) `Ctrl+o` and `Alt+i` return to a folder the table showed.
+- (negative) The sidebar's selection shows the first row while the table shows the browsed folder, which has no row.
+- (negative) A cursor is kept for the session only, not across runs.
+
+Alternatives considered:
+
+- A `Focus::Table` variant — rejected: `Tab`, the footer, and the reader's rules treat the table as the reader pane, and a flag keeps `Focus` two-valued.
+- Copying the reader's keys into a table context and leaving the reader's rows unchanged — rejected: the file keys would need a copy each; the table's rows shadow the reader's instead.
+- `Ctrl+a` over the screen's rows only — rejected: a mark on the rows below the screen is the point of select-all.
+
+Recorded 2026-11-29.
+
+### Decision: the folder table is inset, ruled, summed, and iconed as the tree is
+
+Context: the owner's screenshot (2026-11-29, a home folder about 200 columns wide) shows the table's name flush against the pane's left edge, the other columns packed at the right with one space between them, and no icons or colours. The owner asked for the table to look like the sidebar, for a summary line, and for the open file's size in the footer (plan-00030, D1 to D4).
+
+Decision (owner, 2026-11-29):
+
+- Spacing: the name starts after the reader's text inset (`explorer/folder.rs` `INSET`, two cells, the padding a document's text has). Each column has a gap of two cells before it, the table keeps one cell at its right (`RIGHT`), and the name takes the cells that remain. Size and items are right-aligned, their headers with them. The header is dim, and a thin rule in `border` sits under it.
+- Icons and colours: each row takes the tree's icon and colour for the same entry (`ui/tree.rs` `icon` and `icon_color`, now shared by both views). The plain set draws the folder marker `▸` for a folder and two blank cells for a file, so the names line up. An ignored entry dims its icon and name, as the tree does.
+- Summary: a dim line under the rows, `N folders · M files · <size of the files>`, with `· K hidden` when the noise list or the dotfiles choice hid entries (`explorer/folder.rs` `summary`). A link and any other entry count as files. The size is each file's own size, not a recursive one. The noise count comes from the listing (`services/fs.rs` `Listing`).
+- Footer: an open file's size, `4.2 KB` in the reader's units, before the line count.
+- A notice takes the size's place: while a notice shows, the footer leaves the size out. Without this the size cut the notice at 80 columns (`Cannot open: outside the f…`), and a notice is read for its two seconds. This is fmc's own rule, not the owner's; it is open to the owner's review (plan-00030, Phase 1 note).
+
+Consequences:
+
+- (positive) The table reads like the sidebar: the name has the same icon and colour, and the summary says what the folder holds.
+- (positive) The footer names a file's size without a key, in the units the reader uses.
+- (negative) The spacing costs cells. At 80 columns the table keeps git and size and drops modified, which the table kept before this record (the live run at 80 columns, 2026-11-29). A narrow pane shows fewer columns, as before, but one more is gone.
+- (negative) While a notice shows, the footer hides the size; it returns when the notice clears.
+
+Alternatives considered:
+
+- Keeping the table's cells packed and only adding icons — rejected: the owner asked for the padding and gaps too.
+- A pinned summary at the pane's bottom — rejected: the summary sits under the last visible row, so a short folder shows it as its last line, and a long one keeps it at the bottom.
+- Counting the noise list's hidden names from the tree's listing — rejected: the tree drops them at the read, so the table's listing reports them itself.
+
+Recorded 2026-11-29.
+
+### Decision: the folder table sorts by a column, remembered per browsed folder
+
+Context: the folder table showed its rows in the tree's order. The owner asked (plan-00030, D6) for columns to sort by, with folders first, and the choice to be remembered. The coordinator's amendment A4 (2026-11-29) moved the keys to a comma prefix, because `s` and `S` mark rows in the sidebar; the name order is natural, so `scroll-2` reads before `scroll-10`.
+
+Decision (owner, 2026-11-29; plan-00030 D6, D8, A4):
+
+- The keys are `,` and a letter, in the table: `,n` name, `,s` size, `,m` modified, `,e` extension. A capital reverses the order (`,N`, `,S`, `,M`, `,E`). Folders stay first in both directions. The keys are rows of `Context::Table` in the default table (`keys/bindings.rs`), written as a sequence of two chords (`, n`), and `Action::Sort` carries the order (`sort_name`, `sort_size_desc`, and so on by name).
+- The order is one choice for the browsed folder, kept in the state file as `folder_sort` (`"size desc"`, or the column's name alone), and every table folder under that root starts from it. This reads D6's "remembered per folder in the UI state" as the state file's per-root entry, as `dotfiles` and `find_mode` are kept. A new root starts from the most recent root's choice, as the other keys do.
+- The name order is natural (`explorer/sort.rs` `natural`, a collator with numeric ordering). The tree keeps its own collation, so the sidebar's order is unchanged.
+- The header of the column the table is ordered by takes an arrow: `↑` ascending, `↓` reversed. A name sort marks the name header; an extension sort marks the kind column, which shows the extension.
+- A sort keeps the cursor on its row and the marks as they are. A sort ends a visual range by marking it, as Tab does (`app/capture.rs`).
+- A folder of up to 5 000 rows is sorted in memory on the UI thread. A longer folder is listed again on a worker, which sorts it (`app/folder.rs` `SORT_ON_WORKER`, `services/fs.rs` `folder_rows`), so the UI thread never holds the sort of a large folder. A sort in memory starts a new generation, so an answer for the old order (its counts, by row index) is dropped.
+
+Consequences:
+
+- (positive) A large folder sorts on a worker, and a small one sorts at once.
+- (positive) The choice follows the folder across runs, as dotfiles do.
+- (negative) A sort is one choice per root: a second folder under the same root shows the same order, not one each. A per-folder order would need a second map in the state file, which the owner did not ask for.
+- (negative) A new root starts from the most recent root's order, not from the name order.
+
+Measured (release build, 2026-11-30): the 10 000-row sort in memory (`a_ten_thousand_row_table_sorts_under_100_ms_in_release`) runs under the 100 ms budget, and the 10 000-entry listing with a name sort (`a_ten_thousand_entry_folder_lists_under_200_ms_in_release`) runs under its 200 ms budget.
+
+Alternatives considered:
+
+- Sorting only on the worker — rejected: the cursor's answers and the sort of a small folder would wait for a listing that the UI can do at once.
+- One order per folder in the state file — rejected here: a second map keyed by folder, not asked for; see the consequence above.
+- `s` and `S` for the sort — rejected by the coordinator: `s` marks rows in the sidebar, and the table shares that key.
+
+Recorded 2026-11-30.
+
+### Decision: the folder table's rows take the file actions, through one target
+
+Context: the folder table showed its rows and moved a cursor over them, but the file actions (create, rename, copy, cut, paste, mark, Trash, open) worked on the sidebar's row only. The owner asked (plan-00030, D7) for the same keys on the table's row, reusing the existing write and open paths, and two copy-path rows in the context menu (plan-00030, D7 amendment of 2026-11-30).
+
+Decision (owner, 2026-11-29 and 2026-11-30; plan-00030 D7, A5, the D7 amendment):
+
+- One target: `app/write.rs` `target` is the table's cursor row while the table has focus, and the sidebar's selected row otherwise. Every file action reads it, as `app/open.rs` and `app/scroll.rs` (`y`) read the table's cursor for `o` and `y`. No new write kind: the actions run the code paths they run in the sidebar.
+- The keys are `Context::Table` rows: `a`, `A`, `r`, `R`, `D`, `delete`, `c`, `x`, `v`, `s`, `S`, and `space` (the context menu). The reader's open keys (`o`, `e`, `E`, `O`) already reach the table, since `Context::Reader` stays active under it.
+- `s` marks the cursor's row and moves down, as the sidebar's `s` does. Marks are the browser's one set, so the sidebar and the table show the same marks.
+- A write relists the table's folder when the table shows it (`app/write.rs` `relist_to`, `relist_shown`), and the entry a write made becomes the table's cursor (`Model::folder_cursors`). A table that shows its folder takes its own listing whatever the sidebar selects, because a write moves the sidebar to the new entry first (`app/preview.rs` `folder_read`).
+- Trash keeps its confirm, and the cursor moves to the row after the trashed one (`folder::successor`).
+- A rename puts the caret before the extension (`app/write.rs` `caret_before_extension`): backspace takes the stem, and the typed name keeps `.ext`. A name with no extension, or a dot-file, keeps the caret at the end.
+- A folder's marks survive a listing while the sidebar does not expand the folder: the browser keeps the marks of the folder the table shows (`explorer/browser.rs` `keep_marks_in`). Before this, the sidebar's listing dropped marks on children it had no row for.
+- Copy Relative Path and Copy Full Path (the context menu's two rows, after Show in the file manager) copy the path of the target, or of every marked entry in the tree's order, one per line. The relative path is from the browsed folder, `/`-separated, with no trailing slash for a folder; the full path is the path fmc shows, not resolved through links. They use the clipboard `y` uses and show the same kind of notice (`app/write.rs` `path_text`, `copy_paths`).
+
+Consequences:
+
+- (positive) The table is a file manager for its rows: the same keys, dialogs, and confirms, with one target.
+- (positive) The marks are one set, so a mark made in either view is seen in both.
+- (negative) A table folder's marks stay in the browser until the browser is rebuilt (`-` or a restart); a mark on a file that a write removed is dropped by the existence check of a later action, not by the listing.
+- (negative) Space on a table row opens the menu at the row's line, at the left edge of the screen, rather than beside the pane's name column (the menu's anchor is the row's line only).
+- (negative) The table's Space no longer pages; the page keys are `b`, `Ctrl+d`, `Ctrl+u`, and `PageDown`.
+
+Alternatives considered:
+
+- A second set of write functions for the table — rejected: the same checks (names, the root, links, races) would need a copy in each.
+- The sidebar's selection follows the table's cursor — rejected: the table shows a folder the sidebar may not have expanded, and the sidebar would move on every table key.
+- `Space` pages the table — rejected: the owner's D7 names the Space menu for the table's rows.
 
 ### Decision: a canary archive prints its canary version
 

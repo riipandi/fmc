@@ -1,35 +1,52 @@
 ---
-status: awaiting-approval
+status: in-progress
 created: 2026-11-29T22:30:00+07:00
-updated: 2026-11-29T22:30:00+07:00
+updated: 2026-11-30T00:22:34+07:00
 phases:
     - id: 1
       title: The folder table's look - spacing, icons, colours, summary - and the file size in the footer
-      status: pending
-      note: —
+      status: done
+      note: "Commit f129ad1. Live run at 140 columns dark and at the light tab's own width (the 80-column light tab could not be resized: the GUI client owns the block, so its resize only requests it)."
     - id: 2
       title: Moving inside the folder table
-      status: pending
-      note: —
+      status: done
+      note: "Commit 26f2b60. Live runs: dark at 140 (Tab, a visual range ended by Esc, Enter on a file, the table's hints), light at the tab's own width (the cursor bar). Mouse clicks are covered by the app test only; the live run sends no mouse input."
     - id: 3
       title: Sorting by column
-      status: pending
-      note: —
+      status: done
+      note: "Commit: this phase's commit (its hash is recorded with phase 4). Release budgets pass (`cargo test --release`): the 10 000-row sort, and the 10 000-entry listing with a name sort. Live runs: dark at 140 (`,s` ascending, then `,S` on Louvre, where the remembered order applied) and dark at 80 (the arrow beside git). Light is not checked: the light tab cannot be resized (see phase 1)." 
     - id: 4
       title: File-manager actions on the table's rows
-      status: pending
-      note: —
+      status: done
+      note: "Commit: this phase's commit (its hash is recorded with phase 5). Live run, dark at 140 columns in a scratch folder under /tmp: rename from the table (the caret before the extension, the table and the sidebar show the new name), copy and paste into the shown folder (the copy lands and the cursor moves to it), and Trash through the confirm (the file leaves the folder and the cursor moves on). Dark at 80 columns checked for the table. Light is not checked: the light tab cannot be resized. The Space menu's two copy-path rows are covered by app tests, and the live run did not open the menu. Tests: 1171 pass in verify. Rex sends a bare capital as lowercase, so `shift+d` is the Delete key in a live run."
+
     - id: 5
       title: Docs sync, agent docs sync, ledger close, handover
-      status: pending
-      note: —
+      status: done
+      note: "Commit: this phase's commit. The records of D1 to D8 and the amendments are in `architecture.md`; `rust.md` and `shape.md` name the table's contracts and modules; the superseded table record says what changed. No handover file was written (the owner asked for the report, not a handover). `docs/usage.md`, `docs/keymaps.md`, `DESIGN.md`, and `CHANGELOG.md` carry each phase's user-visible change; `docs/configuration.md` names the remembered sort."
+
     - id: 6
       title: Final validation and the 0.18.0 release
-      status: pending
-      note: —
+      status: in-progress
+      note: "Validation and the pull request, not the release: 0.18.0 ships after plan-00029's 0.17.0 (owner, 2026-11-29). Pending: `just verify`, the Linux type check, the 10 000-entry timings in release, and the rebase onto origin/main before the pull request."
+
 ---
 
 ## Make the folder view a small file manager — release 0.18.0
+
+### Amendments (owner, 2026-11-29)
+
+Recorded before the phase that uses each one.
+
+- **A1 (D5, owner addition, 2026-11-29; phase 2).** With a folder selected in the sidebar, `Tab` always moves focus to the folder table in the reader, also while its listing is still loading and for an empty folder. `Tab` from the table returns to the sidebar, exactly as `Tab` does for a file.
+- **A2 (D5, coordinator for the owner, 2026-11-29; phase 2, corrected the same day from a live yazi run).** Visual select, as yazi's visual mode: `V` sets an anchor, stored as a path, not an index. The range is the visible rows between the anchor and the cursor, in the table's current order. `j`, `k`, `gg`, `G`, `Ctrl+d`, `Ctrl+u`, and the mouse extend the range and redraw it. `Esc`, any file action, leaving the table (`Tab`, `h`, `Enter`, `q`), or a sort (phase 3) commits the range by adding it to the shared marks set (`Browser.marked`); a commit never removes a mark. A second `V` discards the pending range: nothing is marked. `Esc` in visual mode only commits: it clears no marks and moves no focus, and it is handled before the list's `Esc` rule (`app/capture.rs`).
+- **A3 (phase 2, coordinator for the owner, 2026-11-29).** `Ctrl+a` marks every visible table row, and `Ctrl+r` inverts the marks over the visible table rows. A folder place shown in the table is recorded in the `Ctrl+o` and `Alt+i` jump history, which `Shown::path` did not allow for folders before this amendment. The table is a focus the key parser knows (a state flag), so the list's actions dispatch for it explicitly (yazi's P4).
+- **A4 (D6, owner via coordinator, 2026-11-29; phase 3).** Sorting uses a `,` prefix, so `s` and `S` keep their sidebar meanings (`s` marks, as in the sidebar): `,n` name, `,s` size, `,m` modified, `,e` extension, and the uppercase forms `,N`, `,S`, `,M`, `,E` sort descending. Folders stay first. Name order in the table is natural (`icu_collator` with numeric ordering), in the table only; the sidebar's order is unchanged. The choice is remembered per folder, as D6 says. The header marks the column with `↑` or `↓`.
+- **A5 (phase 4, owner via coordinator, 2026-11-29).** The rename caret sits before the extension. `y` copies the table row's path when the table has focus (yazi's P2). Marks made on table rows survive a listing or a poll while their folder is collapsed in the sidebar (yazi's P3), with a test.
+- **A6 (D9, owner via coordinator, 2026-11-29).** Key help (`?`) lists `V`, `Ctrl+a`, `Ctrl+r`, and the `,` sort keys in the table's context, and the footer's hints follow the table's focus.
+- **A7 (D1 amendment, owner, 2026-11-30; phase 1 follow-up).** The rule under the folder table's header spans the table's whole width, from the left inset to the right padding edge. The table area is the pane between its borders, less the bar column at its right edge, which the scrollbar takes when a table overflows. The rule ends at the padding's edge, as the rows' last cells do. The live layout at 80 and 140 columns already did this; the test `the_header_rule_spans_the_table_from_the_inset_to_the_padding_edge` pins it.
+- **A8 (D7 amendment, owner, 2026-11-30; phase 4).** The context menu gains two items after "Show in Finder" (the Space menu in the sidebar, and the same menu on a table row): "Copy Relative Path" (relative to the browsed root, `/`-separated, a folder without a trailing slash) and "Copy Full Path" (the absolute path as shown, not canonicalised through symlinks). Both copy through the clipboard path `y` uses and show the same footer confirmation. With marks, they copy one path per line in the tree's order. No existing copy-path item was in the menu, so none is replaced. Key help and `docs/usage.md` follow.
+- **Out of scope (owner, 2026-11-29):** a table filter (`f`), `n` and `N` in the table, bulk rename or create, bookmarks, zoxide-style jumps, and tabs.
 
 ### Objective
 
@@ -66,6 +83,10 @@ phases:
 #### Phase 1 — Look, summary, and footer size
 
 D1–D4 in `ui/folder.rs` and `ui/footer.rs`.
+
+Phase 2 note (2026-11-30): the table's focus, keys, cursor, visual range, marks, and click are in `architecture.md`, "the folder table has a focus, a cursor, a visual range, and its own keys". The browsed folder has no sidebar row, so the sidebar selects its first row while the table shows it.
+
+Phase 1 note (2026-11-29): the spacing costs cells, so at 80 columns the table keeps git and size, and modified drops (it kept git, size, and modified before). The footer's size yields to a notice while one shows: the size cut the notice's text at 80 columns in `app/picture_tests.rs` `a_box_with_a_reason_does_nothing_and_says_why`. This is fmc's own choice, not the owner's; the owner should confirm it (`architecture.md`, "the folder table is inset, ruled, summed, and iconed as the tree is").
 
 Validation: TestApp tests: the name starts at the reader's inset; two-column gaps; `size` right-aligned; the rule under the header; icons and colours equal the tree's for the same entry; the summary counts on a fixture (2 folders, 3 files, 1 hidden); the footer shows `4.2 KB`-style size for an open file and none for a folder.
 

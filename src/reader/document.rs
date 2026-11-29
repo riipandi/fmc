@@ -29,6 +29,9 @@ pub struct Document {
     pub lines: usize,
     /// The file is longer than the cap; the footer says `first N MiB`.
     pub truncated: bool,
+    /// The file's size in bytes. `decode` counts the bytes it was given, and the service that reads the file sets the
+    /// whole file's size, which a read cut at the cap does not know. Since v0.18.0.
+    pub size: u64,
 }
 
 impl Document {
@@ -66,7 +69,7 @@ pub fn decode(bytes: &[u8], limits: Limits) -> Result<Document, Refusal> {
     let text = std::str::from_utf8(&bytes[..end]).map_err(|_| Refusal::NotUtf8)?;
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let text = display_text(text).replace('\t', &" ".repeat(limits.tab_width));
-    Ok(Document { lines: count_lines(&text), text, truncated })
+    Ok(Document { lines: count_lines(&text), text, truncated, size: bytes.len() as u64 })
 }
 
 /// Decodes bytes the reader refused, for the user who asked to read them as text: invalid UTF-8 becomes U+FFFD, and
@@ -88,7 +91,7 @@ pub fn decode_lossy(bytes: &[u8], limits: Limits) -> Document {
         })
         .collect();
     let text = display_text(&pictured).replace('\t', &" ".repeat(limits.tab_width));
-    Document { lines: count_lines(&text), text, truncated }
+    Document { lines: count_lines(&text), text, truncated, size: bytes.len() as u64 }
 }
 
 /// The cut moves back over continuation bytes (`10xxxxxx`), so the last character is whole.

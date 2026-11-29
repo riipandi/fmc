@@ -77,6 +77,19 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
     // A keypress can move the reader; the position it moves to is laid out by the next frame.
     repaint_after_layout(cx.app(), model, ui);
     let body = changes::body_shows(&m);
+    // A visual range ends with the key that leaves it: Esc and a file action mark it, and a second `V` drops it.
+    if folder::visual_active(&m) && !folder::keeps_visual(action) {
+        if action == Action::Visual {
+            folder::cancel_visual(&mut m);
+        } else {
+            folder::commit_visual(&mut m);
+        }
+        if matches!(action, Action::Escape | Action::Visual) {
+            paint(cx.app(), &mut m, &mut ui.borrow_mut());
+            return;
+        }
+    }
+    let table = m.table_focus();
     match action {
         Action::Quit => return cx.quit(),
         Action::Help => reader::toggle_keys(&mut m, &ui.borrow()),
@@ -105,7 +118,14 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
         }
         Action::Escape if m.shown.shows_keys() => reader::close_keys(&mut m, &ui.borrow()),
         // Tab moves to the reader only when it shows a document; an empty reader cannot take focus.
-        Action::SwitchPane if m.focus == Focus::List && m.shown.has_document() => m.focus = Focus::Reader,
+        Action::SwitchPane if m.focus == Focus::List && (m.shown.has_document() || m.selected_folder()) => {
+            m.focus = Focus::Reader;
+            // Auto-preview lists a folder only while the list has focus, so a folder not yet shown lists now.
+            let selected = m.browser.selected().to_path_buf();
+            if m.selected_folder() && m.shown.folder().is_none_or(|folder| folder.path != selected) {
+                folder::list(&mut m, selected);
+            }
+        }
         Action::Escape if m.focus == Focus::Reader && search::dismiss(&mut m) => {}
         Action::Escape if m.compact() && m.pages.top() != Page::Files => pages::back(&mut m, &ui.borrow()),
         // Esc in the list drops a copy or cut; with nothing to drop it is the list's own Esc.
@@ -190,19 +210,28 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
         Action::Search if m.focus == Focus::Reader && (m.shown.text().is_some() || m.shown.is_hex()) => {
             search::start(&mut m)
         }
+        // The folder table's own keys: Enter, `h`, the visual range, and the marks of its rows.
+        Action::Toggle if table => folder::enter(&mut m),
+        Action::Collapse if table => folder::parent(&mut m),
+        Action::Visual if table => folder::start_visual(&mut m),
+        Action::SelectAll if table => folder::select_all(&mut m),
+        Action::InvertMarks if table => folder::invert_marks(&mut m),
+        Action::Sort(sort) if table => folder::sort(&mut m, sort),
         Action::Find if m.focus == Focus::List => find::start(&mut m),
-        Action::ContextMenu if m.focus == Focus::List && m.changes.is_none() => write::open_menu(&mut m),
+        // The file actions act on the sidebar's row, or on the table's cursor row while the table has focus.
+        Action::ContextMenu if (m.focus == Focus::List || table) && m.changes.is_none() => write::open_menu(&mut m),
         Action::NewFile | Action::NewFolder | Action::Rename | Action::Duplicate | Action::Delete
-            if m.focus == Focus::List && m.changes.is_none() =>
+            if (m.focus == Focus::List || table) && m.changes.is_none() =>
         {
-            write::key(&mut m, &ui.borrow(), action)
+            write::key(cx.app(), &mut m, &ui.borrow(), action)
         }
-        Action::CopyFile | Action::CutFile if m.focus == Focus::List && m.changes.is_none() => {
+        Action::CopyFile | Action::CutFile if (m.focus == Focus::List || table) && m.changes.is_none() => {
             write::take(&mut m, action == Action::CutFile)
         }
-        Action::PasteFile if m.focus == Focus::List && m.changes.is_none() => write::paste(&mut m),
+        Action::PasteFile if (m.focus == Focus::List || table) && m.changes.is_none() => write::paste(&mut m),
+        Action::ToggleMark if table => folder::toggle_mark(&mut m),
         Action::ToggleMark if m.focus == Focus::List && m.changes.is_none() => tree::toggle_mark(&mut m),
-        Action::ClearMarks if m.focus == Focus::List && m.changes.is_none() => m.browser.clear_marks(),
+        Action::ClearMarks if (m.focus == Focus::List || table) && m.changes.is_none() => m.browser.clear_marks(),
         Action::NextMatch | Action::PreviousMatch if m.focus == Focus::Reader => {
             search::step(&mut m, &ui.borrow(), action == Action::NextMatch)
         }

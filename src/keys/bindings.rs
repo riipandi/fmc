@@ -4,6 +4,7 @@
 
 use super::Action::{self, *};
 use super::Key;
+use crate::explorer::folder::{Sort, SortBy};
 
 /// Where a binding applies: the screen and focus the parser is in (`parser.rs` `active`). The names are the keymap
 /// file's, so they are a public list.
@@ -20,6 +21,9 @@ pub enum Context {
     ChangesList,
     /// The changes body (changes screen, reader focus).
     ChangesReader,
+    /// The folder table (Browse screen, reader focus, a folder selected or shown). Its rows come before the reader's,
+    /// which still apply to the table's keys they do not bind. Since v0.18.0.
+    Table,
 }
 
 impl Context {
@@ -31,6 +35,7 @@ impl Context {
             Context::Changes => "changes",
             Context::ChangesList => "changes_list",
             Context::ChangesReader => "changes_reader",
+            Context::Table => "table",
         }
     }
 
@@ -239,6 +244,17 @@ pub const ACTION_NAMES: &[(&str, Action)] = &[
     ("paste_file", PasteFile),
     ("toggle_mark", ToggleMark),
     ("clear_marks", ClearMarks),
+    ("visual", Visual),
+    ("select_all", SelectAll),
+    ("invert_marks", InvertMarks),
+    ("sort_name", Action::Sort(Sort { by: SortBy::Name, desc: false })),
+    ("sort_name_desc", Action::Sort(Sort { by: SortBy::Name, desc: true })),
+    ("sort_size", Action::Sort(Sort { by: SortBy::Size, desc: false })),
+    ("sort_size_desc", Action::Sort(Sort { by: SortBy::Size, desc: true })),
+    ("sort_modified", Action::Sort(Sort { by: SortBy::Modified, desc: false })),
+    ("sort_modified_desc", Action::Sort(Sort { by: SortBy::Modified, desc: true })),
+    ("sort_extension", Action::Sort(Sort { by: SortBy::Extension, desc: false })),
+    ("sort_extension_desc", Action::Sort(Sort { by: SortBy::Extension, desc: true })),
     ("open_default", OpenDefault),
     ("open_in_editor", OpenInEditor),
     ("reveal_in_finder", RevealInFinder),
@@ -250,6 +266,8 @@ pub const ACTION_NAMES: &[(&str, Action)] = &[
     ("focus_diff", FocusDiff),
     ("scroll_down", Scroll(1)),
     ("scroll_up", Scroll(-1)),
+    ("scroll_down_five", Scroll(5)),
+    ("scroll_up_five", Scroll(-5)),
     ("pan_left", Pan(-4)),
     ("pan_right", Pan(4)),
     ("page_down", Page(1)),
@@ -366,6 +384,54 @@ pub const DEFAULTS: &[(Context, &str, Option<bool>, Action)] = &[
     (Context::Browse, "up", ANY, Move(-1)),
     (Context::Browse, "pagedown", ANY, MovePage(1)),
     (Context::Browse, "pageup", ANY, MovePage(-1)),
+    // The folder table: its own keys come before the reader's, so `j` moves the table's row and `h` shows the folder
+    // above. A shifted key comes before its plain row, as in the tree.
+    (Context::Table, "shift-down", ANY, Scroll(5)),
+    (Context::Table, "shift-up", ANY, Scroll(-5)),
+    (Context::Table, "J", ANY, Scroll(5)),
+    (Context::Table, "K", ANY, Scroll(-5)),
+    (Context::Table, "j", ANY, Scroll(1)),
+    (Context::Table, "down", ANY, Scroll(1)),
+    (Context::Table, "k", ANY, Scroll(-1)),
+    (Context::Table, "up", ANY, Scroll(-1)),
+    (Context::Table, "ctrl-d", ANY, HalfPage(1)),
+    (Context::Table, "ctrl-u", ANY, HalfPage(-1)),
+    (Context::Table, "space", ANY, ContextMenu),
+    (Context::Table, "a", ANY, NewFile),
+    (Context::Table, "A", ANY, NewFolder),
+    (Context::Table, "r", ANY, Rename),
+    (Context::Table, "R", ANY, Duplicate),
+    (Context::Table, "D", ANY, Delete),
+    (Context::Table, "delete", ANY, Delete),
+    (Context::Table, "c", ANY, CopyFile),
+    (Context::Table, "x", ANY, CutFile),
+    (Context::Table, "v", ANY, PasteFile),
+    (Context::Table, "s", ANY, ToggleMark),
+    (Context::Table, "S", ANY, ClearMarks),
+    (Context::Table, "pagedown", ANY, Page(1)),
+    (Context::Table, "B", ANY, Page(-1)),
+    (Context::Table, "b", ANY, Page(-1)),
+    (Context::Table, "pageup", ANY, Page(-1)),
+    (Context::Table, "G", ANY, Bottom),
+    (Context::Table, "g", ANY, Top),
+    (Context::Table, "home", ANY, Top),
+    (Context::Table, "end", ANY, Bottom),
+    (Context::Table, "enter", ANY, Toggle),
+    (Context::Table, "h", ANY, Collapse),
+    (Context::Table, "H", ANY, Collapse),
+    (Context::Table, "left", ANY, Collapse),
+    (Context::Table, "backspace", ANY, Collapse),
+    (Context::Table, "V", ANY, Visual),
+    (Context::Table, "ctrl-a", ANY, SelectAll),
+    (Context::Table, "ctrl-r", ANY, InvertMarks),
+    (Context::Table, ", n", ANY, Action::Sort(Sort { by: SortBy::Name, desc: false })),
+    (Context::Table, ", N", ANY, Action::Sort(Sort { by: SortBy::Name, desc: true })),
+    (Context::Table, ", s", ANY, Action::Sort(Sort { by: SortBy::Size, desc: false })),
+    (Context::Table, ", S", ANY, Action::Sort(Sort { by: SortBy::Size, desc: true })),
+    (Context::Table, ", m", ANY, Action::Sort(Sort { by: SortBy::Modified, desc: false })),
+    (Context::Table, ", M", ANY, Action::Sort(Sort { by: SortBy::Modified, desc: true })),
+    (Context::Table, ", e", ANY, Action::Sort(Sort { by: SortBy::Extension, desc: false })),
+    (Context::Table, ", E", ANY, Action::Sort(Sort { by: SortBy::Extension, desc: true })),
     // The reader of a file: its scroll keys, then the keys only a file the browser shows takes.
     (Context::Reader, "ctrl-d", ANY, HalfPage(1)),
     (Context::Reader, "ctrl-u", ANY, HalfPage(-1)),
@@ -463,7 +529,8 @@ pub fn default_bindings() -> Vec<Binding> {
         .iter()
         .map(|(context, keys, typing, action)| Binding {
             context: *context,
-            keys: vec![Chord::parse(keys).expect("a default key parses")],
+            // A space separates the keys of a sequence, such as the comma and the letter of a sort.
+            keys: keys.split(' ').map(|chord| Chord::parse(chord).expect("a default key parses")).collect(),
             typing: *typing,
             action: *action,
             user: false,

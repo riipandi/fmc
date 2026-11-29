@@ -32,6 +32,8 @@ pub struct State {
     pub previewing: bool,
     /// A find or search prompt is open: `Ctrl+o` and `Alt+i` are left to it.
     pub typing: bool,
+    /// The folder table has focus: the reader pane shows a folder, or is about to while it lists. Since v0.18.0.
+    pub table: bool,
 }
 
 /// The parser's answer for one key.
@@ -184,5 +186,6 @@ fn active(context: Context, state: State) -> bool {
         Context::Changes => !browse,
         Context::ChangesList => !browse && !reader,
         Context::ChangesReader => !browse && reader,
+        Context::Table => browse && state.table,
     }
 }

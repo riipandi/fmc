@@ -149,6 +149,9 @@ pub fn launched(m: &mut Model, done: &str, result: &Result<(), String>) {
 /// The target of `o`, `O`, and `E`: the selected row in the tree, or the shown file in the reader. The key page is
 /// a reader with no file, so it has no target.
 fn target(m: &Model) -> Option<PathBuf> {
+    if m.table_focus() {
+        return super::folder::cursor_path(m);
+    }
     match m.focus {
         Focus::List => m.browser.selected_entry().map(|entry| entry.path),
         Focus::Reader => m.shown.path().map(Path::to_path_buf),

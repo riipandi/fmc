@@ -52,6 +52,7 @@ fn snapshot(m: &Model) -> State {
         diff_all_files: Some(!m.diff_options.one_file),
         dotfiles: Some(m.browser.dotfiles()),
         find_mode: Some(m.matching),
+        folder_sort: Some(m.folder_sort),
     }
 }
 
@@ -69,6 +70,7 @@ pub fn start(m: &mut Model, loaded: Loaded, root: &Path) {
     m.diff_options.one_file = remembered.diff_all_files.map_or(m.diff_options.one_file, |all| !all);
     m.browser.set_dotfiles(remembered.dotfiles.unwrap_or(m.browser.dotfiles()));
     m.matching = remembered.find_mode.unwrap_or(m.matching);
+    m.folder_sort = remembered.folder_sort.unwrap_or(m.folder_sort);
     m.saves.path = loaded.path;
     m.saves.root = key;
     m.saves.seen = snapshot(m);

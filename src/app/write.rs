@@ -8,6 +8,7 @@ use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
+use fmc::explorer::relative;
 use fmc::explorer::{Entry, Kind};
 use fmc::keys::Action;
 use fmc::overlay::{Dialog, Item, Menu, Overlay};
@@ -32,6 +33,8 @@ pub enum Act {
     Open,
     OpenWith,
     Reveal,
+    CopyRelative,
+    CopyFull,
     Editor,
     NewFile,
     NewFolder,
@@ -50,6 +53,8 @@ impl Act {
             Act::Open => "o",
             Act::OpenWith => "O",
             Act::Reveal => "E",
+            Act::CopyRelative => "",
+            Act::CopyFull => "y",
             Act::Editor => "e",
             Act::NewFile => "a",
             Act::NewFolder => "A",
@@ -65,7 +70,7 @@ impl Act {
     /// The menu's groups: opening, creating, changing an entry, and deleting. A rule separates them.
     fn group(self) -> u8 {
         match self {
-            Act::Open | Act::OpenWith | Act::Reveal | Act::Editor => 0,
+            Act::Open | Act::OpenWith | Act::Reveal | Act::CopyRelative | Act::CopyFull | Act::Editor => 0,
             Act::NewFile | Act::NewFolder => 1,
             Act::Delete => 3,
             _ => 2,
@@ -145,6 +150,12 @@ pub enum Task {
     },
 }
 
+/// The entry a file action acts on: the table's cursor row while the table has focus, else the sidebar's selected row.
+/// Since v0.18.0.
+pub fn target(m: &Model) -> Option<Entry> {
+    if m.table_focus() { folder::cursor_entry(m) } else { m.browser.selected_entry() }
+}
+
 /// The menu's rows: New file and New folder always, the entry's acts when a row is selected, and Paste when the
 /// clipboard holds something (its target is the selected folder, or the root). Copy, Cut, and Paste name how many
 /// entries they take.
@@ -155,6 +166,8 @@ fn menu_rows(row: bool, clipped: usize, acted: usize) -> Vec<(Act, String, bool)
             (Act::Open, "Open".into(), true),
             (Act::OpenWith, "Open With…".into(), true),
             (Act::Reveal, format!("Show in {}", fmc::settings::FILE_MANAGER_NAME), true),
+            (Act::CopyRelative, "Copy Relative Path".into(), true),
+            (Act::CopyFull, "Copy Full Path".into(), true),
         ]);
     } else {
         rows.push((Act::Editor, "Open Folder in Editor".into(), true));
@@ -187,6 +200,9 @@ pub fn open_menu(m: &mut Model) {
 
 /// The cell the context menu opens at: the selected row's cell in the list.
 pub fn anchor(m: &Model) -> (u16, u16) {
+    if let Some(line) = folder::cursor_line(m) {
+        return (2, line);
+    }
     let row = m.browser.selected_index().saturating_sub(m.browser.top());
     (2, LIST_TOP + row as u16)
 }
@@ -194,7 +210,7 @@ pub fn anchor(m: &Model) -> (u16, u16) {
 /// A right-click on a row, or `Space`: the context menu at `cell`.
 pub fn open_menu_at(m: &mut Model, cell: (u16, u16)) {
     let clipped = m.clipboard.as_ref().map_or(0, |clip| clip.paths.len());
-    let rows = menu_rows(m.browser.selected_entry().is_some(), clipped, acted_on(m).len());
+    let rows = menu_rows(target(m).is_some(), clipped, acted_on(m).len());
     let items = rows
         .iter()
         .enumerate()
@@ -212,7 +228,7 @@ pub fn open_menu_at(m: &mut Model, cell: (u16, u16)) {
 }
 
 /// `a`, `A`, `r`, `D`, and Delete on the tree.
-pub fn key(m: &mut Model, ui: &Ui, action: Action) {
+pub fn key(app: &App, m: &mut Model, ui: &Ui, action: Action) {
     let act = match action {
         Action::NewFile => Act::NewFile,
         Action::NewFolder => Act::NewFolder,
@@ -221,13 +237,13 @@ pub fn key(m: &mut Model, ui: &Ui, action: Action) {
         Action::Delete => Act::Delete,
         _ => return,
     };
-    start(m, ui, act);
+    start(app, m, ui, act);
 }
 
-/// Carries out an act on the selected row, or on the root when no row is selected. A dialog opens where it needs a name
+/// Carries out an act on the target row, or on the root when no row is selected. A dialog opens where it needs a name
 /// or a confirmation.
-pub fn start(m: &mut Model, ui: &Ui, act: Act) {
-    let entry = m.browser.selected_entry();
+pub fn start(app: &App, m: &mut Model, ui: &Ui, act: Act) {
+    let entry = target(m);
     match act {
         Act::NewFile | Act::NewFolder => {
             let folder = act == Act::NewFolder;
@@ -252,6 +268,7 @@ pub fn start(m: &mut Model, ui: &Ui, act: Act) {
             let dialog = Dialog::new("Rename", "Give it a new name.", true, &["Cancel", "OK"], 1);
             let name = name.to_owned();
             ask(m, ui, Task::Rename { path: entry.path }, dialog, &name);
+            caret_before_extension(ui, &name);
         }
         Act::Delete => {
             let paths = acted_paths(m);
@@ -310,6 +327,8 @@ pub fn start(m: &mut Model, ui: &Ui, act: Act) {
                 Dialog::new("Duplicate", "Name the copy. It goes in the same folder.", true, &["Cancel", "OK"], 1);
             ask(m, ui, Task::Duplicate { source: entry.path, dir }, dialog, &copy);
         }
+        Act::CopyRelative => copy_paths(app, m, true),
+        Act::CopyFull => copy_paths(app, m, false),
         Act::Open => open::default_app(m),
         Act::OpenWith => open::with(m),
         Act::Reveal => open::reveal(m),
@@ -317,6 +336,47 @@ pub fn start(m: &mut Model, ui: &Ui, act: Act) {
         Act::Copy => take(m, false),
         Act::Cut => take(m, true),
         Act::Paste => paste(m),
+    }
+}
+
+/// The copy-path rows: the marked entries' paths, or the target's, one per line in the tree's order. A path is the
+/// browsed folder's relative path, with `/`, or the full path fmc shows, not resolved through links. Both go through
+/// the clipboard `y` uses, and the footer says what was copied. Since v0.18.0.
+fn copy_paths(app: &App, m: &mut Model, relative_to_root: bool) {
+    let Some((text, count)) = path_text(m, relative_to_root) else {
+        return refuse(m, "Nothing to copy: no row is selected.");
+    };
+    let summary = if count == 1 { "Copied path.".to_owned() } else { format!("Copied {count} paths.") };
+    m.message = Some(if app.copy_to_clipboard(&text) {
+        Message { text: summary, error: false }
+    } else {
+        Message { text: super::scroll::COPY_FAILED.into(), error: true }
+    });
+}
+
+/// The text the copy-path rows copy, with the number of paths in it: the target's path, or the marked entries' paths in
+/// the tree's order, one per line. `None` when nothing is targeted. Since v0.18.0.
+pub fn path_text(m: &Model, relative_to_root: bool) -> Option<(String, usize)> {
+    let mut paths = acted_paths(m);
+    if paths.is_empty() {
+        return None;
+    }
+    let rows = m.browser.tree.rows();
+    paths.sort_by_key(|path| rows.iter().position(|row| row.entry.path == *path).unwrap_or(usize::MAX));
+    let root = m.browser.tree.root();
+    let lines: Vec<String> = paths
+        .iter()
+        .map(|path| if relative_to_root { relative(root, path) } else { path.to_string_lossy().into_owned() })
+        .collect();
+    Some((lines.join("\n"), lines.len()))
+}
+
+/// Puts the rename caret before the extension, so a typed name replaces the stem and keeps `.ext`. A name with no
+/// extension, or a dot-file, keeps the caret at the end. Since v0.18.0.
+fn caret_before_extension(ui: &Ui, name: &str) {
+    let Some(dot) = name.rfind('.').filter(|&dot| dot > 0) else { return };
+    for _ in 0..name[dot..].chars().count() {
+        ui.overlay.dialog.field.perform(EditorAction::MoveLeft);
     }
 }
 
@@ -330,7 +390,7 @@ fn acted_on(m: &Model) -> Vec<(PathBuf, (u64, u64))> {
 fn acted_paths(m: &Model) -> Vec<PathBuf> {
     let marked = m.browser.targets();
     if marked.is_empty() {
-        return m.browser.selected_entry().map(|entry| entry.path).into_iter().collect();
+        return target(m).map(|entry| entry.path).into_iter().collect();
     }
     marked
 }
@@ -363,7 +423,8 @@ pub fn paste(m: &mut Model) {
         return;
     }
     let root = m.browser.tree.root().to_path_buf();
-    let into = target_folder(m, m.browser.selected_entry().as_ref());
+    let entry = target(m);
+    let into = target_folder(m, entry.as_ref());
     let items: Vec<(PathBuf, (u64, u64))> = clip
         .paths
         .iter()
@@ -471,7 +532,7 @@ fn end(m: &mut Model, bulk: Bulk, error: Option<String>) {
     }
     tree::refresh_marks(m);
     match bulk.reveal {
-        Some(target) => tree::relist_to(m, bulk.folder, target),
+        Some(target) => relist_to(m, bulk.folder, target),
         None => relist_shown(m, bulk.folder),
     }
 }
@@ -490,7 +551,18 @@ fn stopped(bulk: &Bulk, error: &str) -> String {
 }
 
 /// Lists a folder again if the tree shows it open: a listing of a closed folder would open it.
+/// Lists a folder again after a write and reveals the entry the write made. The sidebar reveals it, and a table that
+/// shows the folder puts its cursor on it. Since v0.18.0.
+fn relist_to(m: &mut Model, folder: PathBuf, target: PathBuf) {
+    if let Some(name) = target.file_name() {
+        m.folder_cursors.insert(folder.clone(), name.to_string_lossy().into_owned());
+    }
+    folder::relist_if_shown(m, &folder);
+    tree::relist_to(m, folder, target);
+}
+
 fn relist_shown(m: &mut Model, folder: PathBuf) {
+    folder::relist_if_shown(m, &folder);
     if m.browser.tree.is_expanded(&folder) {
         tree::list(m, folder);
     }
@@ -508,7 +580,7 @@ pub fn pick(app: &App, m: &mut Model, ui: &Ui, index: usize) {
         Some(Task::Menu(acts)) => {
             overlay::close(app, m);
             if let Some(act) = acts.get(index) {
-                start(m, ui, *act);
+                start(app, m, ui, *act);
             }
         }
         Some(Task::Open(picker)) => {
@@ -554,7 +626,7 @@ fn submit(app: &App, m: &mut Model, ui: &Ui, task: Task, index: usize) {
     match done {
         Ok((folder, target)) => {
             overlay::close(app, m);
-            tree::relist_to(m, folder, target);
+            relist_to(m, folder, target);
             tree::refresh_marks(m);
         }
         Err(error) => {
@@ -674,6 +746,9 @@ fn parent_of(path: &Path, root: &Path) -> PathBuf {
 /// The row a delete selects: the row after the entry and the rows under it, or the row before the entry
 /// when it was the last.
 fn successor(m: &Model) -> Option<PathBuf> {
+    if m.table_focus() {
+        return folder::successor(m);
+    }
     let rows = m.browser.tree.rows();
     let at = m.browser.selected_index();
     let depth = rows.get(at)?.depth;

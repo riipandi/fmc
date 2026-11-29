@@ -56,6 +56,9 @@ pub fn motion(m: &Model, scroller: &Viewer, action: Action) {
 /// The path `y` copies when nothing is selected: the changes screen's selected file, else the document the reader
 /// shows, or else the list's entry.
 pub fn current_path(m: &Model) -> Option<PathBuf> {
+    if m.table_focus() {
+        return super::folder::cursor_path(m);
+    }
     if changes::body_shows(m) || (m.changes.is_some() && m.focus == Focus::List) {
         return changes::selected_path(m);
     }

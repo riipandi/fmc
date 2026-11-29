@@ -59,7 +59,7 @@ pub fn row_segments(
     } else if ignored {
         p.ignored
     } else {
-        icon_color(row.entry, folder, p)
+        icon_color(folder, row.entry.kind == Kind::Link, &extension(row.entry), p)
     };
     let bar = match (marked, selected) {
         (true, _) => Seg::new("✓", p.accent_soft),
@@ -73,7 +73,10 @@ pub fn row_segments(
     segments.push(Seg::new(marker, if selected { p.accent } else { p.dim }));
     // The plain set draws no glyph: the folder marker above is the row's whole icon, and it takes the same two columns.
     if icons == Icons::Nerd {
-        segments.push(Seg::new(format!("{} ", icon(row.entry, folder, row.expanded)), glyph_fg));
+        segments.push(Seg::new(
+            format!("{} ", icon(folder, row.expanded, row.entry.kind == Kind::Link, &extension(row.entry))),
+            glyph_fg,
+        ));
     }
     // A finder row names the file first and its folder after it, dimmed, so a cut row keeps the name.
     let (parent, label) = match row.entry.name.rsplit_once('/') {
@@ -129,7 +132,11 @@ fn hit_segments(entry: &Entry, line: usize, snippet: &Snippet, selected: bool, i
         None => (None, entry.name.as_str()),
     };
     let name_fg = if selected { p.accent } else { p.text };
-    let glyph = if icons == Icons::Nerd { format!("{} ", icon(entry, false, false)) } else { String::new() };
+    let glyph = if icons == Icons::Nerd {
+        format!("{} ", icon(false, false, entry.kind == Kind::Link, &extension(entry)))
+    } else {
+        String::new()
+    };
     let name = Seg::new(format!("{glyph}{}", display_label(name)), name_fg);
     let mut segments =
         vec![Seg::new(if selected { "▎" } else { " " }, p.accent), if selected { name.bold() } else { name }];
@@ -143,15 +150,16 @@ fn hit_segments(entry: &Entry, line: usize, snippet: &Snippet, selected: bool, i
     segments
 }
 
-/// The Nerd Font glyph for a row: a folder's open or closed icon, a link's, or one by the file's extension.
-fn icon(entry: &Entry, folder: bool, expanded: bool) -> &'static str {
+/// The Nerd Font glyph of an entry: a folder's open or closed icon, a link's, or one by the file's extension. The folder
+/// table draws the same glyphs for its rows. Since v0.18.0.
+pub fn icon(folder: bool, expanded: bool, link: bool, extension: &str) -> &'static str {
     if folder {
         return if expanded { "\u{f07c}" } else { "\u{f07b}" };
     }
-    if entry.kind == Kind::Link {
+    if link {
         return "\u{f0c1}";
     }
-    match extension(entry).as_str() {
+    match extension {
         "js" | "mjs" | "cjs" => "\u{e74e}",
         "ts" | "mts" | "cts" => "\u{e628}",
         "jsx" | "tsx" => "\u{e7ba}",
@@ -169,15 +177,15 @@ fn icon(entry: &Entry, folder: bool, expanded: bool) -> &'static str {
     }
 }
 
-/// The icon's color: a folder's, a link's, or one by the file's extension.
-fn icon_color(entry: &Entry, folder: bool, p: &Palette) -> Hex {
+/// The icon's color: a folder's, a link's, or one by the file's extension. Since v0.18.0.
+pub fn icon_color(folder: bool, link: bool, extension: &str, p: &Palette) -> Hex {
     if folder {
         return p.folder;
     }
-    if entry.kind == Kind::Link {
+    if link {
         return p.accent_soft;
     }
-    match extension(entry).as_str() {
+    match extension {
         "ts" | "mts" | "cts" | "tsx" | "jsx" | "go" | "css" => p.syntax.function,
         "js" | "mjs" | "cjs" | "json" | "yaml" | "yml" | "toml" | "zig" => p.syntax.constant,
         "md" | "mdx" => p.accent_soft,

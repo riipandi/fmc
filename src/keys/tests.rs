@@ -1,10 +1,17 @@
 use super::*;
 
-const TREE: State =
-    State { screen: Screen::Browse, focus: Focus::List, reader_ready: true, previewing: false, typing: false };
+const TREE: State = State {
+    screen: Screen::Browse,
+    focus: Focus::List,
+    reader_ready: true,
+    previewing: false,
+    typing: false,
+    table: false,
+};
 const READER: State = State { focus: Focus::Reader, ..TREE };
 const CHANGES: State = State { screen: Screen::Changes, ..TREE };
 const DIFF_BODY: State = State { screen: Screen::Changes, focus: Focus::Reader, ..TREE };
+const TABLE: State = State { table: true, ..READER };
 
 /// A key as OpenTUI Core reports it: `G` is name `g` with Shift; `^d` is Ctrl+d; `M-i` is Alt+i.
 fn key(spec: &str) -> Key<'_> {
@@ -31,6 +38,7 @@ fn key(spec: &str) -> Key<'_> {
                 "J" => "j",
                 "K" => "k",
                 "Q" => "q",
+                "V" => "v",
                 "A" => "a",
                 "D" => "d",
                 "E" => "e",
@@ -248,6 +256,7 @@ fn every_documented_key_is_bound() {
     for (title, rows) in KEY_SECTIONS {
         let state = match *title {
             "Reader" => READER,
+            "Table" => TABLE,
             "Changes" => CHANGES,
             _ => TREE,
         };
@@ -263,6 +272,7 @@ fn every_documented_key_is_bound() {
                     "Ctrl+." => vec!["^.".into()],
                     "Ctrl+," => vec!["^,".into()],
                     "Enter" => vec!["enter".into()],
+                    t if t.len() == 2 && t.starts_with(',') => vec![",".into(), t[1..].to_string()],
                     "Backspace" => vec!["backspace".into()],
                     "Delete" => vec!["delete".into()],
                     "Tab" => vec!["tab".into()],
@@ -279,6 +289,32 @@ fn every_documented_key_is_bound() {
             }
         }
     }
+}
+
+/// The folder table's keys: its own rows come first, so `j` moves its row and `h` shows the folder above, and the
+/// reader's file keys still apply to it.
+#[test]
+fn table_keys_move_the_table_and_shadow_the_reader() {
+    assert_eq!(last(&["j"], TABLE), Step::Done(Action::Scroll(1)));
+    assert_eq!(last(&["J"], TABLE), Step::Done(Action::Scroll(5)));
+    assert_eq!(last(&["enter"], TABLE), Step::Done(Action::Toggle));
+    assert_eq!(last(&["h"], TABLE), Step::Done(Action::Collapse));
+    assert_eq!(last(&["G"], TABLE), Step::Done(Action::Bottom));
+    assert_eq!(last(&["^d"], TABLE), Step::Done(Action::HalfPage(1)));
+    assert_eq!(last(&["V"], TABLE), Step::Done(Action::Visual));
+    assert_eq!(last(&["^a"], TABLE), Step::Done(Action::SelectAll));
+    assert_eq!(last(&["^r"], TABLE), Step::Done(Action::InvertMarks));
+    assert_eq!(last(&["o"], TABLE), Step::Done(Action::OpenDefault), "a file key still applies to the table");
+}
+
+/// The table's keys are its own: the list and a file's reader do not take them.
+#[test]
+fn the_table_keys_are_not_the_lists_or_a_files_reader() {
+    assert_eq!(last(&["V"], TREE), Step::Bad);
+    assert_eq!(last(&["^a"], READER), Step::Bad);
+    assert_eq!(last(&["enter"], READER), Step::Done(Action::OpenImage), "a file's reader keeps Enter");
+    assert_eq!(last(&["h"], READER), Step::Done(Action::Pan(-4)));
+    assert_eq!(last(&["j"], TREE), Step::Done(Action::Move(1)));
 }
 
 /// The Keys page comes from the key table: every row is in it, one table per section.

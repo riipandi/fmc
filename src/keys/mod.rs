@@ -8,6 +8,7 @@ mod parser;
 pub use keymap::{Keymap, Parsed};
 pub use parser::{Focus, Parser, Screen, State, Step};
 
+use crate::explorer::folder::Sort;
 use bindings::{Context, display_sequence};
 
 /// One key press, named as OpenTUI Core names it: `name` is the lowercase key (`g`, `return`, `pagedown`), `text`
@@ -96,6 +97,14 @@ pub enum Action {
     ToggleMark,
     /// `S` in the tree: clears every mark.
     ClearMarks,
+    /// `V` in the folder table: starts a range of rows from the cursor, or ends the range and marks it. Since v0.18.0.
+    Visual,
+    /// `Ctrl+a` in the folder table: marks every row. Since v0.18.0.
+    SelectAll,
+    /// `Ctrl+r` in the folder table: inverts the marks of its rows. Since v0.18.0.
+    InvertMarks,
+    /// `,` and a letter in the folder table: orders its rows by a column, reversed for a capital. Since v0.18.0.
+    Sort(Sort),
     /// `o` on a tree row or in the reader: opens the row, or the shown file, with the default app.
     OpenDefault,
     /// `O` in the tree or the reader: lists the apps for the row or the shown file, and picks one.
@@ -152,6 +161,26 @@ pub const KEY_SECTIONS: &[(&str, &[KeyRow])] = &[
             ("/", "find a file by name; Tab: text in files; Ctrl+F: fuzzy on or off"),
             ("p", "auto-preview on or off"),
             ("Ctrl+← →", "resize the list, or drag its edge"),
+        ],
+    ),
+    (
+        "Table",
+        &[
+            ("j k ↑ ↓", "move the selected row"),
+            ("gg G", "top / bottom"),
+            ("b ^d ^u", "page / half a page"),
+            ("Enter", "open the file in the reader; show the folder in the table"),
+            ("h ← Backspace", "show the folder above, not above the browsed folder"),
+            ("V", "select a range of rows: Esc or Tab marks it; a second V drops it"),
+            ("^a", "mark every row"),
+            ("^r", "invert the marks of the rows"),
+            (",n ,s ,m ,e", "sort by name, size, modified, or extension; a capital reverses it"),
+            ("a A r R", "new file, new folder, rename, duplicate"),
+            ("D delete", "move the marked rows, or the row, to the Trash"),
+            ("c x v", "copy, cut, and paste the marked rows, or the row"),
+            ("s S", "mark the row and move down; clear the marks"),
+            ("space", "context menu for the row"),
+            ("o e E O", "open the row in its app, the editor, the file manager, or a picked app"),
         ],
     ),
     (
@@ -255,6 +284,13 @@ const ROW_ACTIONS: &[(&str, &str, &[Action])] = &[
     ("Browse", "[ ]", &[Action::Jump(-1), Action::Jump(1)]),
     ("Browse", "gg G", &[Action::Top, Action::Bottom]),
     ("Browse", "Ctrl+← →", &[Action::Resize(-1), Action::Resize(1)]),
+    ("Table", "j k ↑ ↓", &[Action::Scroll(1), Action::Scroll(-1)]),
+    ("Table", "gg G", &[Action::Top, Action::Bottom]),
+    ("Table", "Enter", &[Action::Toggle]),
+    ("Table", "h ← Backspace", &[Action::Collapse]),
+    ("Table", "V", &[Action::Visual]),
+    ("Table", "^a", &[Action::SelectAll]),
+    ("Table", "^r", &[Action::InvertMarks]),
     ("Files", "space", &[Action::ContextMenu]),
     ("Files", "a", &[Action::NewFile]),
     ("Files", "A", &[Action::NewFolder]),
@@ -310,6 +346,7 @@ fn section_title(context: Context) -> &'static str {
         Context::Everywhere => "Everywhere",
         Context::Browse => "Browse",
         Context::Reader => "Reader",
+        Context::Table => "Table",
         Context::Changes | Context::ChangesList | Context::ChangesReader => "Changes",
     }
 }

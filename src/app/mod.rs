@@ -484,6 +484,7 @@ fn paint(app: &App, m: &mut Model, ui: &mut Ui) {
         pending: m.parser.pending_count(),
         selection: app.selected_text().is_some(),
         sidebar_hidden: !layout::shown(m, columns),
+        table: m.table_focus(),
         page: m.pages.top(),
         editing,
         // The marks are the tree's: the finder and the changes screen show none.

@@ -2,7 +2,108 @@
 //! formatting of each cell and the fitting of the columns to a width. The listing itself is I/O and lives in
 //! `services/fs.rs`; the owner and group names come from `services/users.rs`. Since v0.16.0.
 
+use std::path::Path;
+
 use crate::reader::binary::format_size;
+
+use super::natural;
+
+/// The cells before the first column's text: the reader's text inset, which the table's name starts after. Since v0.18.0.
+pub const INSET: usize = 2;
+
+/// The cells after the last column, so the rule and the summary end short of the pane's edge. Since v0.18.0.
+pub const RIGHT: usize = 1;
+
+/// The cells between two columns, and between the name and the first column. Since v0.18.0.
+pub const GAP: usize = 2;
+
+/// What the folder table sorts its rows by. The names are the ones `folder_sort` keeps in the state file. Since v0.18.0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum SortBy {
+    #[default]
+    Name,
+    Size,
+    Modified,
+    Extension,
+}
+
+impl SortBy {
+    /// The column's name in the state file. Since v0.18.0.
+    pub fn name(self) -> &'static str {
+        match self {
+            SortBy::Name => "name",
+            SortBy::Size => "size",
+            SortBy::Modified => "modified",
+            SortBy::Extension => "extension",
+        }
+    }
+
+    /// The column a name in the state file names. Since v0.18.0.
+    pub fn named(value: &str) -> Option<Self> {
+        [SortBy::Name, SortBy::Size, SortBy::Modified, SortBy::Extension].into_iter().find(|by| by.name() == value)
+    }
+}
+
+/// The table's order: its column, and whether it runs in reverse. Since v0.18.0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct Sort {
+    pub by: SortBy,
+    pub desc: bool,
+}
+
+impl Sort {
+    /// The state file's text for the order: the column's name, and ` desc` when it runs in reverse. Since v0.18.0.
+    pub fn text(self) -> String {
+        if self.desc { format!("{} desc", self.by.name()) } else { self.by.name().into() }
+    }
+
+    /// The order a state file's text names, or `None` for any other text. Since v0.18.0.
+    pub fn parse(text: &str) -> Option<Self> {
+        let mut words = text.split(' ');
+        let by = SortBy::named(words.next()?)?;
+        let desc = match words.next() {
+            None => false,
+            Some("desc") => true,
+            Some(_) => return None,
+        };
+        words.next().is_none().then_some(Self { by, desc })
+    }
+
+    /// Whether the header of `column` marks this order: `None` is the name column. The extension sort marks the kind
+    /// column, which shows each file's extension. Since v0.18.0.
+    pub fn marks(self, column: Option<Column>) -> bool {
+        match column {
+            None => self.by == SortBy::Name,
+            Some(column) => match self.by {
+                SortBy::Name => false,
+                SortBy::Size => column == Column::Size,
+                SortBy::Modified => column == Column::Modified,
+                SortBy::Extension => column == Column::Kind,
+            },
+        }
+    }
+}
+
+/// Orders rows for the table: folders first, then the column in its order (reversed when `desc`), then the name. The
+/// name order is natural (`scroll-2` before `scroll-10`), as the folder table's names read. Since v0.18.0.
+pub fn sort_rows(rows: &mut [Row], sort: Sort) {
+    rows.sort_by(|left, right| {
+        let folders = right.is_folder().cmp(&left.is_folder());
+        let key = match sort.by {
+            SortBy::Name => natural(&left.name, &right.name),
+            SortBy::Size => left.size.unwrap_or(0).cmp(&right.size.unwrap_or(0)),
+            SortBy::Modified => left.modified.secs.cmp(&right.modified.secs),
+            SortBy::Extension => extension(&left.name).cmp(&extension(&right.name)),
+        };
+        let key = if sort.desc { key.reverse() } else { key };
+        folders.then(key).then_with(|| natural(&left.name, &right.name))
+    });
+}
+
+/// A name's lowercase extension, or an empty text. Since v0.18.0.
+fn extension(name: &str) -> String {
+    Path::new(name).extension().map_or_else(String::new, |ext| ext.to_string_lossy().to_lowercase())
+}
 
 /// The most entries a folder's `items` counts: a folder past a thousand shows `1000+`. Since v0.16.0.
 pub const ITEMS_CAP: usize = 1001;
@@ -88,6 +189,11 @@ impl Row {
     /// Whether the row is a folder, by its file type (a link to one is not). Since v0.16.0.
     pub fn is_folder(&self) -> bool {
         self.mode & 0o170000 == 0o040000
+    }
+
+    /// Whether the row is a symbolic link, by its file type. Since v0.18.0.
+    pub fn is_link(&self) -> bool {
+        self.mode & 0o170000 == 0o120000
     }
 }
 
@@ -176,13 +282,15 @@ pub fn column_widths(columns: &[Column], rows: &[Row]) -> Vec<usize> {
         .collect()
 }
 
-/// How many of the leading columns fit a row `width` cells wide. Each column takes its entry of `widths` and one cell
-/// before it; the name keeps at least `NAME_MIN` cells, so columns drop from the end until it does. Since v0.16.0.
+/// How many of the leading columns fit a row `width` cells wide. Each column takes its entry of `widths` and a gap
+/// before it, and the inset and right padding are not used; the name keeps at least `NAME_MIN` cells, so columns drop
+/// from the end until it does. Since v0.16.0.
 pub fn fit(widths: &[usize], width: usize) -> usize {
+    let width = width.saturating_sub(INSET + RIGHT);
     let mut used = 0;
     let mut kept = 0;
     for &column in widths {
-        used += column + 1;
+        used += column + GAP;
         if width.saturating_sub(used) < NAME_MIN {
             break;
         }
@@ -195,6 +303,22 @@ pub fn fit(widths: &[usize], width: usize) -> usize {
 pub fn fitted(columns: &[Column], rows: &[Row], width: usize) -> Vec<Column> {
     let kept = fit(&column_widths(columns, rows), width);
     columns[..kept].to_vec()
+}
+
+/// The summary under the rows: `N folders · M files · <size of the files>`, with `K hidden` when the noise list or the
+/// dotfiles choice hid entries. A link and any other entry count as files, and the size is each file's own `lstat`
+/// size, not a sum over folders. Since v0.18.0.
+pub fn summary(rows: &[Row], hidden: usize) -> String {
+    let folders = rows.iter().filter(|row| row.is_folder()).count();
+    let files = rows.len() - folders;
+    let bytes: u64 = rows.iter().filter(|row| !row.is_folder()).filter_map(|row| row.size).sum();
+    let noun = |count: usize, one: &str, many: &str| format!("{count} {}", if count == 1 { one } else { many });
+    let mut text =
+        format!("{} · {} · {}", noun(folders, "folder", "folders"), noun(files, "file", "files"), format_size(bytes));
+    if hidden > 0 {
+        text.push_str(&format!(" · {hidden} hidden"));
+    }
+    text
 }
 
 #[cfg(test)]

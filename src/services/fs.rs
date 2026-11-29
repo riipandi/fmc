@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 use std::time::SystemTime;
 
-use fmc::explorer::folder::{ITEMS_CAP, Modified, Row};
+use fmc::explorer::folder::{ITEMS_CAP, Modified, Row, Sort, sort_rows};
 use fmc::explorer::{Entry, Kind, is_dotfile, is_noise, sort_entries};
 use fmc::reader::document::{self, Document};
 use fmc::reader::image;
@@ -96,7 +96,9 @@ pub fn reread(path: &Path, shown: &str, settings: &Settings) -> Reread {
 fn read(path: &Path, metadata: &fs::Metadata, settings: &Settings) -> Result<Opened, String> {
     let limits = settings.limits();
     match document::decode(&read_capped(path, limits.max_bytes)?, limits) {
-        Ok(document) => Ok(Opened::Text { document, stamp: stamp(metadata) }),
+        Ok(document) => {
+            Ok(Opened::Text { document: Document { size: metadata.len(), ..document }, stamp: stamp(metadata) })
+        }
         Err(refusal) => Ok(Opened::Binary { size: metadata.len(), refusal }),
     }
 }
@@ -118,7 +120,8 @@ pub fn open_lossy(path: &Path, settings: &Settings) -> Result<Opened, String> {
     }
     let limits = settings.limits();
     let bytes = read_capped(path, limits.max_bytes)?;
-    Ok(Opened::Lossy { document: document::decode_lossy(&bytes, limits), size: metadata.len() })
+    let document = Document { size: metadata.len(), ..document::decode_lossy(&bytes, limits) };
+    Ok(Opened::Lossy { document, size: metadata.len() })
 }
 
 /// Reads an image up to the cap and reads its header. A format the decoder does not report, or a header it cannot
@@ -161,11 +164,18 @@ pub fn list(path: &Path, loop_parents: &[PathBuf], settings: &Settings) -> Resul
 
 /// A folder's entries with the noise dropped, in directory order. A link stays a link: a folder is not followed.
 pub fn read_entries(path: &Path, settings: &Settings) -> Result<Vec<Entry>, String> {
+    read_counted(path, settings).map(|(entries, _)| entries)
+}
+
+/// The entries of a folder, and how many the noise list hid. Since v0.18.0.
+fn read_counted(path: &Path, settings: &Settings) -> Result<(Vec<Entry>, usize), String> {
     let mut entries = Vec::new();
+    let mut hidden = 0;
     for dirent in fs::read_dir(path).map_err(|error| describe(&error, "scandir", Some(path)))? {
         let dirent = dirent.map_err(|error| describe(&error, "scandir", Some(path)))?;
         let name = dirent.file_name().to_string_lossy().into_owned();
         if is_noise(&name, &settings.hidden_names) {
+            hidden += 1;
             continue;
         }
         let file_type = dirent.file_type().map_err(|error| describe(&error, "lstat", Some(&dirent.path())))?;
@@ -180,7 +190,15 @@ pub fn read_entries(path: &Path, settings: &Settings) -> Result<Vec<Entry>, Stri
         };
         entries.push(Entry { name, path: dirent.path(), kind });
     }
-    Ok(entries)
+    Ok((entries, hidden))
+}
+
+/// A folder's listing for the folder view: its rows, and how many entries the noise list and the dotfiles choice hid.
+/// Since v0.18.0.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Listing {
+    pub rows: Vec<Row>,
+    pub hidden: usize,
 }
 
 /// A folder's rows for the folder view, in the tree's order: folders first, then names in collation order. The noise
@@ -192,14 +210,16 @@ pub fn folder_rows(
     settings: &Settings,
     dotfiles: bool,
     counted: Range<usize>,
-) -> Result<Vec<Row>, String> {
-    let mut entries = read_entries(path, settings)?;
+    sort: Sort,
+) -> Result<Listing, String> {
+    let (mut entries, mut hidden) = read_counted(path, settings)?;
     if !dotfiles {
+        let before = entries.len();
         entries.retain(|entry| !is_dotfile(&entry.name));
+        hidden += before - entries.len();
     }
-    sort_entries(&mut entries);
     let mut rows = Vec::with_capacity(entries.len());
-    for (index, entry) in entries.iter().enumerate() {
+    for entry in &entries {
         // An entry that vanished since the read is left out; the next listing shows it gone.
         let Ok(metadata) = fs::symlink_metadata(&entry.path) else { continue };
         let folder = metadata.is_dir();
@@ -212,11 +232,6 @@ pub fn folder_rows(
         } else {
             "other".to_string()
         };
-        let items = if folder && counted.contains(&index) {
-            counted_items(&entry.path, &metadata, settings, dotfiles)
-        } else {
-            None
-        };
         rows.push(Row {
             name: entry.name.clone(),
             kind,
@@ -225,10 +240,21 @@ pub fn folder_rows(
             mode: metadata.mode(),
             owner: users::owner(metadata.uid()),
             group: users::group(metadata.gid()),
-            items,
+            items: None,
         });
     }
-    Ok(rows)
+    // The order comes first, so the folders the first screen counts are the ones it shows.
+    sort_rows(&mut rows, sort);
+    for (index, row) in rows.iter_mut().enumerate() {
+        if !row.is_folder() || !counted.contains(&index) {
+            continue;
+        }
+        let child = path.join(&row.name);
+        if let Ok(metadata) = fs::symlink_metadata(&child) {
+            row.items = counted_items(&child, &metadata, settings, dotfiles);
+        }
+    }
+    Ok(Listing { rows, hidden })
 }
 
 /// A link's kind: `link → ` and where it points, or `link` when the target cannot be read.

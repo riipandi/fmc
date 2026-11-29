@@ -107,6 +107,7 @@ fn facts_drop_in_the_footer_order() {
         root: "/hogwarts/library/restricted-section/spells.md".into(),
         document: Some(DocumentInfo::Text {
             lines: 120,
+            size: "4.2 KB".into(),
             language: "Markdown".into(),
             truncated: false,
             rendered: Some(false),
@@ -115,9 +116,9 @@ fn facts_drop_in_the_footer_order() {
         ..FooterState::default()
     };
     let (_, right, _) = state.render(160, &DARK, &chars);
-    assert_eq!(plain(&right), "120 lines · Markdown · UTF-8 · Top");
+    assert_eq!(plain(&right), "4.2 KB · 120 lines · Markdown · UTF-8 · Top");
     let (_, right, _) = state.render(50, &DARK, &chars);
-    assert_eq!(plain(&right), "120 lines · Top");
+    assert_eq!(plain(&right), "4.2 KB · 120 lines · Top");
 }
 
 #[test]
@@ -230,7 +231,13 @@ fn a_hidden_sidebar_hint_survives_a_phone_width() {
     let state = FooterState {
         pane: Pane::Reader,
         sidebar_hidden: true,
-        document: Some(DocumentInfo::Text { lines: 18, language: "rust".into(), truncated: false, rendered: None }),
+        document: Some(DocumentInfo::Text {
+            lines: 18,
+            size: "4.2 KB".into(),
+            language: "rust".into(),
+            truncated: false,
+            rendered: None,
+        }),
         ..FooterState::default()
     };
     let (_, _, hints) = state.render(40, &DARK, &chars);
@@ -260,4 +267,36 @@ fn a_tap_finds_the_hint_under_its_cells() {
     let find = cells.iter().find(|(_, key)| *key == "/").expect("find is shown");
     assert_eq!(find.0.start, 25);
     assert_eq!(cells.last().map(|(_, key)| *key), Some("^q"), "quit is the last cell");
+}
+
+#[test]
+fn the_size_yields_to_a_notice_and_returns_when_it_clears() {
+    let state = FooterState {
+        root: "/hogwarts/library/restricted-section/spells.md".into(),
+        document: Some(DocumentInfo::Text {
+            lines: 3,
+            size: "4.2 KB".into(),
+            language: "markdown".into(),
+            truncated: false,
+            rendered: None,
+        }),
+        message: Some(Message { text: "Cannot open: outside the folder.".into(), error: true }),
+        ..FooterState::default()
+    };
+    let (left, right, _) = state.render(80, &DARK, &chars);
+    assert!(!plain(&right).contains("4.2 KB"), "{}", plain(&right));
+    assert!(plain(&left).contains("Cannot open: outside the folder."), "{}", plain(&left));
+    let state = FooterState { message: None, ..state };
+    let (_, right, _) = state.render(80, &DARK, &chars);
+    assert!(plain(&right).starts_with("4.2 KB · 3 lines"), "{}", plain(&right));
+}
+
+/// With the folder table focused, the footer's keys are the table's, not the reader's. Since v0.18.0.
+#[test]
+fn the_folder_table_has_its_own_hints() {
+    let table = Shown { table: true, open: true, ..Shown::default() };
+    let hints = hints_for(Mode::Browse, Pane::Reader, false, true, table);
+    assert!(hints.contains(&("V", "select")), "{hints:?}");
+    assert!(hints.contains(&("h", "up")), "{hints:?}");
+    assert!(!hints.contains(&("gg G", "top/bottom")), "the reader's hints are not the table's: {hints:?}");
 }
