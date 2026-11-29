@@ -42,10 +42,18 @@ fn help_prints_usage_and_points_to_the_keys() {
     let text = String::from_utf8(out).unwrap();
     // The keys are on the `?` page, not here.
     let expected = "fmc — a minimal terminal file manager\n\n\
-     Usage: fmc [file-or-directory]\n\n\
+     Usage: fmc [file-or-directory]\n\
+     \x20      fmc update [check|stable|canary] [--force]\n\n\
      Arguments:\n  \
        [file-or-directory]  The folder to browse, or a file to open in the reader.\n                       \
-       Defaults to the current folder.\n\n\
+       Defaults to the current folder. A folder named update\n                       \
+       opens as fmc ./update.\n\n\
+     Update:\n  \
+       check                Show the running build, how fmc was installed, and the\n                       \
+       newest stable and canary releases. The default.\n  \
+       stable               Install the newest stable release.\n  \
+       canary               Install the newest canary build.\n  \
+       --force              Allow an install older than the running build.\n\n\
      Options:\n  \
        -h, --help           Print this help.\n  \
        -v, --version        Print the version.\n\n\

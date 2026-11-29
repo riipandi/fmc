@@ -67,6 +67,21 @@ The archive unpacks into a folder of the same name. It holds the `fmc` binary, t
 
 A canary is a pre-release, `vX.Y.Z-canary.N`, built from each change to `main` that touches shipped code. Canaries carry only the archives. They have no packages, Homebrew formula, AUR package, or Nix flake.
 
+## Update
+
+`fmc update` shows the running version, how fmc was installed, and the newest stable and canary releases. `fmc update stable` and `fmc update canary` install one of them. What each does depends on how fmc was installed:
+
+| Installed by | `fmc update stable` | `fmc update canary` |
+| --- | --- | --- |
+| The install script, or an archive you unpacked | Downloads the archive and its checksum, checks both, and replaces the `fmc` file it runs from. Nothing changes if a check fails. | The same, for the newest canary. |
+| Homebrew | Runs `brew upgrade riipandi/tap/fmc` and shows its output. | Prints the install-script command with `--canary`, because the tap has no canary formula. |
+| Nix, `.deb`, `.rpm`, or the AUR | Prints the command for that tool. fmc does not change the install. | The same command. |
+| A source build | Prints the commands that rebuild it. | The same commands. |
+
+A file that is not writable is not replaced: fmc prints the reason and the install-script command to run instead. fmc never uses `sudo`. `--force` allows an install older than the one running, such as a stable release after a canary.
+
+GitHub allows 60 requests an hour from one address. A `GITHUB_TOKEN` in the environment raises that limit; fmc sends it to GitHub's API only.
+
 ## Linux notes
 
 - Opening a file in another app uses `xdg-open`, and the Open With list uses `gio mime`. Both come with a desktop. On a minimal system, install `xdg-utils` and `glib2`, or your distribution's `gio` package.

@@ -1,6 +1,6 @@
 # Rules
 
-updated: 2026-11-29T22:19:45+07:00
+updated: 2026-11-30T00:02:13+07:00
 
 The cross-area rules behind `AGENTS.md`. Rust code contracts: `rust.md`. Reasoning and decisions: `architecture.md`. Read the section a change touches before touching it.
 
@@ -24,12 +24,13 @@ The file-manager operations (plan-00012) are fmc's only writes to the user's fil
 - **fmc's remembered state is one entry per browsed folder in `meta/state.json`, written a second after the last change.** A save takes an exclusive lock on the config folder's `meta` folder, re-reads the file, and writes only the keys that changed since its last save, under its own folder, with mode 0600. `services::save_private` is the file's only writer (`architecture.md`, "A save takes one lock and writes only the keys it changed"). The settings file's write takes the same lock. A save whose folder cannot be locked goes ahead unlocked. A failed write is one footer notice per run.
 - **fmc's schema file is written at start, when it differs, and the `$schema` insert is the only other start write.** `meta/config.schema.json` in the config folder is fmc's own. At each start that opens the UI, `services/settings.rs` `ensure_schema` writes it through `save_atomic` when it is missing, unreadable, or differs from `settings::schema()`, and a failed write is a footer notice. A hand edit is overwritten (plan-00016, D1, D5, O2 (a)).
 - **Copy, move, duplicate, and Trash run on a worker, one item at a time.** A paste or a duplicate runs off the frame, and the footer says `copying` or `moving` while it runs, with `copying 2 of 5…` for several entries. The first error stops a run, and the marks clear only when every item landed (plan-00014, D7 and D13). Create and rename run inline, as one call each (D8). A Trash is a run too, since each one waits for Finder (plan-00014, D12). A duplicate checks its name first, so a taken name keeps its dialog open.
+- **fmc replaces its own executable only for a standalone install, in `fmc update stable` and `fmc update canary`.** The archive's SHA-256 must match the release's `.sha256`, the new build's `--version` must name the version asked for, and the new file is renamed over the running one (`services/update/install.rs`; `architecture.md`, "Decision: an update writes one file, the running executable, and only for a standalone install"). A package, Nix, Homebrew, or source install is never written: fmc prints the command for it.
 
 ## Launches
 
 fmc hands a file or folder to the platform's launcher through `services/launch.rs`, the only place that starts another app (plan-00017, D1 to D3; plan-00025, D4; `architecture.md`, "Approved deviation: files and folders open in other apps"). macOS uses `services/launch/macos.rs`; Linux uses `services/launch/linux.rs`; `cfg!` picks one, and both compile on every host.
 
-- **Programs, and only these.** macOS: `/usr/bin/open` for every launch and `/usr/bin/osascript` for the picker's app list. Linux: `xdg-open` for a file or folder, `gtk-launch` for a `.desktop` app, and `xdg-mime` and `gio mime` for the picker's list. Git stays the other subprocess (`services/git.rs`). Every program runs with argv only, never through a shell.
+- **Programs, and only these.** macOS: `/usr/bin/open` for every launch and `/usr/bin/osascript` for the picker's app list. Linux: `xdg-open` for a file or folder, `gtk-launch` for a `.desktop` app, and `xdg-mime` and `gio mime` for the picker's list. Git stays the other subprocess (`services/git.rs`). Every program runs with argv only, never through a shell. `fmc update` runs `tar`, `sha256sum` or `shasum`, the package queries `dpkg -S`, `rpm -qf`, and `pacman -Qo`, and `brew upgrade riipandi/tap/fmc`; `brew` alone runs with the terminal attached, so its output is shown (`architecture.md`, "Decision: `fmc update stable` on Homebrew runs `brew upgrade`").
 - **Stdio is decided per platform.** A macOS launch captures its output, so nothing reaches the terminal. A Linux launch sets stdio to null: a launched app keeps the stdio it is given, and a captured pipe would hold the worker until the app quits (`architecture.md`, "Linux launches").
 - **A path follows `--`, or is the last argument.** Every `open` call puts the target after `--`, so a name that starts with `-` is never read as a flag. The Linux programs take the target as their last argument, and fmc's paths are absolute where the launcher reads them as options (`std::path::absolute` for the MIME query).
 - **Paths are data.** The macOS app list comes from one constant script (`APPS_SCRIPT`), which reads its path from `argv[0]` and builds no script text from it. A value from `editor` or `open_with` reaches the launcher as one argument, `open -a` on macOS and `gtk-launch` or a program on Linux. Nothing a user types is parsed as code.
@@ -197,6 +198,29 @@ Decisions D8 and D10 of `plan-00028-folder-view-file-events.md`: file events rep
 
 `notify` brings `xxhash-rust` 0.8.21, which is BSL-1.0 and takes the second crate-scoped exception.
 
+### Approved for plan-00029 phase 2 (owner, 2026-11-29)
+
+Decision D4 of `plan-00029-self-update-more-grammars.md`: `fmc update` reads GitHub's release list over HTTPS. `ureq` is the client, built without its default features: rustls with the operating system's trust store, so a company root certificate works, and the ring provider passed in explicitly (`src/services/update/http.rs`). `rustls` is a direct dependency for that provider. Both are declared once in `Cargo.toml`; the lock gains 45 packages, and no existing version changes. The other options were rejected in `architecture.md`, "Decision: the update check uses ureq".
+
+| Crate | Version | Features | For |
+| --- | --- | --- | --- |
+| `ureq` | `3.5.2` | `default-features = false`, `rustls-no-provider`, `platform-verifier` | The GitHub client (`src/services/update/http.rs`); MIT OR Apache-2.0 |
+| `rustls` | `0.23.46` | `default-features = false`, `ring`, `std`, `tls12`, `logging` | The TLS provider ureq uses, passed in explicitly; Apache-2.0 OR ISC OR MIT (`ring` is Apache-2.0 AND ISC, which the gate allows) |
+
+### Approved for plan-00029 phase 4 (owner, 2026-11-29)
+
+Decision D9 of `plan-00029-self-update-more-grammars.md`: the seven parked grammars (RI-21) take the crates below, each pinned exactly and linked into the binary. Groovy is `0.6.0`, half the size of `0.7.0` under the same licence. The lock gains their packages and no existing version changes.
+
+| Crate | Version | Features | For |
+| --- | --- | --- | --- |
+| `tree-sitter-scala` | `=0.26.14` | default | Scala and `.sbt` (`queries/scala/`); MIT |
+| `tree-sitter-haskell` | `=0.24.1` | default | Haskell (`queries/haskell/`); MIT |
+| `tree-sitter-ocaml` | `=0.26.0` | default | OCaml, its `LANGUAGE_OCAML` only (`queries/ocaml/`); MIT |
+| `tree-sitter-objc` | `=3.0.2` | default | Objective-C and `.m`, `.mm` (`queries/objc/`); MIT |
+| `tree-sitter-r` | `=1.3.0` | default | R (`queries/r/`); MIT |
+| `tree-sitter-powershell` | `=0.26.6` | default | PowerShell and `.psd1` (`queries/powershell/`); MIT |
+| `dekobon-tree-sitter-groovy` | `=0.6.0` | default | Groovy, `.gradle`, and `Jenkinsfile` (`queries/groovy/`); Apache-2.0 OR MIT |
+
 ### Approved for later (owner, 2026-11-26)
 
 - `serde` (feature `derive`) and `serde_json`: persistent settings and themes (`roadmap-00001-post-parity.md`, RI-9 and RI-10). Not before plan-00001 closes.
@@ -216,6 +240,7 @@ Decisions D8 and D10 of `plan-00028-folder-view-file-events.md`: file events rep
 - `notify` (CC0-1.0) and `xxhash-rust` (BSL-1.0, `notify`'s dependency) are allowed by crate-scoped exceptions in `deny.toml` (`[[licenses.exceptions]]`, plan-00028 D10), and `about.toml` accepts both licences so the notices list them. Neither licence is on the global allow list: a third crate under either licence fails the gate.
 - The vendored grammars are `vendor/grammars/{vimdoc,luadoc,luap,just}/`: each has `src/parser.c` (and `scanner.c` for just), `src/tree_sitter/parser.h`, the repository's `LICENSE`, and a `SOURCE` file (the repository URL and the full commit). vimdoc and just are Apache-2.0; luadoc and luap are MIT. just's `Cargo.toml` says MIT, but its repository `LICENSE` file is Apache-2.0, and the `LICENSE` file is the licence. Their highlight queries (`src/ui/syntax/queries/{vimdoc,luadoc,luap,just}/`) carry the same `LICENSE`, and each query's header names the upstream file and each change. `cargo about` cannot see vendored C, so `about.hbs` lists these grammars by hand: the MIT texts in full, and the Apache-2.0 text through the Apache-2.0 entry the crates already produce.
 - The plan-00024 queries (`queries/{dockerfile,make,cmake,ini,properties,proto,nix,scss,vue}/`) are the grammar crates' own, each with its `LICENSE` beside it: the crate's file, or the upstream repository's where the archive ships none (make, properties, scss). `dockerfile/` also keeps `LICENSE-MIT-CamdenCheek`, the licence of the grammar the crate forks. `queries/graphql/` is nvim-treesitter's (`runtime/queries/graphql/highlights.scm` at 04f1788, Apache-2.0, with its `LICENSE`). `queries/vue/injections.scm` is adapted from the crate's (MIT), and `queries/dockerfile/injections.scm` is the crate's with one rule dropped. Each file's header names its source and every change. `queries/{gitignore,gitattributes,gitconfig,editorconfig}/` (plan-00024 phase 2) are the konomanoasa crates' own (MIT, with each crate's `LICENSE`). The plan-00024 phase 3 queries are the crates' own for csharp, ruby (the upstream `LICENSE`: the archive ships none), php, swift, and dart; `queries/kotlin/` is the crate's, which is based on nvim-treesitter's, so it carries both the crate's MIT `LICENSE` and nvim-treesitter's as `LICENSE.nvim-treesitter`; `queries/cpp/` is nvim-treesitter's c and cpp queries at 04f1788 (Apache-2.0, with its `LICENSE`); `queries/php/injections.scm` is adapted from the crate's two injection files (MIT).
+- The seven grammar folders (plan-00029 phase 4) are the crates' own for `queries/haskell/`, `queries/ocaml/`, `queries/r/`, and `queries/groovy/` (the crate's `LICENSE`, and for groovy `LICENSE-APACHE` and `LICENSE-MIT`, beside each query). `queries/scala/`, `queries/powershell/`, and `queries/objc/` are nvim-treesitter's (Apache-2.0, `runtime/queries/<language>/highlights.scm` at 04f1788) with its `LICENSE` beside each. Each file's header names every change.
 
 ## Sample data
 

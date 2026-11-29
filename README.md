@@ -64,7 +64,7 @@ With the install script, which picks the build for your system and checks its ch
 curl -fsSL https://raw.githubusercontent.com/riipandi/fmc/main/scripts/install.sh | bash
 ```
 
-Nix, `.deb` and `.rpm` packages, canary builds, and building from source are covered in [docs/install.md](docs/install.md).
+Nix, `.deb` and `.rpm` packages, canary builds, and building from source are covered in [docs/install.md](docs/install.md). `fmc update` shows the newest stable and canary releases and how fmc was installed; see [Update](docs/install.md#update).
 
 ## Quick start
 
