@@ -17,7 +17,7 @@ Commits on the branch so far:
 - `d00cc7d` phase 2: hover. A pointer shades the row under it in the folder table and in the sidebar (`hover_bg`), underlines a sortable header name, and shades the blank space below the rows; a motion selects and focuses nothing; a leave or a key clears it. The palette's unused `hover` role is replaced by `hover_bg` (derived as `bg` mixed 30% toward `sel`, optional role `hover_bg` in a theme file).
 - Phase 3 (this commit): the docs of both phases (`DESIGN.md`, `docs/usage.md`, `docs/configuration.md`, `docs/keymaps.md`, `CHANGELOG.md` under `[Unreleased]`), `architecture.md` records for D1 to D8 and one known gap, the agent docs (`rust.md` contracts, `shape.md`, `index.md`), and this handover.
 
-Tests: `just verify` green at 1327 passed, 2 skipped (the baseline was 1301). The Linux type-check (`cargo zigbuild --tests --target x86_64-unknown-linux-gnu.2.17`) has not run yet; it is a step before the push.
+Tests: `just verify` green at 1327 passed, 2 skipped (the baseline was 1301). The Linux type-check (`cargo zigbuild --tests --target x86_64-unknown-linux-gnu.2.17`) reached the link step and failed only there, on the missing Linux OpenTUI library, with no `error[E…]`.
 
 ## Live checks (Rex, new tabs, closed after)
 
@@ -28,11 +28,11 @@ Tests: `just verify` green at 1327 passed, 2 skipped (the baseline was 1301). Th
 - Light, 80 columns: the rule and the details use `border` and `dim`; the icon click works both ways; the shade is `#edf1fb`.
 - `mouse: false`: the emulator's tracking modes 1000, 1002, and 1003 stay unset, so no motion arrives. The injected SGR bytes do show a shade, because fmc parses them whatever the mode is; that is not the real path.
 
-## What stayed open
+## What is left
 
-- The screenshots: all seven `assets/screenshots/*.png` are re-shot after phase 3 with the same scenes as now, in one commit `docs(readme): screenshots follow the folder polish and the status bar`. The frame is `/tmp/fmc-readme-0-19/render/frame.py` (headless Chrome, 1728 px canvas, JetBrains Mono Nerd Font Mono). The scenes are the README's own: the hero is `src/main.rs` in a clean clone of the branch, so no change dots show.
-- The README acknowledgements line for yazi (`docs(readme): credit yazi`, README.md only).
-- The PR `fix: folder table polish, hover, and the sidebar toggle in the status bar`. Not merged, not released.
+- Done after phase 3: the seven README screenshots re-shot in `22c6b1f` (`docs(readme): screenshots follow the folder polish and the status bar`), with the 0.19.0 scenes: the hero is `src/main.rs` in a clean clone of `main`, the search and changes shots use the owner's 0.19.0 scratch repo, the table and bulk rename use the Harry Potter library, the Settings shot uses `tokyo-night`. The frame is `/tmp/fmc-readme-0-19/render/frame.py` (headless Chrome, 1728 px canvas) and the PNGs are quantised to 256 colours (about 80 to 130 KB each). The README credit for yazi is `8430a8e`, and `origin/main` (`8af7e6c`, the AGENTS.md routing change) is merged in `8694166`.
+- Differences from 0.19.0, for the owner to judge: the hero's path is under `/tmp/fmc-readme-1-19/fmc` rather than the owner's `~/Developer/...`; the search reads 117 matches (0.19.0: 118); the Markdown and folder shots have a 30-column sidebar at 120 columns (0.19.0's were narrower).
+- The PR `fix: folder table polish, hover, and the sidebar toggle in the status bar`: pushing and opening it are the last steps of this run. Not merged, not released.
 - The 0.19.1 release (`ship` skill, patch) waits for the owner.
 - The known gap: the compact tier has no page for a folder table (`app/pages.rs` `sync` counts documents only). Fixing it changes the page stack, so it needs the owner's decision.
 
@@ -53,4 +53,4 @@ Tests: `just verify` green at 1327 passed, 2 skipped (the baseline was 1301). Th
 - The hover shade is a whole-frame paint on a change of row (the menu's own pattern), not a two-row repaint.
 - Five bundled themes fall below 7:1 text on `hover_bg` and are listed as shortfalls.
 
-Suggested next: the screenshot commit and the README credit, the Linux type-check, the push, the PR; then the owner's review of the colours on a real terminal before the 0.19.1 release.
+Suggested next: the push and the PR (done in this run, see the plan's phase 4 note); then the owner's review of the colours and the screenshots on a real terminal, and the 0.19.1 release.

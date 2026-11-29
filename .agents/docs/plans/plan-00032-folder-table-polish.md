@@ -14,11 +14,11 @@ phases:
     - id: 3
       title: Docs sync, agent docs sync, ledger close, handover
       status: done
-      note: "Docs of both phases (DESIGN.md, usage, configuration, keymaps, CHANGELOG `[Unreleased]`), architecture records D1 to D8 and a known gap, rust.md contracts (hover, the table's chrome), shape.md, index.md, handover-00032. Commit: pending, see phase 4's note."
+      note: "Docs of both phases (DESIGN.md, usage, configuration, keymaps, CHANGELOG `[Unreleased]`), architecture records D1 to D8 and a known gap, rust.md contracts (hover, the table's chrome), shape.md, index.md, handover-00032. Commit 9fc8620."
     - id: 4
       title: Final validation and the 0.19.1 release
       status: in-progress
-      note: "Validation done on the branch: `just verify` green at 1327 passed; Linux check and the live runs in the phase notes; the screenshot re-shoot (all seven, one commit), the README credit, the push, and the PR follow. The release is not run: it waits for the owner's go-ahead after the PR. Mouse-off checked by the tracking modes (1000, 1002, 1003 unset)."
+      note: "Validation: `just verify` green at 1327 passed on the merged tree; the Linux check (`cargo zigbuild --tests --target x86_64-unknown-linux-gnu.2.17`) has no compiler error, only the link errors from the missing Linux OpenTUI library; the live runs are in the phase notes; mouse off checked by the tracking modes (1000, 1002, 1003 unset). The seven README shots re-shot with their 0.19.0 scenes (`22c6b1f`, the hero's path is under /tmp and the search has 117 matches, one fewer than 0.19.0); the README credit `8430a8e`; origin/main merged (`8694166`). The push and the PR follow. The release is not run: it waits for the owner's go-ahead after the PR."
 ---
 
 ## Polish the folder table and add hover — release 0.19.1
