@@ -10,6 +10,8 @@ use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 pub const LATEST: &str = "https://api.github.com/repos/riipandi/fmc/releases/latest";
 /// The newest 100 releases, where the canaries are.
 pub const RELEASES: &str = "https://api.github.com/repos/riipandi/fmc/releases?per_page=100";
+/// One commit, by sha or tag. Since v0.19.0.
+pub const COMMITS: &str = "https://api.github.com/repos/riipandi/fmc/commits";
 /// Where a release's archives and checksums are downloaded from; `{tag}` is the release's tag and `{file}` its name.
 pub const DOWNLOADS: &str = "https://github.com/riipandi/fmc/releases/download";
 

@@ -65,7 +65,8 @@ fn check_version(binary: &Path, version: &Version) -> Result<(), String> {
     command.arg("--version");
     let reported = capture(command, LIMIT, false, TIMEOUT)?.text;
     let expected = format!("fmc {version}");
-    if reported.trim() == expected {
+    // The line goes on with the target and the commit; the first two words are the name and the version.
+    if reported.split_whitespace().take(2).eq(expected.split_whitespace()) {
         Ok(())
     } else {
         Err(format!("The downloaded build reports {}, not {expected}, so nothing was changed.", reported.trim()))

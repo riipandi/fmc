@@ -18,7 +18,7 @@ fmc --help
 | `fmc update stable --force`, `fmc update canary --force` | Also installs a build older than the running one, such as a stable release after a canary. |
 | `fmc ./update` | Opens a folder named `update`. The word alone is the command. |
 | `fmc -h`, `fmc --help` | Prints the usage, the options, and where to find the keys, the settings, and these docs. Then it exits. It wins over everything else on the line. |
-| `fmc -v`, `fmc --version` | Prints `fmc` and its version, then exits. |
+| `fmc -v`, `fmc --version` | Prints `fmc`, its version, the platform, and the commit with its date (`fmc 0.19.0 darwin/arm64 (abc1234 2026-11-30)`), then exits. |
 
 fmc accepts one file or one folder. Any other word on the line is a path, even one that starts with `-`. The one exception is `update` as the first word, which is the command.
 

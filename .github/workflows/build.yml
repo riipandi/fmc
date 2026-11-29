@@ -192,7 +192,7 @@ jobs:
           else
             cargo build --release --locked --target "$TARGET"
           fi
-          test "$("target/$TARGET/release/fmc" --version)" = "fmc $VERSION"
+          case "$("target/$TARGET/release/fmc" --version)" in "fmc $VERSION "*) ;; *) exit 1 ;; esac
 
       - name: Check the glibc floor
         if: runner.os == 'Linux'

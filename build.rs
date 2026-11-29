@@ -15,4 +15,32 @@ fn main() {
         build.compile(&format!("vendored_{name}"));
     }
     println!("cargo:rerun-if-changed=build.rs");
+    build_identity();
+}
+
+// `fmc --version` names the target, the commit, and its date. CI may pass the commit in `BUILD_GIT_SHA`; otherwise git
+// is asked, and a build outside a checkout names neither.
+fn build_identity() {
+    println!("cargo:rerun-if-env-changed=BUILD_GIT_SHA");
+    // HEAD names the branch, so a new commit changes the branch's ref file, not HEAD.
+    let refs = git(&["symbolic-ref", "-q", "HEAD"]).into_iter().chain(["HEAD".to_string(), "packed-refs".to_string()]);
+    for name in refs {
+        if let Some(path) = git(&["rev-parse", "--git-path", &name]) {
+            println!("cargo:rerun-if-changed={path}");
+        }
+    }
+    let target = std::env::var("TARGET").unwrap_or_default();
+    println!("cargo:rustc-env=FMC_BUILD_TARGET={target}");
+    let sha = std::env::var("BUILD_GIT_SHA").ok().filter(|sha| !sha.is_empty()).or_else(|| git(&["rev-parse", "HEAD"]));
+    if let Some(sha) = sha {
+        let date = git(&["show", "-s", "--format=%cs", &sha]).unwrap_or_default();
+        println!("cargo:rustc-env=FMC_GIT_SHA={}", &sha[..sha.len().min(7)]);
+        println!("cargo:rustc-env=FMC_COMMIT_DATE={date}");
+    }
+}
+
+fn git(args: &[&str]) -> Option<String> {
+    let output = std::process::Command::new("git").args(args).output().ok()?;
+    let text = String::from_utf8(output.stdout).ok()?.trim().to_string();
+    (output.status.success() && !text.is_empty()).then_some(text)
 }
