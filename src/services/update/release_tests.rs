@@ -1,4 +1,4 @@
-use super::{archive, latest, newest_canary, target, versions};
+use super::{archive, latest, newest_canary, versions};
 use crate::services::update::version::Version;
 
 const LIST: &str = r#"[
@@ -51,5 +51,5 @@ fn an_archive_is_named_for_its_version_and_target() {
 #[test]
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 fn an_apple_silicon_build_names_its_target() {
-    assert_eq!(target(), Some("aarch64-apple-darwin"));
+    assert_eq!(super::target(), Some("aarch64-apple-darwin"));
 }
