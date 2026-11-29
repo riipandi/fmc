@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-11-29
+
+Settings gain nine more options, and the choices fmc remembers are now kept for each folder you browse.
+
 ### Added
 
 - Settings for more of fmc's behaviour, in `settings.json`: `hidden_names` (names the file list hides in every folder), `diff_context` and `diff_context_wide` (lines of context in the changes view), `tab_width` (spaces a tab takes in the reader), `images` (pictures in the rendered Markdown view), `icons` (`plain` for a terminal without a Nerd Font), `mouse` (mouse tracking, read at start), `max_text_size` (how many MiB of a text file the reader shows), and `poll_seconds` (how often the open folder is checked). Most of them are on the Settings page, which applies each change at once; see [Configuration](docs/configuration.md).
@@ -240,7 +244,8 @@ These differ from Scouter v0.3.4, which a Scouter user will notice. `docs/parity
 - The changes screen opens on one file's diff. `a` stacks all files.
 - `?` shows the key list in the reader, not as a card over the panes.
 
-[Unreleased]: https://github.com/riipandi/fmc/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/riipandi/fmc/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/riipandi/fmc/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/riipandi/fmc/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/riipandi/fmc/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/riipandi/fmc/compare/v0.10.0...v0.11.0
