@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The folder table ends with a summary line: the number of folders and files, the size of the files, and how many entries the dotfiles choice or the noise list hides.
+- The footer shows the open file's size before its line count. While a notice shows, the size is left out.
+
+### Changed
+
+- The folder table has the reader's text inset before its name, two cells between columns, a dim header over a thin rule, and right-aligned size and items columns. Each row has the tree's icon and colour, and an ignored entry is dimmed. At 80 columns the table keeps fewer columns than before.
+
 ## [0.16.0] - 2026-11-29
 
 A selected folder shows its contents as a table in the reader, with the columns you choose in `settings.json`, and the tree, the git marks, and the open file refresh on file events instead of a two-second poll.

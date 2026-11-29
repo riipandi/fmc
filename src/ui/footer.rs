@@ -25,6 +25,8 @@ const MIN_LOCATION_COLUMNS: usize = 16;
 pub enum DocumentInfo {
     Text {
         lines: usize,
+        /// The file's size as the reader formats it (`4.2 KB`), shown before the line count. Since v0.18.0.
+        size: String,
         language: String,
         truncated: bool,
         rendered: Option<bool>,
@@ -261,8 +263,9 @@ impl FooterState {
                 facts.push(Fact { key: "size", segments: muted(size.clone()) });
                 facts.push(Fact { key: "language", segments: muted("binary".into()) });
             }
-            (Mode::Browse, Some(DocumentInfo::Text { lines, language, truncated, .. }), _) => {
+            (Mode::Browse, Some(DocumentInfo::Text { size, lines, language, truncated, .. }), _) => {
                 let plus = if *truncated { "+" } else { "" };
+                facts.push(Fact { key: "size", segments: muted(size.clone()) });
                 facts.push(Fact { key: "lines", segments: muted(format!("{lines}{plus} lines")) });
                 facts.push(Fact { key: "language", segments: muted(language.clone()) });
                 facts.push(Fact { key: "encoding", segments: muted("UTF-8".into()) });
@@ -287,6 +290,10 @@ impl FooterState {
 
     fn fit_facts(&self, columns: usize, p: &Palette, measure: Measure<'_>) -> Vec<Seg> {
         let mut facts = self.candidate_facts(p);
+        // A notice is read for its two seconds, and the size would cut its text, so the size yields to a notice. Since v0.18.0.
+        if self.message.is_some() {
+            facts.retain(|fact| fact.key != "size");
+        }
         let total = |facts: &[Fact]| -> usize {
             facts
                 .iter()

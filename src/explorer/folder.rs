@@ -4,6 +4,15 @@
 
 use crate::reader::binary::format_size;
 
+/// The cells before the first column's text: the reader's text inset, which the table's name starts after. Since v0.18.0.
+pub const INSET: usize = 2;
+
+/// The cells after the last column, so the rule and the summary end short of the pane's edge. Since v0.18.0.
+pub const RIGHT: usize = 1;
+
+/// The cells between two columns, and between the name and the first column. Since v0.18.0.
+pub const GAP: usize = 2;
+
 /// The most entries a folder's `items` counts: a folder past a thousand shows `1000+`. Since v0.16.0.
 pub const ITEMS_CAP: usize = 1001;
 
@@ -88,6 +97,11 @@ impl Row {
     /// Whether the row is a folder, by its file type (a link to one is not). Since v0.16.0.
     pub fn is_folder(&self) -> bool {
         self.mode & 0o170000 == 0o040000
+    }
+
+    /// Whether the row is a symbolic link, by its file type. Since v0.18.0.
+    pub fn is_link(&self) -> bool {
+        self.mode & 0o170000 == 0o120000
     }
 }
 
@@ -176,13 +190,15 @@ pub fn column_widths(columns: &[Column], rows: &[Row]) -> Vec<usize> {
         .collect()
 }
 
-/// How many of the leading columns fit a row `width` cells wide. Each column takes its entry of `widths` and one cell
-/// before it; the name keeps at least `NAME_MIN` cells, so columns drop from the end until it does. Since v0.16.0.
+/// How many of the leading columns fit a row `width` cells wide. Each column takes its entry of `widths` and a gap
+/// before it, and the inset and right padding are not used; the name keeps at least `NAME_MIN` cells, so columns drop
+/// from the end until it does. Since v0.16.0.
 pub fn fit(widths: &[usize], width: usize) -> usize {
+    let width = width.saturating_sub(INSET + RIGHT);
     let mut used = 0;
     let mut kept = 0;
     for &column in widths {
-        used += column + 1;
+        used += column + GAP;
         if width.saturating_sub(used) < NAME_MIN {
             break;
         }
@@ -195,6 +211,22 @@ pub fn fit(widths: &[usize], width: usize) -> usize {
 pub fn fitted(columns: &[Column], rows: &[Row], width: usize) -> Vec<Column> {
     let kept = fit(&column_widths(columns, rows), width);
     columns[..kept].to_vec()
+}
+
+/// The summary under the rows: `N folders · M files · <size of the files>`, with `K hidden` when the noise list or the
+/// dotfiles choice hid entries. A link and any other entry count as files, and the size is each file's own `lstat`
+/// size, not a sum over folders. Since v0.18.0.
+pub fn summary(rows: &[Row], hidden: usize) -> String {
+    let folders = rows.iter().filter(|row| row.is_folder()).count();
+    let files = rows.len() - folders;
+    let bytes: u64 = rows.iter().filter(|row| !row.is_folder()).filter_map(|row| row.size).sum();
+    let noun = |count: usize, one: &str, many: &str| format!("{count} {}", if count == 1 { one } else { many });
+    let mut text =
+        format!("{} · {} · {}", noun(folders, "folder", "folders"), noun(files, "file", "files"), format_size(bytes));
+    if hidden > 0 {
+        text.push_str(&format!(" · {hidden} hidden"));
+    }
+    text
 }
 
 #[cfg(test)]

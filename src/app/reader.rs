@@ -300,7 +300,7 @@ pub fn toggle_keys(m: &mut Model, ui: &Ui) {
         return close_keys(m, ui);
     }
     let text = key_page_markdown_with(m.parser.keymap());
-    let document = Document { lines: text.lines().count(), text, truncated: false };
+    let document = Document { lines: text.lines().count(), size: text.len() as u64, text, truncated: false };
     let back = Back {
         shown: std::mem::take(&mut m.shown),
         focus: m.focus,
@@ -414,6 +414,7 @@ pub fn footer_facts(
     if let Some((document, language, markdown)) = shown.text() {
         let info = DocumentInfo::Text {
             lines: document.lines,
+            size: format_size(document.size),
             language: language.unwrap_or("plain text").into(),
             truncated: document.truncated,
             rendered: markdown.map(|view| view.is_rendered()),
@@ -454,7 +455,7 @@ mod tests {
         let text = fmc::keys::key_page_markdown();
         let back = Back { shown: Shown::None, focus: Focus::List, scroll: (0.0, 0.0), search: None };
         let keys = Shown::Keys {
-            document: Document { lines: text.lines().count(), text, truncated: false },
+            document: Document { lines: text.lines().count(), size: text.len() as u64, text, truncated: false },
             markdown: View::Rendered,
             back: Box::new(back),
         };
@@ -467,7 +468,7 @@ mod tests {
 
     #[test]
     fn only_a_rendered_markdown_document_previews() {
-        let document = Document { text: "# Hogwarts\n".into(), lines: 1, truncated: false };
+        let document = Document { text: "# Hogwarts\n".into(), lines: 1, truncated: false, size: 11 };
         let shown = |markdown| Shown::Text {
             path: "a.md".into(),
             document: document.clone(),

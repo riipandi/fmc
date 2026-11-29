@@ -94,12 +94,13 @@ impl Browsing {
         matches!(self.model.borrow().shown, Shown::Folder(_))
     }
 
-    /// The table's header line: the line above its first row, which is the subfolder (folders come first).
+    /// The table's header line: two lines above its first row, which is the subfolder (folders come first), since the
+    /// rule sits between them.
     fn header(&self) -> String {
         let screen = self.screen();
         let lines: Vec<&str> = screen.lines().collect();
         let first = lines.iter().position(|line| line.contains("Gringotts/")).expect("the first row is the subfolder");
-        lines[first - 1].to_string()
+        lines[first - 2].to_string()
     }
 }
 
@@ -193,4 +194,23 @@ fn a_narrow_terminal_drops_columns_from_the_end() {
     let narrow = kept(80);
     assert!(narrow.len() < DEFAULT.len(), "a narrow pane drops some: {narrow:?}");
     assert_eq!(narrow, DEFAULT[..narrow.len()], "the columns it keeps are the first of the list");
+}
+
+#[test]
+fn the_summary_closes_the_table_with_its_counts_and_the_sizes_of_the_files() {
+    // The fixture holds one folder (Gringotts) and two files, `owls.txt` (7 bytes) and `Honeydukes.md` (13 bytes).
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.await_screen("1 folder · 2 files · 20 B");
+}
+
+#[test]
+fn the_footer_names_the_size_of_an_open_file_and_no_size_for_a_folder() {
+    let b = browsing(120, None, 0);
+    // `zz.txt` is the selection, and holds eight bytes.
+    b.app.press("return");
+    b.await_screen("8 B");
+    b.model.borrow_mut().focus = Focus::List;
+    b.select_hogsmeade();
+    assert!(!b.screen().contains("lines"), "a folder's table has no line count:\n{}", b.screen());
 }

@@ -2421,3 +2421,30 @@ Alternatives considered:
 - Dropping `notify` for a poll — rejected: see "Decision: file events replace the browse poll".
 
 Recorded 2026-11-29.
+
+### Decision: the folder table is inset, ruled, summed, and iconed as the tree is
+
+Context: the owner's screenshot (2026-11-29, a home folder about 200 columns wide) shows the table's name flush against the pane's left edge, the other columns packed at the right with one space between them, and no icons or colours. The owner asked for the table to look like the sidebar, for a summary line, and for the open file's size in the footer (plan-00030, D1 to D4).
+
+Decision (owner, 2026-11-29):
+
+- Spacing: the name starts after the reader's text inset (`explorer/folder.rs` `INSET`, two cells, the padding a document's text has). Each column has a gap of two cells before it, the table keeps one cell at its right (`RIGHT`), and the name takes the cells that remain. Size and items are right-aligned, their headers with them. The header is dim, and a thin rule in `border` sits under it.
+- Icons and colours: each row takes the tree's icon and colour for the same entry (`ui/tree.rs` `icon` and `icon_color`, now shared by both views). The plain set draws the folder marker `▸` for a folder and two blank cells for a file, so the names line up. An ignored entry dims its icon and name, as the tree does.
+- Summary: a dim line under the rows, `N folders · M files · <size of the files>`, with `· K hidden` when the noise list or the dotfiles choice hid entries (`explorer/folder.rs` `summary`). A link and any other entry count as files. The size is each file's own size, not a recursive one. The noise count comes from the listing (`services/fs.rs` `Listing`).
+- Footer: an open file's size, `4.2 KB` in the reader's units, before the line count.
+- A notice takes the size's place: while a notice shows, the footer leaves the size out. Without this the size cut the notice at 80 columns (`Cannot open: outside the f…`), and a notice is read for its two seconds. This is fmc's own rule, not the owner's; it is open to the owner's review (plan-00030, Phase 1 note).
+
+Consequences:
+
+- (positive) The table reads like the sidebar: the name has the same icon and colour, and the summary says what the folder holds.
+- (positive) The footer names a file's size without a key, in the units the reader uses.
+- (negative) The spacing costs cells. At 80 columns the table keeps git and size and drops modified, which the table kept before this record (the live run at 80 columns, 2026-11-29). A narrow pane shows fewer columns, as before, but one more is gone.
+- (negative) While a notice shows, the footer hides the size; it returns when the notice clears.
+
+Alternatives considered:
+
+- Keeping the table's cells packed and only adding icons — rejected: the owner asked for the padding and gaps too.
+- A pinned summary at the pane's bottom — rejected: the summary sits under the last visible row, so a short folder shows it as its last line, and a long one keeps it at the bottom.
+- Counting the noise list's hidden names from the tree's listing — rejected: the tree drops them at the read, so the table's listing reports them itself.
+
+Recorded 2026-11-29.

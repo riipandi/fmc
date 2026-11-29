@@ -62,7 +62,12 @@ fn a_folder_selection_is_read_for_its_table() {
     m.browser.select(Path::new("/hogwarts/hogsmeade"));
     m.preview_generation = 1;
     assert_eq!(due(&m, 1), Some(PathBuf::from("/hogwarts/hogsmeade")));
-    let table = crate::app::folder::Folder::new(Path::new("/hogwarts/hogsmeade"), 1, Vec::new(), Vec::new());
+    let table = crate::app::folder::Folder::new(
+        Path::new("/hogwarts/hogsmeade"),
+        1,
+        crate::services::fs::Listing { rows: Vec::new(), hidden: 0 },
+        Vec::new(),
+    );
     m.shown = reader::Shown::Folder(Box::new(table));
     assert_eq!(due(&m, 1), None, "a folder the table shows is not listed again");
 }

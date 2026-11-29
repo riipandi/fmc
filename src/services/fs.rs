@@ -96,7 +96,9 @@ pub fn reread(path: &Path, shown: &str, settings: &Settings) -> Reread {
 fn read(path: &Path, metadata: &fs::Metadata, settings: &Settings) -> Result<Opened, String> {
     let limits = settings.limits();
     match document::decode(&read_capped(path, limits.max_bytes)?, limits) {
-        Ok(document) => Ok(Opened::Text { document, stamp: stamp(metadata) }),
+        Ok(document) => {
+            Ok(Opened::Text { document: Document { size: metadata.len(), ..document }, stamp: stamp(metadata) })
+        }
         Err(refusal) => Ok(Opened::Binary { size: metadata.len(), refusal }),
     }
 }
@@ -118,7 +120,8 @@ pub fn open_lossy(path: &Path, settings: &Settings) -> Result<Opened, String> {
     }
     let limits = settings.limits();
     let bytes = read_capped(path, limits.max_bytes)?;
-    Ok(Opened::Lossy { document: document::decode_lossy(&bytes, limits), size: metadata.len() })
+    let document = Document { size: metadata.len(), ..document::decode_lossy(&bytes, limits) };
+    Ok(Opened::Lossy { document, size: metadata.len() })
 }
 
 /// Reads an image up to the cap and reads its header. A format the decoder does not report, or a header it cannot
@@ -161,11 +164,18 @@ pub fn list(path: &Path, loop_parents: &[PathBuf], settings: &Settings) -> Resul
 
 /// A folder's entries with the noise dropped, in directory order. A link stays a link: a folder is not followed.
 pub fn read_entries(path: &Path, settings: &Settings) -> Result<Vec<Entry>, String> {
+    read_counted(path, settings).map(|(entries, _)| entries)
+}
+
+/// The entries of a folder, and how many the noise list hid. Since v0.18.0.
+fn read_counted(path: &Path, settings: &Settings) -> Result<(Vec<Entry>, usize), String> {
     let mut entries = Vec::new();
+    let mut hidden = 0;
     for dirent in fs::read_dir(path).map_err(|error| describe(&error, "scandir", Some(path)))? {
         let dirent = dirent.map_err(|error| describe(&error, "scandir", Some(path)))?;
         let name = dirent.file_name().to_string_lossy().into_owned();
         if is_noise(&name, &settings.hidden_names) {
+            hidden += 1;
             continue;
         }
         let file_type = dirent.file_type().map_err(|error| describe(&error, "lstat", Some(&dirent.path())))?;
@@ -180,22 +190,27 @@ pub fn read_entries(path: &Path, settings: &Settings) -> Result<Vec<Entry>, Stri
         };
         entries.push(Entry { name, path: dirent.path(), kind });
     }
-    Ok(entries)
+    Ok((entries, hidden))
+}
+
+/// A folder's listing for the folder view: its rows, and how many entries the noise list and the dotfiles choice hid.
+/// Since v0.18.0.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Listing {
+    pub rows: Vec<Row>,
+    pub hidden: usize,
 }
 
 /// A folder's rows for the folder view, in the tree's order: folders first, then names in collation order. The noise
 /// and the `hidden_names` are dropped as the tree drops them, and the dotfiles unless `dotfiles` shows them. The folder
 /// is read once and each entry is `lstat`ed once. `items` is counted only for the rows whose position in that order
 /// `counted` holds, and it stops at `ITEMS_CAP`. Since v0.16.0.
-pub fn folder_rows(
-    path: &Path,
-    settings: &Settings,
-    dotfiles: bool,
-    counted: Range<usize>,
-) -> Result<Vec<Row>, String> {
-    let mut entries = read_entries(path, settings)?;
+pub fn folder_rows(path: &Path, settings: &Settings, dotfiles: bool, counted: Range<usize>) -> Result<Listing, String> {
+    let (mut entries, mut hidden) = read_counted(path, settings)?;
     if !dotfiles {
+        let before = entries.len();
         entries.retain(|entry| !is_dotfile(&entry.name));
+        hidden += before - entries.len();
     }
     sort_entries(&mut entries);
     let mut rows = Vec::with_capacity(entries.len());
@@ -228,7 +243,7 @@ pub fn folder_rows(
             items,
         });
     }
-    Ok(rows)
+    Ok(Listing { rows, hidden })
 }
 
 /// A link's kind: `link → ` and where it points, or `link` when the target cannot be read.

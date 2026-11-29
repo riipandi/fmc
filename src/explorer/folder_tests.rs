@@ -91,7 +91,9 @@ fn column_widths_take_the_widest_cell_or_the_header() {
 fn a_row_at_forty_columns_keeps_the_name_sixteen_cells() {
     let rows = sample();
     let columns = [Column::Size, Column::Modified, Column::Permissions, Column::Owner];
-    assert_eq!(fitted(&columns, &rows, 40), [Column::Size, Column::Modified]);
+    // Size takes 8 cells with its gap and modified 18 more; at 40 cells, less the inset and right cell, the name would
+    // keep 11 of them with modified, so modified drops.
+    assert_eq!(fitted(&columns, &rows, 40), [Column::Size]);
 }
 
 #[test]
@@ -110,7 +112,22 @@ fn a_row_at_a_hundred_columns_keeps_every_column() {
 
 #[test]
 fn a_name_keeps_its_minimum_before_a_column_fits() {
-    assert_eq!(fit(&[9], 25), 0, "fifteen cells would be left for the name");
-    assert_eq!(fit(&[9], 26), 1, "sixteen cells are left");
+    // The inset and the right cell take three, and a column takes its width and a gap of two.
+    assert_eq!(fit(&[9], 29), 0, "fifteen cells would be left for the name");
+    assert_eq!(fit(&[9], 30), 1, "sixteen cells are left");
     assert_eq!(fit(&[], 80), 0);
+}
+
+#[test]
+fn the_summary_counts_folders_and_files_and_sums_the_files() {
+    // The sample's files are 1,280 and 2,048 bytes: 3.3 KB in the binary units the reader uses.
+    assert_eq!(summary(&sample(), 0), "2 folders · 2 files · 3.3 KB");
+    assert_eq!(summary(&sample(), 1), "2 folders · 2 files · 3.3 KB · 1 hidden");
+}
+
+#[test]
+fn the_summary_is_singular_for_one_and_says_zero_for_none() {
+    let folder = row("Hogwarts", "folder", None, 0o040755, "dumbledore", None);
+    assert_eq!(summary(&[folder], 0), "1 folder · 0 files · 0 B");
+    assert_eq!(summary(&[], 0), "0 folders · 0 files · 0 B");
 }

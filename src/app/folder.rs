@@ -5,7 +5,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use fmc::explorer::folder::{Column, Row, column_widths, fit, items_text};
+use fmc::explorer::folder::{Column, Row, column_widths, fit, items_text, summary};
 use fmc::explorer::relative;
 use fmc::keys::Action;
 use fmc::reader::motion::{HALF_PAGE, PAGE};
@@ -25,6 +25,8 @@ pub struct Folder {
     /// The listing's generation (`Model::folder_generation`), which the workers' answers carry.
     pub generation: u64,
     pub rows: Vec<Row>,
+    /// The entries the listing hid (the noise list and the dotfiles choice), which the summary counts.
+    pub hidden: usize,
     /// The columns the listing was made with, in display order, and each one's width over the rows.
     columns: Vec<Column>,
     widths: Vec<usize>,
@@ -36,9 +38,19 @@ pub struct Folder {
 }
 
 impl Folder {
-    pub fn new(path: &Path, generation: u64, rows: Vec<Row>, columns: Vec<Column>) -> Self {
-        let widths = column_widths(&columns, &rows);
-        Self { path: path.to_path_buf(), generation, rows, columns, widths, top: 0, viewport: 0, asked: HashSet::new() }
+    pub fn new(path: &Path, generation: u64, listing: fs::Listing, columns: Vec<Column>) -> Self {
+        let widths = column_widths(&columns, &listing.rows);
+        Self {
+            path: path.to_path_buf(),
+            generation,
+            rows: listing.rows,
+            hidden: listing.hidden,
+            columns,
+            widths,
+            top: 0,
+            viewport: 0,
+            asked: HashSet::new(),
+        }
     }
 
     /// Puts row `row` at the top, as far as the last screen allows. Since v0.16.0.
@@ -75,14 +87,14 @@ pub fn relist(m: &mut Model) {
 
 /// Shows a folder's listing as the table. The reader's notice and search go, as a file's do. A listing of the folder
 /// the table already shows keeps its scroll row, so a file event re-lists the table where it was. Since v0.16.0.
-pub fn show(m: &mut Model, path: &Path, generation: u64, rows: Vec<Row>) {
+pub fn show(m: &mut Model, path: &Path, generation: u64, listing: fs::Listing) {
     m.message = None;
     m.notice = None;
     m.search = None;
     m.restore = None;
     let columns = m.settings.values.folder_columns.clone();
     let top = m.shown.folder().filter(|folder| folder.path == path).map_or(0, |folder| folder.top);
-    let mut folder = Folder::new(path, generation, rows, columns);
+    let mut folder = Folder::new(path, generation, listing, columns);
     folder.top = top;
     m.shown = Shown::Folder(Box::new(folder));
 }
@@ -119,9 +131,10 @@ pub fn sync(
     let proxy = m.proxy.clone();
     let dotfiles = m.browser.dotfiles();
     let root = m.browser.tree.root().to_path_buf();
+    let icons = m.settings.values.icons;
     let Shown::Folder(folder) = &mut m.shown else { return None };
-    // The header takes the first screen line, so the rows take the rest.
-    folder.viewport = viewport.saturating_sub(1);
+    // The header, its rule, and the summary take three lines, so the rows take the rest.
+    folder.viewport = viewport.saturating_sub(3);
     folder.set_row(folder.top);
     let end = (folder.top + folder.viewport).min(folder.rows.len());
     let mut asks = Vec::new();
@@ -143,18 +156,21 @@ pub fn sync(
     let kept = fit(&folder.widths, width);
     let marks = &m.marks;
     let mark = |row: &Row| marks.mark(&relative(&root, &folder.path.join(&row.name)), p);
-    let lines = table::lines(
+    let ignored = |row: &Row| marks.is_ignored(&relative(&root, &folder.path.join(&row.name)));
+    let decor = table::Decor { icons, mark: &mark, ignored: &ignored };
+    let mut lines = table::lines(
         &folder.rows[folder.top..end],
         &folder.columns[..kept],
         &folder.widths[..kept],
         width,
         p,
-        &mark,
+        &decor,
         measure,
     );
+    lines.push(table::summary(&summary(&folder.rows, folder.hidden), width, p, measure));
     ui.folder.show(lines);
-    // The header counts as a line, so the last row sits at the bottom with the header pinned above it.
-    Some((folder.rows.len() + 1, folder.top))
+    // The header, the rule, and the summary count as lines, so the last row sits above the summary at the bottom.
+    Some((folder.rows.len() + 3, folder.top))
 }
 
 fn shown_mut(m: &mut Model) -> Option<&mut Folder> {
