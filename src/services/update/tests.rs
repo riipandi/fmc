@@ -16,12 +16,20 @@ impl Fetch for Feed {
             other => Err(format!("no fixture for {other}")),
         }
     }
+
+    fn bytes(&self, url: &str) -> Result<Vec<u8>, String> {
+        Err(format!("no fixture for {url}"))
+    }
 }
 
 struct Down;
 
 impl Fetch for Down {
     fn text(&self, _url: &str) -> Result<String, String> {
+        Err("Could not reach GitHub: connection refused".to_string())
+    }
+
+    fn bytes(&self, _url: &str) -> Result<Vec<u8>, String> {
         Err("Could not reach GitHub: connection refused".to_string())
     }
 }

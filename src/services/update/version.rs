@@ -1,11 +1,11 @@
 //! A release version: `X.Y.Z` for a stable release, or `X.Y.Z-canary.N` for a canary. A canary of `X.Y.Z` is built before
-//! the stable `X.Y.Z` exists, so it sorts after the stable `X.Y.(Z-1)` and before the stable `X.Y.Z`.
+//! the stable `X.Y.Z` exists, so it sorts after the stable `X.Y.(Z-1)` and before the stable `X.Y.Z`. Since v0.17.0.
 
 use std::cmp::Ordering;
 use std::fmt;
 use std::str::FromStr;
 
-/// One release version. `canary` is the run number of a canary build, and `None` for a stable release.
+/// One release version. `canary` is the run number of a canary build, and `None` for a stable release. Since v0.17.0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Version {
     pub major: u64,

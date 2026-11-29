@@ -1,6 +1,6 @@
 # Architecture
 
-updated: 2026-11-29T23:37:34+07:00
+updated: 2026-11-29T23:53:36+07:00
 
 The architecture and the reasoning behind it. The layout lives in `shape.md`; the binding rules derived from these decisions live in `rules.md` and `rust.md`. This file keeps the why, so a settled decision is not re-litigated.
 
@@ -723,6 +723,8 @@ Scouter baseline: v0.3.4, commit `434d000f0f934fb04fced8b1bc1d0e673c6ed4fe`.
 Context: Scouter's `--help` lists `scouter --upgrade`, which runs its installer (`scouter:src/index.ts:11`, handled at `:26-28`). plan-00001 lists the installer and `--upgrade` as out of scope; fmc installs with `just install` (audit-00001 F-08, issue-00010).
 
 Decision: fmc has no `--upgrade` flag and its `--help` omits the line. Approved by the owner on 2026-11-26.
+
+Superseded on 2026-11-29: `fmc update` is a subcommand (see "Decision: fmc update is a subcommand, and a folder named update opens as `./update`").
 
 Consequences:
 
@@ -2491,5 +2493,57 @@ Consequences:
 Alternatives considered:
 
 - The `semver` crate — rejected: a dependency that the one ordering rule does not justify.
+
+Recorded 2026-11-29.
+
+### Decision: fmc update is a subcommand, and a folder named update opens as `./update`
+
+Context: the record "Approved deviation: no `--upgrade` flag" (2026-11-26) kept fmc's command line to paths, help, and version, and told users to install a new version the same way they installed fmc. Users asked for an update command, and fmc now reads the newest releases from GitHub (`services/update/`).
+
+Decision (owner, 2026-11-29; plan-00029 D1): `fmc update` takes an action, `check`, `stable`, or `canary`, and `fmc update` alone runs `check`. `--force` is accepted only with `stable` or `canary`. `update` is a subcommand only as the first argument, so `fmc ./update` opens a folder named `update`, and the help says so.
+
+Consequences:
+
+- (positive) The update commands are named and listed in `--help`, and a check changes nothing.
+- (negative) Running `fmc update` no longer opens a folder named `update`; the way to open it is `fmc ./update`.
+
+Alternatives considered:
+
+- A `--upgrade` flag, as the 2026-11-26 record considered — rejected by the owner: it hides the check and the channels behind one flag.
+
+Recorded 2026-11-29.
+
+### Decision: an update writes one file, the running executable, and only for a standalone install
+
+Context: until this change fmc wrote only the user's files through the file manager, its settings, and its state (`rules.md`, "Writes"). `fmc update stable` and `fmc update canary` need a new build in place of the one that runs. A package, a Nix store path, a Homebrew keg, and a source build each have their own tool for that, and fmc never writes into them.
+
+Decision (owner, 2026-11-29; plan-00029 D3 and D7): for a standalone install only (`detect`, `architecture.md`, "Decision: an install is named by its real path"), fmc downloads the release archive and its `.sha256`, checks the hash, unpacks to a temp folder under the system temp directory, runs the new build's `--version`, and requires it to name the version asked for. Then it writes the new build to a new file beside the running executable, with the new build's mode, and renames it over the executable. Any failure before the rename leaves the executable as it was. A canary archive built before its version was stamped (`architecture.md`, "Decision: a canary archive prints its canary version") prints the last stable version, so the version check refuses it and nothing changes.
+
+Consequences:
+
+- (positive) The install is never half-written, a bad download changes nothing, and a reader of the path sees the old build or the new one.
+- (negative) A folder that is not writable is not replaced; fmc prints the reason and the install-script command, and it never uses `sudo`. A canary can be installed only after a canary built with the stamp is published.
+
+Alternatives considered:
+
+- Running the install script from `fmc` — rejected: it pipes a remote script into a shell, and the script has its own paths and checks.
+- A self-update crate — rejected: it would need its own approval (`rules.md`, "Dependencies"), and the rename and the version check are a few lines.
+
+Recorded 2026-11-29.
+
+### Decision: `fmc update stable` on Homebrew runs `brew upgrade`, with brew's output shown
+
+Context: a Homebrew install's files are Homebrew's: the keg, its receipt, and the links. The tap publishes stable releases only, and `brew upgrade riipandi/tap/fmc` is the one way that updates them (`docs/install.md`, "Homebrew").
+
+Decision (owner, 2026-11-29; plan-00029 D3): `fmc update stable` runs `brew upgrade riipandi/tap/fmc` with the terminal attached, so brew's output is shown. `fmc update canary` on Homebrew prints the install-script command with `--canary --install-dir ~/.local/bin`, because the tap has no canary formula. A Homebrew keg is never replaced by fmc.
+
+Consequences:
+
+- (positive) Homebrew keeps its receipt and its links, and the output is brew's own.
+- (negative) brew's version can lag GitHub's newest stable release; `fmc update check` reads GitHub, so the two can differ until the tap is updated.
+
+Alternatives considered:
+
+- Replacing the keg's binary, as a standalone install is replaced — rejected: Homebrew would not know the version it links.
 
 Recorded 2026-11-29.

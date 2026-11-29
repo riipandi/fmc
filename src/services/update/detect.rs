@@ -1,9 +1,9 @@
 //! How fmc was installed, from the real path of its executable. The first rule that matches wins. Each method names the
-//! one way `update` may act on it: a package manager's or Nix's files are never written.
+//! one way `update` may act on it: a package manager's or Nix's files are never written. Since v0.17.0.
 
 use std::path::Path;
 
-/// The package managers that can own a file under `/usr/bin` or `/usr/local/bin`.
+/// The package managers that can own a file under `/usr/bin` or `/usr/local/bin`. Since v0.17.0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Manager {
     Dpkg,
@@ -11,7 +11,7 @@ pub enum Manager {
     Pacman,
 }
 
-/// How fmc was installed.
+/// How fmc was installed. Since v0.17.0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Method {
     /// A read-only store path; the store is rebuilt by Nix, not updated in place.
@@ -26,7 +26,7 @@ pub enum Method {
     Standalone,
 }
 
-/// What detection asks the system. The real probe runs the package managers and looks for a checkout.
+/// What detection asks the system. The real probe runs the package managers and looks for a checkout. Since v0.17.0.
 pub trait Probe {
     /// The package manager that owns the file at `exe`, if one does.
     fn owner(&self, exe: &Path) -> Option<Manager>;
@@ -35,7 +35,7 @@ pub trait Probe {
 }
 
 /// The method of `exe`, which is the real path of the running executable. `cargo_home` is `CARGO_HOME` (or `~/.cargo`),
-/// whose `bin` folder holds the builds of `cargo install`.
+/// whose `bin` folder holds the builds of `cargo install`. Since v0.17.0.
 pub fn detect(exe: &Path, cargo_home: Option<&Path>, probe: &dyn Probe) -> Method {
     if exe.starts_with("/nix/store") {
         Method::Nix

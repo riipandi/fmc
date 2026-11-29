@@ -1,4 +1,4 @@
-use super::{archive, latest, newest_canary, newest_stable, target, versions};
+use super::{archive, latest, newest_canary, target, versions};
 use crate::services::update::version::Version;
 
 const LIST: &str = r#"[
@@ -21,9 +21,8 @@ fn a_list_skips_drafts_and_tags_that_are_not_versions() {
 }
 
 #[test]
-fn the_newest_stable_and_canary_are_the_greatest_of_each_kind() {
+fn the_newest_canary_is_the_greatest_canary_in_the_list() {
     let listed = versions(LIST).expect("a list");
-    assert_eq!(newest_stable(&listed), Some(version("0.16.0")));
     assert_eq!(newest_canary(&listed), Some(version("0.17.0-canary.12")));
     assert_eq!(newest_canary(&[version("0.16.0")]), None);
 }

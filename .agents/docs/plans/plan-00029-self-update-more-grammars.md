@@ -10,11 +10,11 @@ phases:
     - id: 2
       title: Release lookup and install-method detection
       status: done
-      note: committed; hash in the phase 3 note
+      note: b65350c
     - id: 3
       title: fmc update check, stable, and canary
-      status: pending
-      note: —
+      status: done
+      note: committed; hash in the phase 4 note
     - id: 4
       title: Scala, Haskell, OCaml, Objective-C, R, PowerShell, and Groovy
       status: pending

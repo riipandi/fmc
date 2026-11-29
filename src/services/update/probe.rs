@@ -1,5 +1,5 @@
 //! The real probe for `detect`: each package manager answers by its exit status, and a checkout is a `target` folder with a
-//! `.git` beside it.
+//! `.git` beside it. Since v0.17.0.
 
 use std::ffi::OsStr;
 use std::path::Path;
@@ -13,7 +13,7 @@ use crate::services::capture;
 const LIMIT: usize = 4096;
 const TIMEOUT: Duration = Duration::from_secs(15);
 
-/// The probe that asks the system.
+/// The probe that asks the system. Since v0.17.0.
 pub struct System;
 
 impl Probe for System {
