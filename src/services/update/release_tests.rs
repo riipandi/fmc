@@ -55,10 +55,8 @@ fn an_apple_silicon_build_names_its_target() {
 }
 
 #[test]
-fn the_latest_release_names_when_it_was_published() {
-    assert_eq!(
-        super::published(r#"{"tag_name": "v0.18.0", "published_at": "2026-11-30T05:12:34Z"}"#),
-        Some("2026-11-30 05:12 UTC".to_string())
-    );
-    assert_eq!(super::published(r#"{"tag_name": "v0.18.0"}"#), None);
+fn a_commit_gives_its_short_sha_and_date() {
+    let json = r#"{"sha": "3d1b9561f0a2", "commit": {"committer": {"date": "2026-09-22T05:12:34Z"}}}"#;
+    assert_eq!(super::commit(json), Some(("3d1b956".to_string(), "2026-09-22".to_string())));
+    assert_eq!(super::commit(r#"{"message": "Not Found"}"#), None);
 }

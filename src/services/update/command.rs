@@ -65,15 +65,12 @@ fn say(out: &mut dyn Write, line: &str) -> Result<(), String> {
 fn report(method: Method, exe: &Path, running: &Version, found: &Newest, out: &mut dyn Write) -> Result<(), String> {
     let canary = found.canary.map_or_else(|| "none published".to_string(), |canary| canary.to_string());
     let mut rows = vec![
-        ("Installed", format!("fmc {running}")),
+        ("Installed", dated(running, super::build_commit())),
         ("Installed via", describe(method).to_string()),
         ("Installed path", exe.display().to_string()),
         (
             "Newest stable",
-            found
-                .stable_published
-                .as_ref()
-                .map_or_else(|| found.stable.to_string(), |at| format!("{} ({at})", found.stable)),
+            dated(&found.stable, found.stable_commit.as_ref().map(|(sha, date)| (sha.as_str(), date.as_str()))),
         ),
         ("Newest canary", canary),
     ];
@@ -88,6 +85,11 @@ fn report(method: Method, exe: &Path, running: &Version, found: &Newest, out: &m
         lines.push("fmc is up to date with both channels.".to_string());
     }
     lines.iter().try_for_each(|line| writeln!(out, "{line}")).map_err(io_error)
+}
+
+// A version with its commit, as `fmc --version` writes it: `0.18.0 (3d1b956 2026-09-22)`.
+fn dated(version: &Version, commit: Option<(&str, &str)>) -> String {
+    commit.map_or_else(|| version.to_string(), |(sha, date)| format!("{version} ({sha} {date})"))
 }
 
 // Pads each key so the values start in one column.

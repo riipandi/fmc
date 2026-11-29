@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- `fmc update check` lines its values up in one column, names the install and its path on their own lines, and says when the newest stable release was published.
+- `fmc update check` lines its values up in one column, names the install and its path on their own lines, and gives the running build and the newest stable release their commit and date, as `0.18.0 (3d1b956 2026-11-29)`.
 - `fmc --version` names the platform and the commit with its date, as `fmc 0.19.0 darwin/arm64 (abc1234 2026-11-30)`. `fmc update` in 0.17.0 and 0.18.0 expects the old one-word line, so those builds refuse to update themselves to this release; update them once with Homebrew or the install script.
 
 ## [0.18.0] - 2026-11-30

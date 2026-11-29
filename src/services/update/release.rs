@@ -20,13 +20,12 @@ pub fn latest(json: &str) -> Result<Version, String> {
     tag_version(&value).ok_or_else(|| "GitHub's latest release has no version tag.".to_string())
 }
 
-/// When the `/releases/latest` object was published, as `2026-11-30 05:12 UTC`; `None` when GitHub leaves it out.
-/// Since v0.19.0.
-pub fn published(json: &str) -> Option<String> {
+/// The short sha and the commit date of a `/commits/<ref>` object, as `("3d1b956", "2026-09-22")`. Since v0.19.0.
+pub fn commit(json: &str) -> Option<(String, String)> {
     let value: Value = serde_json::from_str(json).ok()?;
-    let at = value.get("published_at")?.as_str()?;
-    // GitHub writes `2026-11-30T05:12:34Z`: the date, then the hour and minute.
-    (at.len() >= 16 && at.is_char_boundary(16)).then(|| format!("{} {} UTC", &at[..10], &at[11..16]))
+    let sha = value.get("sha")?.as_str()?;
+    let date = value.get("commit")?.get("committer")?.get("date")?.as_str()?;
+    (sha.len() >= 7 && date.len() >= 10).then(|| (sha[..7].to_string(), date[..10].to_string()))
 }
 
 /// The newest canary, or `None` when the list has none. Since v0.17.0.
