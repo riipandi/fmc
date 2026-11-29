@@ -1,7 +1,7 @@
 ---
 status: in-progress
 created: 2026-11-29T17:35:28+07:00
-updated: 2026-11-29T23:10:00+07:00
+updated: 2026-11-29T22:49:25+07:00
 phases:
     - id: 1
       title: The folder listing model and its worker
@@ -17,12 +17,12 @@ phases:
       note: Done. Earlier commits are 92157fc (the app split), cd76180 (phase 1), and b6cee5e (phase 2). The watch is services/watch.rs (notify 9.0.0 with notify-debouncer-mini 0.8.0, a 200 ms debounce) and app/watch.rs (the watches and what each event refreshes); app/poll.rs is the fallback. Measured with the release build over 30 s idle, counting fmc and the git children it reaped: before, the 20 001-file git tree 3.14 s and the empty folder 0.93 s; after, the git tree 0.06 s and 0.03 s (two runs) and the empty folder 0.01 s and 0.03 s. The target holds. The live run edited README.md and created a file from another tab: the sign and the tree row appeared, and a git add moved the row from ? to A. Coordinator decisions after phase 3 (below): the registration moved to a worker in 3f30cc8 (`fix(watch): register watches on a worker`); the folder table and a linked worktree's common directory are watched in the next commit (`feat(watch): refresh the folder table and linked worktrees on events`).
     - id: 4
       title: Docs sync, agent docs sync, ledger close, handover
-      status: pending
-      note: —
+      status: done
+      note: Done. The branch's commits are 92157fc (the app split), cd76180 (phase 1), b6cee5e (phase 2), d5543c4 (phase 3), 3f30cc8 (the registration on a worker), 4051bda (the folder table and linked worktrees on events), and 6c0188d (the skipped registration). The docs commit is `docs: the folder view and file events`. The docs: usage.md (the folder view, the refresh), configuration.md (folder_columns, the Refresh section, poll_seconds), DESIGN.md (the folder table), CHANGELOG.md (Unreleased), README.md (the browse line), architecture.md (the folder view, libc, the file events, the fallback, the worker, the linked worktree, the licence exceptions, the coordinator decisions, and the known limit), roadmap RI-8 landed for 0.16.0, index.md, and handover-00024. The plan is not archived and stays in progress: the owner closes it with the 0.16.0 release.
     - id: 5
       title: Final validation and the 0.16.0 release
       status: pending
-      note: —
+      note: Pending. Its validation runs next: `just verify`, the live runs on macOS (the folder view and the events), and the Linux suite in a container (the inotify path). The 0.16.0 release is not cut by the docs commit; the owner closes the plan with it.
 ---
 
 ## Show a selected folder's contents in the reader, and refresh on file events — release 0.16.0

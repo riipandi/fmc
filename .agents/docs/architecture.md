@@ -2220,6 +2220,7 @@ Decision (owner, 2026-11-29):
 - The columns: `name` first, always, cut at its start with `…`; then the columns `folder_columns` names (the next record). `kind` is a file's lowercase extension (`file` without one, `other` for a device, pipe, or socket), `folder`, or `link → <target>`, as the tree's icon lookup reads the extension. A link's size is its `lstat` size. Both are provisional: the owner accepted them for this release and may change them.
 - The git column is the tree's mark glyph and colour, keyed by the path relative to the root (`diff/marks.rs`, the same `git::marks` the browse poll reads). It runs no git subprocess of its own.
 - The listing runs on a worker and is answered by an event, with the generation of the request: an answer for an older listing, or for a folder no longer selected, is dropped (`app/folder.rs`). The `items` count runs only for the rows in view, each counted up to 1001 entries, and is kept by path and modification time (`services/fs.rs` `count_folders`). The paint reads only the visible rows.
+- A link to a folder shows no table. The tree lists a link as `Kind::Link`, not as a directory, so `tree::is_folder` is false and the reader keeps what it showed (`app/preview.rs` `due`). Only a real folder shows its table. The coordinator accepted this for the release (2026-11-29). The table does not follow a link, as the writes do not (`rules.md`, "Writes").
 
 Consequences:
 
@@ -2233,6 +2234,8 @@ Alternatives considered:
 - Keeping the reader as it was for folders (the record above) — superseded: the owner asked for the view.
 - A separate pane beside the reader — rejected: the narrow tiers have no room for a third pane, and the reader already owns the content area.
 - A modal table opened by a key — rejected: it adds a key and a focus state, and the owner asked for no new keys.
+
+Recorded 2026-11-29.
 
 ### Decision: folder_columns sets a folder's columns, and the name always comes first
 
@@ -2255,6 +2258,8 @@ Alternatives considered:
 - A fixed set of columns — rejected: the owner asked for columns the user picks.
 - A Settings-page editor for the list — rejected: a list editor is out of scope for this release.
 
+Recorded 2026-11-29.
+
 ### Decision: narrow widths drop columns from the end until the name keeps 16 cells
 
 Context: a folder's table sits in the reader's pane, which is narrow at 80 columns. Dropping columns from the middle would leave the reader with a gap the user did not choose, and dropping the name would hide what a row is.
@@ -2271,6 +2276,27 @@ Alternatives considered:
 - Shrinking every column to fit — rejected: the owner's cell widths are fixed by their content, and a truncated date or mode is not readable.
 - Wrapping rows — rejected: a folder table is one line per entry.
 
+Recorded 2026-11-29.
+
+### Decision: owner, group, and the local time come from libc, cached per id
+
+Context: a folder's rows show the owner and group names and a modification time in local time. `std` has no lookup from a user or group id to a name, and no time zone rules, so both come from the platform's C library. The owner asked for owner and group columns (2026-11-29). `libc` is already in `Cargo.lock` through `opentui`, so the dependency adds no package.
+
+Decision (owner, 2026-11-29; plan-00028 D6): `libc` is a direct dependency (`rules.md`, "Dependencies"), used in one module, `services/users.rs`: `getpwuid_r` and `getgrgid_r` for the names, and `localtime_r` for the offset of a modification time. Each name is cached per id (`OWNERS` and `GROUPS`), and an id with no entry shows its number. Each `unsafe` call carries a `SAFETY` comment (`rust.md`, "Code rules"), and the local time text is the format of `explorer/folder.rs` `modified_text`.
+
+Consequences:
+
+- (positive) Names show as the user sees them, and the time is local without a time zone crate.
+- (negative) Three `unsafe` calls to the C library are fmc's own code, which the compiler does not check; the tests run them on the current user.
+
+Alternatives considered:
+
+- `std` only — rejected: it has no id-to-name lookup and no time zone offset.
+- A date and time crate for the offset — rejected: a new dependency, when `libc` is already locked and approved.
+- Numbers only — rejected: the owner asked for owner and group names.
+
+Recorded 2026-11-29.
+
 ### Decision: file events replace the browse poll
 
 Context: the browse poll (`app/poll.rs`, `services/poll.rs`) re-listed every expanded folder and ran git for the marks and the branch every `poll_seconds` (2 s by default), whether or not anything changed. Each poll spawns git subprocesses, which is where its CPU goes. Measured with the release build over a 30 s idle window, counting fmc and the git children it reaped (bash `times`, the 34 s run less the 4 s run): a 20 001-file git tree cost 3.14 s of CPU, and an empty folder with no repository cost 0.93 s. The owner asked (2026-11-29, RI-8) for event-based watching, and approved `notify` 9.0.0 and `notify-debouncer-mini` 0.8.0 (`rules.md`, "Dependencies").
@@ -2279,7 +2305,8 @@ Decision (owner, 2026-11-29; plan-00028 D8):
 
 - The watches (`app/watch.rs` `wanted`) are each expanded folder, non-recursive; the shown folder's table, non-recursive; the open text document's folder, non-recursive; and, in a repository, `.git` non-recursive (so `index` and `HEAD` show as entries of `.git`) and `.git/refs` recursive. A linked worktree adds its common directory's `refs` (recursive) and the directory itself (for `packed-refs`). A collapsed folder loses its watch at the next paint. The git directories are the ones `git rev-parse --git-dir --git-common-dir` names, asked once per root on a worker (`Event::Repository`).
 - The backend is `notify` on the platform's watcher, debounced for 200 ms by `notify-debouncer-mini` (`services/watch.rs` `DEBOUNCE`). A batch of changed paths is one `Event::Watched`.
-- What a batch refreshes (`app/watch.rs` `changed`): a changed entry of an expanded folder re-lists that folder, and the marks follow, since a folder's marks come from git; a changed entry of the shown folder re-lists the table; the git directories' `index`, `HEAD`, `packed-refs`, or anything under `refs` refreshes the marks and the branch; the open document is read again with the poll's check. A rescan refreshes all of them. The refresh is the browse refresh (`services/poll.rs` `browse`), one job for the batch.
+- What a batch refreshes (`app/watch.rs` `changed`): a changed entry of an expanded folder re-lists that folder, and the marks and the branch follow, since the browse refresh reads both from git when a folder re-lists (`services/poll.rs` `browse`, `read_git`); a changed entry of the shown folder re-lists the table; the git directories' `index`, `HEAD`, `packed-refs`, or anything under `refs` refreshes the marks and the branch; the open document is read again with the poll's check. A rescan refreshes all of them. The refresh is the browse refresh (`services/poll.rs` `browse`), one job for the batch.
+- The `.git` directory is watched non-recursively, and each event under it is read by name: `index` and `HEAD` of this worktree's git directory, `packed-refs` of the common one, and anything under `refs` (`app/watch.rs` `is_git_change`). Any other entry, such as `objects`, `logs`, or a lock file, refreshes nothing. Git replaces `index` by renaming a lock file over it, which ends a watch on the old file, so the directory is the watch, not the file.
 - With no events nothing runs: the timed browse poll does not start while the watcher runs. The theme poll reads no subprocess and stays. The changes screen keeps its own poll; while it shows, or a file is opening, the browse events are dropped as the browse poll skips those states, and leaving the screen refreshes the tree.
 - fmc's own writes (create, rename, paste, trash through `services/write.rs`) are events like any other, and fmc's git reads send none of their own: a read copies the index and never writes the repository's (`services/git.rs` `Repository`), and the copy's temp folder is dropped from the events. A test checks that reads report no change and that a `git add` reports the index.
 
@@ -2294,6 +2321,8 @@ Consequences:
 
 Measurement (release build, the same method and tree before and after; `plan-00028` phase 3): before (one run), the 20 001-file git tree cost 3.14 s over 30 s and the empty folder 0.93 s, both with the browse poll running; after (two runs), the git tree cost 0.06 s and 0.03 s, and the empty folder 0.01 s and 0.03 s, with nothing changed in the tree, so the window ran no git subprocess (a poll of the old kind spawns about eight per tick). The owner's target was the git tree within 10 % of the empty folder's baseline: 0.06 s is within 10 % of 0.93 s, and the git tree and the empty folder are both within the noise of the 4 s run that is subtracted.
 
+The watch tests build their repositories with the `git` helpers of `services/git_tests.rs` (`initialized` and `git`), which are `pub(crate)` for that reason.
+
 Alternatives considered:
 
 - `notify`'s `PollWatcher` — rejected: it is a poll of every file's metadata under another name.
@@ -2301,6 +2330,8 @@ Alternatives considered:
 - Watching `.git/index` and `.git/HEAD` as files — rejected: git replaces the index by renaming a lock file over it, which ends an inotify watch on the old inode, so the parent folder is watched instead.
 - Reading the git directory on the UI thread — rejected: it is a git call, and the answer comes from a worker.
 - A git watch that refreshes the tree too — rejected: a `.git` change changes the marks and the branch, not the listing.
+
+Recorded 2026-11-29.
 
 ### Decision: the browse poll is the fallback when the watcher cannot run
 
@@ -2320,9 +2351,11 @@ Alternatives considered:
 - Failing silently — rejected: the owner asked for the notice in the footer.
 - Removing the poll once events work — rejected: the poll is the fallback the owner asked to keep, so the undo of this release is a revert.
 
+Recorded 2026-11-29.
+
 ### Decision: the watches are registered on a worker, one registration at a time
 
-Context: the watcher's registration (the `is_dir` check of each wanted folder and the platform's `watch` and `unwatch` calls) ran on the UI thread at each paint (`app/watch.rs` `sync`). `rust.md` keeps file I/O off the UI thread, and the record "Decision: file events replace the browse poll" had named the registration as a deviation not yet approved. The owner's coordinator decision (2026-11-29) moves it to a worker.
+Context: the watcher's registration (the `is_dir` check of each wanted folder and the platform's `watch` and `unwatch` calls) ran on the UI thread at each paint (`app/watch.rs` `sync`). `rust.md` keeps file I/O off the UI thread, and the record "Decision: file events replace the browse poll" had left that registration on the UI thread as an open question. The coordinator's decision (2026-11-29) moves it to a worker.
 
 Decision (plan-00028, after phase 3):
 
@@ -2343,6 +2376,8 @@ Alternatives considered:
 - A dedicated watcher thread that owns the handle and takes a channel of requests — rejected: the same worker pattern as `services::spawn`, with a thread to keep alive.
 - Keeping the registration on the UI thread and timing it — rejected: `rust.md` forbids it, and a slow filesystem would show as a frozen frame.
 - Registering every wanted folder on each paint, with one job per paint — rejected: a paint runs on each event and each timer, so the jobs would pile up while a registration is still running.
+
+Recorded 2026-11-29.
 
 ### Decision: a linked worktree and the folder table refresh on file events
 
@@ -2366,3 +2401,23 @@ Alternatives considered:
 - Re-listing the table through the browse refresh's folders — rejected: those are the tree's expanded folders, and the shown folder need not be expanded; the table keeps its own generation guard.
 - Watching the whole common directory recursively — rejected: it would include `objects` and `logs`, one watch per object folder; the marks and the branch read only refs.
 - Watching `packed-refs` as a file — not possible with the watcher, which watches folders; git replaces `packed-refs` by a rename, so its folder is the watch (the reason the index's folder is watched in the record above).
+
+Recorded 2026-11-29.
+
+### Decision: notify's and xxhash-rust's licences are crate-scoped exceptions
+
+Context: `cargo deny check licenses` allows only the licences that `rules.md` ("Licenses") lists. `notify` 9.0.0 is CC0-1.0, and its dependency `xxhash-rust` 0.8.21 is BSL-1.0; neither is on the list. The owner approved `notify` and `notify-debouncer-mini` on 2026-11-29 (`rules.md`, "Dependencies").
+
+Decision (owner, 2026-11-29; plan-00028 D10): each licence is excepted for its one crate, in `deny.toml` (`[[licenses.exceptions]]` with `crate = "notify"` and `allow = ["CC0-1.0"]`, and `crate = "xxhash-rust"` with `allow = ["BSL-1.0"]`). `about.toml` accepts both licences, so the notices list them. The global allow list does not change.
+
+Consequences:
+
+- (positive) The gate still refuses an unknown licence: a third crate under CC0-1.0 or BSL-1.0 fails it.
+- (negative) A new `notify` or `xxhash-rust` whose licence changes fails the gate until its exception is reviewed.
+
+Alternatives considered:
+
+- Adding CC0-1.0 and BSL-1.0 to the global allow list — rejected: it would admit any crate under either licence.
+- Dropping `notify` for a poll — rejected: see "Decision: file events replace the browse poll".
+
+Recorded 2026-11-29.

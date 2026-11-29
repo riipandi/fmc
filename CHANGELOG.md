@@ -14,7 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The tree and the git marks refresh when the files change, not every two seconds. fmc watches the expanded folders, the open document's folder, and a repository's `.git`, so an idle fmc does no git work. When the watcher cannot start, the poll at `poll_seconds` runs as before, and the footer says so once.
+- The tree, the folder table, the git marks, and the open file refresh when the files change, not every two seconds. fmc watches the folders it shows and a repository's `.git`, so an idle fmc does no git work. When the watcher cannot start, for example when the system's watch limit is reached, the poll at `poll_seconds` runs instead, and the footer says so once.
+- `poll_seconds` now sets the interval of that fallback poll and of the changes screen. The tree does not wait on it while file events work.
 - Selecting a folder in the list no longer leaves the reader as it was: it shows the folder's table. A file's preview is unchanged. `q` closes the table, and Enter still opens and closes the folder in the list.
 
 ## [0.15.0] - 2026-11-29

@@ -112,7 +112,7 @@ The pair above is the default for both modes, and `theme_mode`, `dark_theme`, an
 - The other tokens are mixes of two roles, with fmc's own weights: `accent-soft`, `ignored`, `folder`, `added-bg`, `removed-bg`, `added-gutter`, `removed-gutter`, `target-bg`, `target-gutter`, and the first and last `wordmark`. The middle `wordmark` is `accent`.
 - `code-bg` is the code background of fenced blocks and inline code. A theme file may set it with a `code_bg` role; without one, it is `bg` mixed halfway toward `sel`.
 
-The page background is the terminal's, tinted as above. Not every bundled theme reaches the contrast the default pair does on its selection, tints, and match colours; `src/theme/theme_tests.rs` lists which pairs fall short.
+The page background is the terminal's, tinted as above. Not every bundled theme reaches the contrast the default pair does on its selection, tints, and match colours; the theme tests name which pairs fall short.
 
 ## Typography
 
@@ -180,27 +180,31 @@ The width picks one of three layouts. The sketches are excerpts from live runs o
 
 ### Tree row
 
-`▎` on the selected row, depth guides `│ `, the folder chevron `▾` or `▸`, the icon, the name (folders end with `/`), and on the right a bold git letter or a `•` for a folder with changes. The selected row has the `row-active-bg` surface and an accent, bold name. Ignored files use `ignored`. A marked row (`s`) shows `✓` in `accent-soft` in the bar's cell, in place of `▎`, and keeps its name; a marked row that is also selected keeps the surface. The mark is fmc's own (plan-00014).
+`▎` on the selected row, depth guides `│ `, the folder chevron `▾` or `▸`, the icon, the name (folders end with `/`), and on the right a bold git letter or a `•` for a folder with changes. The selected row has the `row-active-bg` surface and an accent, bold name. Ignored files use `ignored`. A marked row (`s`) shows `✓` in `accent-soft` in the bar's cell, in place of `▎`, and keeps its name; a marked row that is also selected keeps the surface. The mark is fmc's own.
 
-The footer's facts start with `N marked` in `accent-soft` while marks exist, and the compact bottom bar starts its Files page with the same text (plan-00014, D8).
+The footer's facts start with `N marked` in `accent-soft` while marks exist, and the compact bottom bar starts its Files page with the same text.
 
 ### Panel header
 
-The sidebar shows the folder name with a quiet `files` badge (`no dotfiles` while dotfiles are hidden), or `Changes` with a count. From 60 to 79 columns a chevron leads a header's title: `›` on the reader's header while the list is hidden, and `‹` on the list's header while the list shows and can hide. A tap on the chevron, its gap, or the title beside it does the same. Each is plain accent text. Below 60 columns a `‹` leads the header's title on every page but Files; a tap on it or on the title goes back, and the bottom bar is one row of words. The reader shows a dim parent path and a bold file name, then badges: quiet (`read-only`, `rendered`, `image`, `binary`, `hex`, `lossy`, `all files`, `one file`) or pills (`first 1 MiB`, `wrap`, `split`, `wide context`, `preview`). An error replaces the badges in `error`, bold, until the next key.
+The sidebar shows the folder name with a quiet `files` badge (`no dotfiles` while dotfiles are hidden), or `Changes` with a count. From 60 to 79 columns a chevron leads a header's title: `›` on the reader's header while the list is hidden, and `‹` on the list's header while the list shows and can hide. A tap on the chevron, its gap, or the title beside it does the same. Each is plain accent text. Below 60 columns a `‹` leads the header's title on every page but Files; a tap on it or on the title goes back, and the bottom bar is one row of words. The reader shows a dim parent path and a bold file name, then badges: quiet (`read-only`, `rendered`, `image`, `binary`, `hex`, `lossy`, `folder`, `N entries`, `all files`, `one file`) or pills (`first 1 MiB`, `wrap`, `split`, `wide context`, `preview`). An error replaces the badges in `error`, bold, until the next key.
 
 ### Binary notice and hex view
 
-The notice for a refused file (`architecture.md`, "a file the reader refuses opens in a hex view, or as text") is centred: a bold title in `text` (the refusal), the name in `accent-soft` and the size in `muted` split by a `·` in `ignored`, the hint in `dim`, then a row of buttons three columns apart, each a key in bold `accent-soft` and its action in `dim` (`t as text`, `X hex view`, `o open in the default app`), like the footer hints. The hex view fills the reader: an offset in `dim`, two spaces, the hex bytes with one space between and two between groups of eight, two spaces, then the ASCII column with `.` for a byte that does not print. A byte takes the colour of its kind in both columns: NUL `ignored`, printable ASCII `text`, ASCII whitespace `added`, other ASCII controls `accent-soft`, and bytes past ASCII `modified`. A search hit takes `match-fg` on `match-bg`, the spaces between its bytes included. The narrow bar sits at the right edge.
+The notice for a refused file is centred: a bold title in `text` (the refusal), the name in `accent-soft` and the size in `muted` split by a `·` in `ignored`, the hint in `dim`, then a row of buttons three columns apart, each a key in bold `accent-soft` and its action in `dim` (`t as text`, `X hex view`, `o open in the default app`), like the footer hints. The hex view fills the reader: an offset in `dim`, two spaces, the hex bytes with one space between and two between groups of eight, two spaces, then the ASCII column with `.` for a byte that does not print. A byte takes the colour of its kind in both columns: NUL `ignored`, printable ASCII `text`, ASCII whitespace `added`, other ASCII controls `accent-soft`, and bytes past ASCII `modified`. A search hit takes `match-fg` on `match-bg`, the spaces between its bytes included. The narrow bar sits at the right edge.
 
 ### Reader sign strip
 
 One column left of the line numbers in the text view, inside a git repository. `▎` in `added` marks an added line and `▎` in `modified` a changed one. `▁` in `removed` sits on the line above a deletion, and `▔` on line 1 when the deletion is above it. The column stays blank while nothing changed, so the numbers do not move. Rendered Markdown, images, and the changes screen have none.
 
+### Folder table
+
+A selected folder fills the reader with a table: a header line, then one line per entry in the tree's order, folders first. The header names `name` and each chosen column in bold `dim`. A row's name is `text`, a folder's name ends in `/`, and a name too long for its cells ends in `…`. Every other cell is `muted`, and each column is as wide as its widest cell or its name, with one cell between columns. The git column is the tree's mark: its letter in bold, `M` in `modified`, `A` in `added`, `D` and `U` in `removed`, `R` in `accent-soft`, and `T` and `?` in `muted`; a folder with changes shows `•` in `modified`. A narrow pane drops the columns from the end until the name keeps at least 16 cells, so the name is never dropped. A subfolder's count reads `1000+` past a thousand. A folder with no entries says `This folder is empty.` in `muted`. The table has no selected row and no fill. The reader's header gives the folder's path and the quiet badges `folder` and `N entries`.
+
 ### Rendered search marks
 
-In the rendered Markdown view, `/` marks each occurrence of the query in the text the view draws. Every match takes `match-fg` on `match-bg`, as the code view's match does. The current match takes the text colour on `target-bg`, so `n` and `N` show which one they reached. A fenced block in a highlighted language is marked the same way; a block of another language is counted and not marked. The marks are fmc's own (`architecture.md`, "search runs in the rendered Markdown view").
+In the rendered Markdown view, `/` marks each occurrence of the query in the text the view draws. Every match takes `match-fg` on `match-bg`, as the code view's match does. The current match takes the text colour on `target-bg`, so `n` and `N` show which one they reached. A fenced block in a highlighted language is marked the same way; a block of another language is counted and not marked. The marks are fmc's own.
 
-In the rendered view, the same signs sit at the left edge beside each changed block: a bar in `added` or `modified` for the block's rows (the stronger one when a block has both), and `▁` in `removed` under the block above a deletion. The text does not move. The sign column is over the padding, so a block with a change keeps its width. The signs are a decision of their own (`architecture.md`, "the rendered view shows git change signs beside its blocks").
+In the rendered view, the same signs sit at the left edge beside each changed block: a bar in `added` or `modified` for the block's rows (the stronger one when a block has both), and `▁` in `removed` under the block above a deletion. The text does not move. The sign column is over the padding, so a block with a change keeps its width.
 
 ### Footer pills and hints
 
@@ -208,7 +212,7 @@ Pills name the context: `FILES`, `READER`, `CHANGES`, `DIFF`, `FIND`, `TEXT`, `S
 
 ### Mermaid diagram
 
-A `mermaid` fence in the rendered view is drawn on `fallback-background`, across the reader's text width, the same span a code block takes, with the diagram at its left. Box lines take `border`, labels `text`, and a fallback's reason `muted`; a fallback's framed source sits on the same fill. A fence drawn as a diagram is a decision of its own (`architecture.md`, "a Mermaid fence in rendered Markdown is drawn as a diagram").
+A `mermaid` fence in the rendered view is drawn on `fallback-background`, across the reader's text width, the same span a code block takes, with the diagram at its left. Box lines take `border`, labels `text`, and a fallback's reason `muted`; a fallback's framed source sits on the same fill.
 
 ### Diff file band
 
@@ -220,7 +224,7 @@ One band per changed file on the tinted background: the marker, a fold chevron, 
 
 ### Context menu
 
-A rounded border in `accent` on the `tint` background, over the page at the pointer or at the selected row (`Space`, or a right-click on a row). Each row is one line, padded two columns on each side: the label in `text` and the row's key at the right edge in `muted`. The selected row fills with `row-active-bg` and its label is bold; it has no `▎` marker (the owner, 2026-11-27). Delete's label is in `error`. A disabled row (Paste with nothing copied) is `muted`, its key `dim`, and the selection skips it. A rule in `border` separates the groups: creating (New file, New folder), changing an entry (Rename to Duplicate), and Delete. The box is the longest label, a three-column gap, and the longest key, plus six columns wide, and the rows and rules plus two tall. It sits at its anchor and flips above it, or moves left, to stay on the screen. In the compact tier it is a bottom sheet across the full width, above the bottom bar. The menu is fmc's own (`architecture.md`, "The context menu and the dialog are fmc views").
+A rounded border in `accent` on the `tint` background, over the page at the pointer or at the selected row (`Space`, or a right-click on a row). Each row is one line, padded two columns on each side: the label in `text` and the row's key at the right edge in `muted`. The selected row fills with `row-active-bg` and its label is bold; it has no `▎` marker (the owner, 2026-11-27). Delete's label is in `error`. A disabled row (Paste with nothing copied) is `muted`, its key `dim`, and the selection skips it. A rule in `border` separates the groups: creating (New file, New folder), changing an entry (Rename to Duplicate), and Delete. The box is the longest label, a three-column gap, and the longest key, plus six columns wide, and the rows and rules plus two tall. It sits at its anchor and flips above it, or moves left, to stay on the screen. In the compact tier it is a bottom sheet across the full width, above the bottom bar. The menu is fmc's own.
 
 A menu longer than its window scrolls. The window shows up to sixteen rows, or fewer on a short screen, and moves with the selection, so the Open With picker fits any terminal. The menu's look does not change while it scrolls.
 
@@ -230,7 +234,7 @@ A rounded border in `accent` on the `tint` background, centred and at most 56 co
 
 ### Settings page
 
-The Settings page (`architecture.md`, "the Settings page edits settings.json") fills the content area as the changes screen does, and in the compact tier it is a page of the stack. The rows sit in three groups, Browsing, Reading, and Appearance, each under an uppercase heading in bold `dim`, with a blank row above the page and between the groups. When the rows are taller than the content area, the list scrolls to follow the selected row, and the key and help stay at the bottom. One row per setting, indented four columns: its name (`Auto preview`) in `muted` in an 18-column label column, then the value. An on-or-off value is `● on` in `accent` or `○ off` in `muted`; a number is in `accent-soft`; a choice is in `accent-soft` between `‹ ›`, which are `dim`, or `muted` on the selected row. The selected row fills with `row-active-bg` and its name is bold in `text`. Under the rows, after a blank row: `settings.json` and the selected row's key in `dim`, then its help line in `muted`. There are no boxes or Save button: Enter or Space changes a row, and the change saves at once.
+The Settings page fills the content area as the changes screen does, and in the compact tier it is a page of the stack. The rows sit in three groups, Browsing, Reading, and Appearance, each under an uppercase heading in bold `dim`, with a blank row above the page and between the groups. When the rows are taller than the content area, the list scrolls to follow the selected row, and the key and help stay at the bottom. One row per setting, indented four columns: its name (`Auto preview`) in `muted` in an 18-column label column, then the value. An on-or-off value is `● on` in `accent` or `○ off` in `muted`; a number is in `accent-soft`; a choice is in `accent-soft` between `‹ ›`, which are `dim`, or `muted` on the selected row. The selected row fills with `row-active-bg` and its name is bold in `text`. Under the rows, after a blank row: `settings.json` and the selected row's key in `dim`, then its help line in `muted`. There are no boxes or Save button: Enter or Space changes a row, and the change saves at once.
 
 ### Welcome
 
