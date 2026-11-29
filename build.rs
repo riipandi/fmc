@@ -6,7 +6,9 @@ fn main() {
         let dir = format!("vendor/grammars/{name}/src");
         println!("cargo:rerun-if-changed={dir}");
         let mut build = cc::Build::new();
-        build.include(&dir).file(format!("{dir}/parser.c")).std("c11").warnings(false);
+        // zig's optimised C builds define NDEBUG, and upstream's just scanner refuses that (`#error` in scanner.c), so
+        // the grammars keep their assertions on in every profile.
+        build.include(&dir).file(format!("{dir}/parser.c")).std("c11").flag("-UNDEBUG").warnings(false);
         if has_scanner {
             build.file(format!("{dir}/scanner.c"));
         }
