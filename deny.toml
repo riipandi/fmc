@@ -7,6 +7,12 @@ targets = [
     "aarch64-unknown-linux-gnu",
 ]
 
+# Advisory gate: `cargo deny check advisories`. Each ignored advisory names its reason here.
+[advisories]
+ignore = [
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained, not vulnerable; it reaches fmc only through mermaid-text, and goes when mermaid-text drops it" },
+]
+
 [licenses]
 allow = [
     "MIT",
