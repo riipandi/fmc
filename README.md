@@ -39,21 +39,16 @@ Every action has a key, and the mouse works too. Icons need a [Nerd Font](https:
 
 ## Screenshots
 
-![A Markdown note rendered in fmc: front matter, a table, a Mermaid flowchart drawn as boxes, and task items](assets/screenshots/markdown-preview.png)
-
-*Markdown in the reader: front matter, a table, a Mermaid flowchart drawn as boxes, and task lists.*
-
-![Text search in fmc: the list of matching lines with a preview of the file, the match highlighted](assets/screenshots/find-content.png)
-
-*Find text: `/`, then `Tab`, lists each matching line with its file, and previews the match.*
-
-![The changes screen in fmc: the changed files on the left, the diff of the selected file on the right](assets/screenshots/git-changes.png)
-
-*The changes screen: every file git reports as changed, with the diff of the selected one.*
-
-![The Settings page in fmc, with the tokyo-night theme chosen as the dark theme](assets/screenshots/settings-theme.png)
-
-*The Settings page, here with the bundled tokyo-night theme as the dark theme.*
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="assets/screenshots/markdown-preview.png" alt="A Markdown note rendered in fmc: front matter, a table, a Mermaid flowchart drawn as boxes, and task items"><br><sub>Markdown in the reader: front matter, a table, a Mermaid flowchart drawn as boxes, and task lists.</sub></td>
+    <td width="50%" valign="top"><img src="assets/screenshots/find-content.png" alt="Text search in fmc: the list of matching lines with a preview of the file, the match highlighted"><br><sub>Find text: <code>/</code>, then <code>Tab</code>, lists each matching line with its file, and previews the match.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="assets/screenshots/git-changes.png" alt="The changes screen in fmc: the changed files on the left, the diff of the selected file on the right"><br><sub>The changes screen: every file git reports as changed, with the diff of the selected one.</sub></td>
+    <td width="50%" valign="top"><img src="assets/screenshots/settings-theme.png" alt="The Settings page in fmc, with the tokyo-night theme chosen as the dark theme"><br><sub>The Settings page, here with the bundled tokyo-night theme as the dark theme.</sub></td>
+  </tr>
+</table>
 
 ## Install
 
