@@ -1,9 +1,8 @@
-# The formula template for riipandi/homebrew-tap (Formula/fmc.rb). The release workflow fills the placeholders with the
-# version and the four archives' SHA-256 sums; the filled formula is attached to the release.
+# The formula template for riipandi/homebrew-tap (Formula/fmc.rb). The release workflow fills its placeholders:
+# the version and the four archives' SHA-256 sums. The filled formula is attached to the release.
 class Fmc < Formula
-  desc "A terminal file browser with Markdown, code, image, and git diff views"
+  desc "Terminal file viewer and manager with Markdown, code, image, and git diff views"
   homepage "https://github.com/riipandi/fmc"
-  version "@VERSION@"
   license any_of: ["MIT", "Apache-2.0"]
 
   on_macos do
