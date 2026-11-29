@@ -78,13 +78,15 @@ impl Act {
         }
     }
 
-    /// The menu's groups: opening, creating, changing an entry, and deleting. A rule separates them.
+    /// The menu's groups: opening, copying a path, creating, changing an entry, and deleting. A rule separates them, so
+    /// the copy-path items sit apart from the open actions.
     fn group(self) -> u8 {
         match self {
-            Act::Open | Act::OpenWith | Act::Reveal | Act::CopyRelative | Act::CopyFull | Act::Editor => 0,
-            Act::NewFile | Act::NewFolder => 1,
-            Act::Delete => 3,
-            _ => 2,
+            Act::Open | Act::OpenWith | Act::Reveal | Act::Editor => 0,
+            Act::CopyRelative | Act::CopyFull => 1,
+            Act::NewFile | Act::NewFolder => 2,
+            Act::Delete => 4,
+            _ => 3,
         }
     }
 }

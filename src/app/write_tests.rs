@@ -472,8 +472,8 @@ fn a_click_on_the_delete_row_asks_for_the_trash() {
     b.app.mouse(MouseEventKind::Down(MouseButton::Right), x, y);
     b.app.render();
     assert!(b.menu().is_some(), "a right-click opens the menu");
-    // Delete is the thirteenth item, below the rules between the groups.
-    b.app.click(x + 2, y + 1 + 12 + 3);
+    // Delete is the thirteenth item, under the four rules that open its groups.
+    b.app.click(x + 2, y + 1 + 12 + 4);
     assert_eq!(b.dialog().map(|d| d.title), Some("Move to Trash?".into()));
 }
 
@@ -495,14 +495,36 @@ fn a_right_click_on_empty_space_opens_the_folder_menu_for_the_root() {
     assert!(b.menu().is_some(), "the empty area below the rows opens the folder menu");
 }
 
+/// The menu's rows as (label, rule above it), for the group rules.
+fn menu_rules(b: &Browsing) -> Vec<(String, bool)> {
+    match &b.model.borrow().overlay {
+        Some(Overlay::Menu(menu)) => menu.items().iter().map(|item| (item.label.clone(), item.rule)).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The copy-path items sit in their own group under a rule, apart from the open actions above them. Since v0.19.1.
+#[test]
+fn a_rule_sets_the_copy_path_items_apart_from_the_open_actions() {
+    let b = browsing(&["robert-langdon.md"]);
+    let (x, y) = b.row(0);
+    b.app.mouse(MouseEventKind::Down(MouseButton::Right), x, y);
+    b.app.render();
+    let rules = menu_rules(&b);
+    let at = rules.iter().position(|(label, _)| label == "Copy Relative Path").expect("the copy row is in the menu");
+    assert!(rules[at].1, "a rule sits above Copy Relative Path: {rules:?}");
+    assert!(!rules[at + 1].1, "Copy Full Path shares its group");
+    assert!(rules[at - 1].0.starts_with("Show in "), "the open actions end above the rule: {rules:?}");
+}
+
 #[test]
 fn a_click_on_the_copy_row_puts_the_row_on_the_clipboard() {
     let b = browsing(&["robert-langdon.md"]);
     let (x, y) = b.row(0);
     b.app.mouse(MouseEventKind::Down(MouseButton::Right), x, y);
     b.app.render();
-    // Copy is the ninth item, below the two rules that open the second and third groups.
-    b.app.click(x + 2, y + 1 + 8 + 2);
+    // Copy is the ninth item, under the three rules that open its groups (copy path, creating, changing).
+    b.app.click(x + 2, y + 1 + 8 + 3);
     assert!(b.menu().is_none());
     let clip = b.model.borrow().clipboard.clone().expect("the copy is on the clipboard");
     assert_eq!((clip.paths, clip.cut), (vec![b.root.join("robert-langdon.md")], false));
@@ -686,11 +708,11 @@ fn a_pointer_over_a_menu_row_selects_it_and_a_disabled_row_is_not_selected() {
     b.app.mouse(MouseEventKind::Down(MouseButton::Right), x, y);
     b.app.render();
     assert_eq!(b.menu_selected(), Some(0), "the first enabled row, Open, is selected when the menu opens");
-    // Rules open the second and third groups, so Copy (item 8) is drawn two rows lower.
-    b.app.hover(x + 2, y + 1 + 8 + 2);
+    // Three rules sit above Copy (item 8), so it is drawn three rows below the first item.
+    b.app.hover(x + 2, y + 1 + 8 + 3);
     assert_eq!(b.menu_selected(), Some(8), "Copy is selected under the pointer");
     // Paste is item 10 and disabled with nothing copied: the pointer over it leaves the selection where it was.
-    b.app.hover(x + 2, y + 1 + 10 + 2);
+    b.app.hover(x + 2, y + 1 + 10 + 3);
     assert_eq!(b.menu_selected(), Some(8));
 }
 

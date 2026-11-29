@@ -238,7 +238,7 @@ fn paint(app: &App, m: &mut Model, ui: &mut Ui) {
     let tint = m.tint();
 
     layout::sync(m, columns);
-    let width = layout::lay_out(ui, m, columns, p);
+    let width = layout::lay_out(ui, m, columns);
     ui.welcome.fit(columns, width, p);
     let focused = |pane: Focus| color(if m.focus == pane { p.accent } else { p.border });
     ui.browser_panel.border_color(focused(Focus::List));
@@ -500,6 +500,8 @@ fn paint(app: &App, m: &mut Model, ui: &mut Ui) {
         editing,
         // The marks are the tree's: the finder and the changes screen show none.
         marked: if m.finder.is_none() && m.changes.is_none() { m.browser.marked().len() } else { 0 },
+        sidebar: layout::toggle_icon(m, columns),
+        icons: m.settings.values.icons,
     };
     ui.footer.set_background(tint);
     ui.footer.paint(&footer, usize::from(columns), p, &measure);

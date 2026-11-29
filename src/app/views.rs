@@ -20,7 +20,6 @@ use crate::ui::picture::Picture;
 use crate::ui::reader::CodeView;
 use crate::ui::scrollbar::ScrollBar;
 use crate::ui::settings::SettingsView;
-use crate::ui::sidebar::Mark;
 use crate::ui::tree::TreeView;
 use crate::ui::viewer::Viewer;
 use crate::ui::welcome;
@@ -32,7 +31,6 @@ pub(super) struct Ui {
     pub(super) changes: ChangesView,
     pub(super) find: FindBar,
     pub(super) handle: View,
-    pub(super) mark: Mark,
     pub(super) viewer_panel: View,
     pub(super) viewer_header: PaneHeader,
     pub(super) welcome: welcome::Welcome,
@@ -74,7 +72,6 @@ pub(super) fn build(app: &App, p: &Palette, dark: bool) -> Ui {
     let changes_list = ChangesView::new(app);
     let finder_bar = FindBar::new(app);
     let handle = layout::handle(app);
-    let mark = Mark::new(app);
     let viewer_panel = View::new(app).grow(1.0).min_width(0).column().border(BorderStyle::Rounded);
     let viewer_header = PaneHeader::new(app);
     let welcome = welcome::welcome(app, p);
@@ -108,7 +105,7 @@ pub(super) fn build(app: &App, p: &Palette, dark: bool) -> Ui {
     viewer.view().add(&markdown_signs.view());
     body.add(&stack).add(&narrow_bar.root()).add(&bar.root());
     viewer_panel.add(&viewer_header.root).add(&body);
-    panes.add(&browser_panel).add(&viewer_panel).add(&handle).add(&mark.root);
+    panes.add(&browser_panel).add(&viewer_panel).add(&handle);
     layout.add(&panes).add(&footer.root);
     app.root().add(&layout);
     let overlays = overlay::build_views(app);
@@ -120,7 +117,6 @@ pub(super) fn build(app: &App, p: &Palette, dark: bool) -> Ui {
         changes: changes_list,
         find: finder_bar,
         handle,
-        mark,
         viewer_panel,
         viewer_header,
         welcome,

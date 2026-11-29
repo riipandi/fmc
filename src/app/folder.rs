@@ -40,6 +40,10 @@ pub const ROWS_TOP: usize = crate::ui::tree::LIST_TOP as usize + 2;
 /// The screen row of the table's header line, which a click sorts by. Since v0.19.0.
 const HEADER_LINE: usize = ROWS_TOP - 2;
 
+/// The lines the table takes besides its rows: the header, its rule, a blank line, the two details lines, and the summary.
+/// Since v0.19.1.
+const TABLE_CHROME: usize = 6;
+
 /// How long a listing runs before the summary says it is still reading. Since v0.19.0.
 pub const SLOW_LISTING: Duration = Duration::from_millis(150);
 
@@ -162,10 +166,10 @@ impl Folder {
         self.parent && line == 0
     }
 
-    /// The table's lines in all: the header, its rule, the body, the details line, and the summary, plus the note an
-    /// empty or unreadable folder adds. Since v0.19.0.
+    /// The table's lines in all: the header, its rule, the body, a blank line, the two details lines, and the summary,
+    /// plus the note an empty or unreadable folder adds. Since v0.19.0.
     fn lines_total(&self) -> usize {
-        self.items() + usize::from(self.view.is_empty()) + 4
+        self.items() + usize::from(self.view.is_empty()) + TABLE_CHROME
     }
 
     /// Puts line `line` at the top, as far as the last screen allows. Since v0.16.0.
@@ -370,8 +374,8 @@ pub fn sync(
     let prompt = m.folder_filter.as_ref().map(|line| (line.before().to_owned(), line.after().to_owned()));
     let Shown::Folder(folder) = &mut m.shown else { return None };
     folder.width = width;
-    // The header, its rule, the details line, and the summary take four lines, so the lines take the rest.
-    folder.viewport = viewport.saturating_sub(4);
+    // The header, its rule, a blank line, the two details lines, and the summary take six lines, so the rows take the rest.
+    folder.viewport = viewport.saturating_sub(TABLE_CHROME);
     if std::mem::take(&mut folder.follow) {
         folder.show_cursor();
     }
@@ -417,15 +421,19 @@ pub fn sync(
     };
     let note = note.as_ref().map(|(text, fg)| (text.as_str(), *fg));
     let mut lines = table::lines(&window, parent_shown, fit, note, p, &decor, measure);
+    lines.push(Vec::new());
     match &prompt {
-        Some((before, after)) => lines.push(table::prompt(before, after, width, p, measure)),
+        Some((before, after)) => {
+            lines.push(table::prompt(before, after, width, p, measure));
+            lines.push(Vec::new());
+        }
         None => {
             let detail = if list_focus {
                 folder.view.first().map(|&row| &folder.rows[row])
             } else {
                 folder.row_at(folder.cursor)
             };
-            lines.push(table::details(&detail.map(details).unwrap_or_default(), width, p, measure));
+            lines.extend(table::details(detail.map(details).as_ref(), width, p, measure));
         }
     }
     let reading = load.as_ref().filter(|load| load.slow && load.path == folder.path);

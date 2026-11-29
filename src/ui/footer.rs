@@ -2,11 +2,12 @@
 //! and facts on the right; then a row of key hints that fit. In the compact tier the footer is one row, the bottom bar (`ui/bars.rs`).
 //! `FooterState::render` is pure; `Footer` holds the widgets.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::path::Path;
 
 use fmc::layout::{Page, Tier, tier};
+use fmc::settings::Icons;
 use fmc::theme::{Hex, Palette};
 use opentui::prelude::*;
 
@@ -90,6 +91,11 @@ pub struct FooterState {
     pub editing: Option<PromptLine>,
     /// How many tree rows are marked; zero hides the count.
     pub marked: usize,
+    /// The sidebar icon at the start of the status bar: `Some(shown)` at the wide tier while the sidebar can hide, else
+    /// `None`. Since v0.19.1.
+    pub sidebar: Option<bool>,
+    /// The glyph set the sidebar icon draws (`icons` in `settings.json`). Since v0.19.1.
+    pub icons: Icons,
 }
 
 impl Default for FooterState {
@@ -112,6 +118,8 @@ impl Default for FooterState {
             page: Page::Files,
             editing: None,
             marked: 0,
+            sidebar: None,
+            icons: Icons::Nerd,
         }
     }
 }
@@ -127,6 +135,21 @@ pub fn tildify(path: &str, home: Option<&Path>) -> String {
 
 /// The gap between the root and the branch on the footer's left side.
 const BRANCH_GAP: &str = "  ";
+
+/// The cells the sidebar icon takes at the start of the status bar: the icon and one space after it. Since v0.19.1.
+pub const SIDEBAR_CELLS: usize = 2;
+
+/// The sidebar icon: the layout glyph while the sidebar shows and its off variant while it is hidden. The Nerd Font
+/// codicons are `layout-sidebar-left` (U+EBF3) and `layout-sidebar-left-off` (U+EC02); the plain set draws `◧` and `□`.
+/// Since v0.19.1.
+pub fn sidebar_glyph(shown: bool, icons: Icons) -> &'static str {
+    match (icons, shown) {
+        (Icons::Nerd, true) => "\u{ebf3}",
+        (Icons::Nerd, false) => "\u{ec02}",
+        (Icons::Plain, true) => "◧",
+        (Icons::Plain, false) => "□",
+    }
+}
 
 /// The root as the footer's narrowest form: its last name after `…/`. A root with no folder part, or one short enough
 /// that `/` and its name are shorter than `…/`, is its own form.
@@ -162,14 +185,16 @@ struct Fact {
 impl FooterState {
     /// The band's left and right segments and the hint row, for a terminal `columns` wide.
     pub fn render(&self, columns: usize, p: &Palette, measure: Measure<'_>) -> (Vec<Seg>, Vec<Seg>, Vec<Seg>) {
-        let inner = columns.saturating_sub(2);
+        let icon = self.sidebar.map(|shown| Seg::new(format!("{} ", sidebar_glyph(shown, self.icons)), p.dim));
+        let inner = columns.saturating_sub(2 + if icon.is_some() { SIDEBAR_CELLS } else { 0 });
         let label = self.prompt.map_or_else(|| pill_label(self.mode, self.pane), prompt_label);
         let pill = Seg::new(format!(" {label} "), p.accent_ink).on(p.accent).bold();
         let pill_width = measure(&pill.text);
         let facts = self.fit_facts(inner.saturating_sub(pill_width + 1 + MIN_LOCATION_COLUMNS), p, measure);
         let facts_width = width(&facts, measure);
         let room = inner.saturating_sub(pill_width + 1 + if facts_width > 0 { facts_width + 2 } else { 0 });
-        let mut left = vec![pill, Seg::plain(" ")];
+        let mut left: Vec<Seg> = icon.into_iter().collect();
+        left.extend([pill, Seg::plain(" ")]);
         left.extend(self.describe(room, p, measure));
         let mut hints = vec![Seg::plain(" ")];
         hints.extend(hint_segments(&self.hint_row(columns, measure), p));
@@ -401,6 +426,8 @@ pub struct Footer {
     hints: Text,
     /// Where the last paint put each hint, so a tap finds its key.
     targets: RefCell<Vec<(Range<usize>, &'static str)>>,
+    /// Whether the last paint drew the sidebar icon at the start of the status bar. Since v0.19.1.
+    sidebar: Cell<bool>,
 }
 
 impl Footer {
@@ -418,7 +445,7 @@ impl Footer {
             .selectable(false);
         band.add(&left).add(&right);
         root.add(&band).add(&hints);
-        Self { root, band, left, right, hints, targets: RefCell::new(Vec::new()) }
+        Self { root, band, left, right, hints, targets: RefCell::new(Vec::new()), sidebar: Cell::new(false) }
     }
 
     pub fn set_background(&self, hex: Hex) {
@@ -433,10 +460,12 @@ impl Footer {
             let (drawn, targets) = state.bar(columns, p, measure);
             self.hints.set_text(content(&drawn, p.text));
             *self.targets.borrow_mut() = targets;
+            self.sidebar.set(false);
             return;
         }
         self.root.height(2);
         self.band.visible(true);
+        self.sidebar.set(state.sidebar.is_some());
         let (left, right, hints) = state.render(columns, p, measure);
         self.left.set_text(content(&left, p.text));
         self.right.set_text(content(&right, p.text));
@@ -452,6 +481,17 @@ impl Footer {
     /// Runs `handler` on a press in the hint row.
     pub fn on_hint_press(&self, handler: impl FnMut(&mut Cx<'_>, &MouseEvent) + 'static) {
         self.hints.on_mouse(handler);
+    }
+
+    /// Runs `handler` on a press in the status bar's text, where the sidebar icon sits. Since v0.19.1.
+    pub fn on_sidebar_press(&self, handler: impl FnMut(&mut Cx<'_>, &MouseEvent) + 'static) {
+        self.left.on_mouse(handler);
+    }
+
+    /// Whether a press at screen column `x` is on the sidebar icon and its space, as the last paint drew them. Since v0.19.1.
+    pub fn sidebar_at(&self, x: u16) -> bool {
+        let at = f64::from(x) - self.left.rect().screen_x;
+        self.sidebar.get() && (0.0..SIDEBAR_CELLS as f64).contains(&at)
     }
 }
 

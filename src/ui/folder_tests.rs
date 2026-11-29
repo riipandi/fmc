@@ -1,5 +1,5 @@
 use fmc::diff::Mark;
-use fmc::explorer::folder::{Column, Modified, Row, Sort, SortBy, column_widths};
+use fmc::explorer::folder::{Column, Details, Modified, Row, Sort, SortBy, column_widths};
 use fmc::settings::Icons;
 use fmc::theme::DARK;
 
@@ -82,7 +82,22 @@ fn size_is_right_aligned_and_the_rule_is_under_the_header() {
     assert_eq!(texts(&lines[3]).last(), Some(&(33, "2.9 KB")));
     assert_eq!(texts(&lines[0]).last(), Some(&(35, "size")), "the header is aligned with the column's right edge");
     let rule = &lines[1][0];
-    assert_eq!((rule.at, rule.text.chars().count(), rule.fg), (2, 37, DARK.border));
+    assert_eq!(
+        (rule.at, rule.text.chars().count(), rule.fg),
+        (0, 41, DARK.border),
+        "one cell past the table: the bar's column"
+    );
+}
+
+#[test]
+fn the_rule_spans_the_panel_at_every_width_and_the_header_keeps_its_inset() {
+    let rows = [row("owls.txt", FILE, Some(12))];
+    for width in [40, 80, 140] {
+        let lines = draw(&rows, &[Column::Size], width, &decor(Icons::Nerd));
+        let rule = &lines[1][0];
+        assert_eq!((rule.at, rule.text.chars().count()), (0, width + 1), "the rule at {width}");
+        assert_eq!(lines[0][0].at, INSET + LEAD, "the header's name keeps the inset at {width}");
+    }
 }
 
 #[test]
@@ -226,11 +241,54 @@ fn the_summary_sits_at_the_inset_and_is_cut_to_the_table() {
     assert_eq!(line[0].fg, DARK.dim);
 }
 
+/// A file's details as the table reads them: a name, its size, its mode, and its two times.
+fn file_details() -> Details {
+    Details {
+        name: "Half-Blood Prince.txt".into(),
+        bytes: Some("819\u{2009}237 bytes".into()),
+        mode: "0644".into(),
+        created: Some("created 2026-11-06 09:00".into()),
+        modified: "modified 2026-11-06 09:00".into(),
+    }
+}
+
+/// The details block's two lines at `width`, as their text.
+fn detail_text(detail: &Details, width: usize) -> [String; 2] {
+    let [name, times] = details(Some(detail), width, &DARK, &measure);
+    [name, times].map(|line| line.iter().map(|piece| piece.text.as_str()).collect())
+}
+
 #[test]
-fn the_details_line_is_dim_and_cut_to_the_table() {
-    let line = details("owls.txt · 12 bytes · 0644", 20, &DARK, &measure);
-    assert_eq!(texts(&line), [(2, "owls.txt · 12 by…")]);
-    assert_eq!(line[0].fg, DARK.dim);
+fn the_details_block_is_two_dim_lines_and_nothing_is_cut_at_80_or_140() {
+    let [name, times] = details(Some(&file_details()), 140, &DARK, &measure);
+    assert_eq!(texts(&name), [(2, "Half-Blood Prince.txt · 819\u{2009}237 bytes · 0644")]);
+    assert_eq!(texts(&times), [(2, "created 2026-11-06 09:00 · modified 2026-11-06 09:00")]);
+    assert!(name[0].fg == DARK.dim && times[0].fg == DARK.dim, "both lines are dim");
+    assert_eq!(detail_text(&file_details(), 80), detail_text(&file_details(), 140), "80 fits what 140 does");
+}
+
+#[test]
+fn the_fields_drop_created_then_mode_then_size_and_the_name_is_cut_last() {
+    let detail = file_details();
+    assert_eq!(detail_text(&detail, 60)[1], "created 2026-11-06 09:00 · modified 2026-11-06 09:00");
+    // At 40 columns the times lose `created`, and the name's line loses the mode first.
+    let [name, times] = detail_text(&detail, 40);
+    assert_eq!(name, "Half-Blood Prince.txt · 819\u{2009}237 bytes");
+    assert_eq!(times, "modified 2026-11-06 09:00");
+    // At 30 columns the size goes too, and the name stays whole.
+    assert_eq!(detail_text(&detail, 30)[0], "Half-Blood Prince.txt");
+}
+
+#[test]
+fn a_name_too_long_for_its_line_is_cut_in_the_middle_and_keeps_its_extension() {
+    let [name, _] = detail_text(&file_details(), 16);
+    assert!(name.contains('…') && name.ends_with(".txt"), "{name}");
+    assert_eq!(name.chars().count(), 13, "the table's room is 16 less the inset and the right margin");
+}
+
+#[test]
+fn a_missing_row_leaves_two_empty_lines_so_the_table_keeps_its_height() {
+    assert!(details(None, 80, &DARK, &measure).iter().all(Vec::is_empty));
 }
 
 #[test]

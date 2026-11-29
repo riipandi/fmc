@@ -209,20 +209,46 @@ pub fn cell(row: &Row, column: Column) -> String {
     }
 }
 
-/// The details line of a row: its name, or a link's target as `→ …`, then its size in bytes (a file or a link; a folder has
-/// none), its octal mode, its created time where the file system has one, and its modified time. Since v0.19.0.
-pub fn details(row: &Row) -> String {
+/// The fields of a row's details line, before the table fits them to its width. The size is `None` for a folder, and
+/// the created time for a file system that keeps none. Since v0.19.1.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Details {
+    /// The name, or a link's target as `→ …`.
+    pub name: String,
+    /// The size in bytes, grouped as `819 237 bytes`.
+    pub bytes: Option<String>,
+    /// The octal mode, as `0644`.
+    pub mode: String,
+    /// `created …`, where the file system has one.
+    pub created: Option<String>,
+    /// `modified …`.
+    pub modified: String,
+}
+
+/// The details of a row, as the table's details block fits them. Since v0.19.0.
+pub fn details(row: &Row) -> Details {
     let target = row.is_link().then(|| row.kind.strip_prefix("link → ")).flatten();
-    let mut parts = vec![target.map_or_else(|| row.name.clone(), |target| format!("→ {target}"))];
-    if let Some(size) = row.size {
-        parts.push(format!("{size} bytes"));
+    Details {
+        name: target.map_or_else(|| row.name.clone(), |target| format!("→ {target}")),
+        bytes: row.size.map(|size| format!("{} bytes", grouped(size))),
+        mode: format!("{:04o}", row.mode & 0o7777),
+        created: row.created.map(|created| format!("created {}", modified_text(created))),
+        modified: format!("modified {}", modified_text(row.modified)),
     }
-    parts.push(format!("{:04o}", row.mode & 0o7777));
-    if let Some(created) = row.created {
-        parts.push(format!("created {}", modified_text(created)));
+}
+
+/// A count with a thin space every three digits (`819 237`), so a long size reads at a glance. A thin space draws as a
+/// space in a monospace font and is one cell wide. Since v0.19.1.
+pub fn grouped(count: u64) -> String {
+    let digits = count.to_string();
+    let mut text = String::with_capacity(digits.len() + digits.len() / 3);
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            text.push('\u{2009}');
+        }
+        text.push(digit);
     }
-    parts.push(format!("modified {}", modified_text(row.modified)));
-    parts.join(" · ")
+    text
 }
 
 /// The local time as `YYYY-MM-DD HH:MM`: one fixed format with no locale, shown in the offset's zone. Since v0.16.0.

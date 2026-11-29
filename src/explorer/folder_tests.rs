@@ -213,3 +213,31 @@ fn a_ten_thousand_row_table_sorts_under_100_ms_in_release() {
         assert!(elapsed < std::time::Duration::from_millis(100), "a sort of 10 000 rows took {elapsed:?}");
     }
 }
+
+#[test]
+fn a_size_is_grouped_by_thousands_with_a_thin_space() {
+    assert_eq!(grouped(0), "0");
+    assert_eq!(grouped(7), "7");
+    assert_eq!(grouped(999), "999");
+    assert_eq!(grouped(1_000), "1\u{2009}000");
+    assert_eq!(grouped(819_237), "819\u{2009}237");
+    assert_eq!(grouped(1_234_567_890), "1\u{2009}234\u{2009}567\u{2009}890");
+}
+
+#[test]
+fn the_details_name_a_file_with_its_size_mode_and_modified_time() {
+    let file = row("Half-Blood Prince.txt", "file", Some(819_237), 0o100644, "hermione", None);
+    let fields = details(&file);
+    assert_eq!(fields.name, "Half-Blood Prince.txt");
+    assert_eq!(fields.bytes.as_deref(), Some("819\u{2009}237 bytes"));
+    assert_eq!(fields.mode, "0644");
+    assert_eq!(fields.created, None);
+    assert_eq!(fields.modified, "modified 2023-11-14 22:13");
+}
+
+#[test]
+fn a_folder_has_no_size_in_its_details() {
+    let folder = row("Owl post", "folder", None, 0o040755, "hermione", Some(3));
+    let fields = details(&folder);
+    assert_eq!((fields.bytes, fields.mode.as_str()), (None, "0755"));
+}

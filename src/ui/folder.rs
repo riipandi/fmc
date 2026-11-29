@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use fmc::diff::Mark;
-use fmc::explorer::folder::{Column, GAP, INSET, RIGHT, Row, Sort, cell};
+use fmc::explorer::folder::{Column, Details, GAP, INSET, RIGHT, Row, Sort, cell};
 use fmc::settings::Icons;
 use fmc::text::display_label;
 use fmc::theme::{Hex, Palette};
@@ -113,8 +113,11 @@ pub fn lines(
         let label = header_label(column.name(), decor.sort.marks(Some(column)), decor.sort);
         Piece::new(aligned(column, start, cells, &label), label, p.dim)
     }));
-    let rule = "─".repeat(fit.width.saturating_sub(INSET + RIGHT));
-    let mut lines = vec![header, vec![Piece::new(INSET, rule, p.border)]];
+    // The rule runs to the panel's inner edge, as the reader's header hairline does, so one cell past the table's width:
+    // the narrow bar's column, which is free while the table does not scroll. The grid clips the rule where a thumb
+    // takes the column. Only the header text is inset.
+    let rule = "─".repeat(fit.width + 1);
+    let mut lines = vec![header, vec![Piece::new(0, rule, p.border)]];
     let items = parent.then_some(None).into_iter().chain(rows.iter().copied().map(Some));
     for (index, item) in items.enumerate() {
         let selected = decor.selected == Some(index);
@@ -218,9 +221,27 @@ pub fn prompt(before: &str, after: &str, width: usize, p: &Palette, measure: Mea
     vec![Piece::new(INSET, fit_start(&text, width.saturating_sub(INSET + RIGHT), measure), p.text)]
 }
 
-/// The details line under the rows, dimmed, cut at its end to the table's width. Since v0.19.0.
-pub fn details(text: &str, width: usize, p: &Palette, measure: Measure<'_>) -> Vec<Piece> {
-    vec![Piece::new(INSET, fit_start(text, width.saturating_sub(INSET + RIGHT), measure), p.dim)]
+/// The details block under the rows, dimmed: the name with its size and mode, then the times. Each line fits the table's
+/// width on its own. A field drops in the order created, mode, size, and the name is cut in the middle only when nothing
+/// else fits. A missing row leaves two empty lines, so the table keeps its height. Since v0.19.1.
+pub fn details(detail: Option<&Details>, width: usize, p: &Palette, measure: Measure<'_>) -> [Vec<Piece>; 2] {
+    let Some(detail) = detail else { return [Vec::new(), Vec::new()] };
+    let room = width.saturating_sub(INSET + RIGHT);
+    let name_line = [(true, true), (true, false), (false, false)]
+        .into_iter()
+        .map(|(bytes, mode)| {
+            let mut fields = vec![detail.name.as_str()];
+            fields.extend(detail.bytes.as_deref().filter(|_| bytes));
+            if mode {
+                fields.push(detail.mode.as_str());
+            }
+            fields.join(" · ")
+        })
+        .find(|text| measure(text) <= room)
+        .unwrap_or_else(|| fit_middle(&detail.name, room, measure));
+    let both = detail.created.as_ref().map(|created| format!("{created} · {}", detail.modified));
+    let times = both.filter(|text| measure(text) <= room).unwrap_or_else(|| fit_start(&detail.modified, room, measure));
+    [vec![Piece::new(INSET, name_line, p.dim)], vec![Piece::new(INSET, times, p.dim)]]
 }
 
 /// The summary line under the rows, dimmed, cut at its end to the table's width. Since v0.18.0.

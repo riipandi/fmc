@@ -1,12 +1,12 @@
 ---
-status: awaiting-approval
+status: in-progress
 created: 2026-11-30T03:17:18+07:00
-updated: 2026-11-30T03:40:00+07:00
+updated: 2026-11-30T04:20:40+07:00
 phases:
     - id: 1
       title: The header rule, the details block, the menu separator, and the sidebar toggle in the status bar
-      status: pending
-      note: —
+      status: done
+      note: "Verify 1315 passed (baseline 1301). Live at 80 (table, row menu, icon click), 140 (details), 60 (table), 40 (compact sheet), light 80 (colours, icon click both ways). The folder table has no page below 60 columns (`app/pages.rs` `reading` counts documents only), which predates this plan, so 40 checks the menu and the footer. Decisions taken: the rule runs one cell past the table to the inner edge (the bar's column; a thumb cuts it); the thin grouping is U+2009; the `hover` palette role, which nothing drew, becomes `hover_bg` in phase 2; the mark widget is removed, not hidden. Commit: pending, see phase 2's note."
     - id: 2
       title: Hover on the folder table's rows and the sidebar's rows
       status: pending

@@ -13,6 +13,25 @@ fn plain(segments: &[Seg]) -> String {
 }
 
 #[test]
+fn the_sidebar_icon_names_the_state_in_each_glyph_set() {
+    assert_eq!(sidebar_glyph(true, Icons::Nerd), "\u{ebf3}");
+    assert_eq!(sidebar_glyph(false, Icons::Nerd), "\u{ec02}");
+    assert_eq!(sidebar_glyph(true, Icons::Plain), "◧");
+    assert_eq!(sidebar_glyph(false, Icons::Plain), "□");
+}
+
+#[test]
+fn the_sidebar_icon_leads_the_status_bar_and_takes_its_two_cells() {
+    let shown = FooterState { sidebar: Some(true), ..FooterState::default() };
+    let (left, _, _) = shown.render(140, &DARK, &chars);
+    assert_eq!(left[0], Seg::new("\u{ebf3} ", DARK.dim), "the icon, then one space");
+    assert_eq!(left[1].text, " FILES ", "the pill follows the icon");
+    let (plain_left, _, _) = FooterState::default().render(140, &DARK, &chars);
+    let rest: String = plain(&left).chars().skip(2).collect();
+    assert_eq!(rest, plain(&plain_left), "the rest of the bar is what it was without the icon");
+}
+
+#[test]
 fn startup_band_and_hints_at_80_columns() {
     let state = FooterState { root: "/private/tmp/fmc-ref/demo-repo".into(), ..FooterState::default() };
     let (left, right, hints) = state.render(80, &DARK, &chars);
