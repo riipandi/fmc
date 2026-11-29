@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-11-30
+
+`fmc update` shows the newest stable and canary releases and installs one where the install allows it, and seven more languages are highlighted: Scala, Haskell, OCaml, Objective-C, R, PowerShell, and Groovy.
+
 ### Added
 
 - `fmc update` shows the running version, how fmc was installed, and the newest stable and canary releases. `fmc update stable` and `fmc update canary` install one of them where the install allows it: a standalone copy is replaced after its checksum and its version are checked, and a Homebrew, Nix, package, or source install gets the command for its own tool. `--force` allows an install older than the running build. See the Update section of the install guide.
@@ -281,7 +285,8 @@ These differ from Scouter v0.3.4, which a Scouter user will notice. `docs/parity
 - The changes screen opens on one file's diff. `a` stacks all files.
 - `?` shows the key list in the reader, not as a card over the panes.
 
-[Unreleased]: https://github.com/riipandi/fmc/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/riipandi/fmc/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/riipandi/fmc/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/riipandi/fmc/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/riipandi/fmc/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/riipandi/fmc/compare/v0.13.0...v0.14.0
