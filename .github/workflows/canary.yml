@@ -7,21 +7,22 @@ name: Canary
 on:
   push:
     branches: [main]
+    # Only what goes into the canary's archive: the code, the grammars, the build and toolchain files, the native
+    # library's build script, the licence notices, and the build workflows. Tests, docs, and the other scripts do not
+    # change the binary.
     paths:
       - "src/**"
-      - "tests/**"
       - "vendor/**"
       - ".cargo/**"
-      - "scripts/**"
+      - "scripts/opentui-native.sh"
       - "build.rs"
       - "Cargo.toml"
       - "Cargo.lock"
       - "rust-toolchain.toml"
-      - "rustfmt.toml"
-      - "justfile"
-      - "deny.toml"
       - "about.toml"
       - "about.hbs"
+      - ".github/workflows/build.yml"
+      - ".github/workflows/canary.yml"
   workflow_dispatch:
 
 permissions:
