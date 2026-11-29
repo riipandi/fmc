@@ -14,9 +14,6 @@ use std::time::Duration;
 /// A launch or a listing that runs longer is stopped, so a worker is never held forever.
 const TIMEOUT: Duration = Duration::from_secs(15);
 
-/// The file manager's row in the Open With picker.
-pub const FILE_MANAGER_LABEL: &str = if cfg!(target_os = "linux") { "File manager" } else { "Finder" };
-
 /// What the launcher does with its target.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum How<'a> {

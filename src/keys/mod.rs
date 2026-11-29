@@ -106,9 +106,9 @@ pub enum Action {
     OpenAsText,
     /// `Enter` in the rendered view: opens the image box that is in view, or the one a click picks (`app/picture.rs`).
     OpenImage,
-    /// `e` in the tree or the reader: opens the browsed folder in the settings' editor, or in Finder.
+    /// `e` in the tree or the reader: opens the browsed folder in the settings' editor, or in the file manager.
     OpenInEditor,
-    /// `E` in the tree or the reader: reveals the row, or the shown file, in Finder (`open -R`).
+    /// `E` in the tree or the reader: reveals the row, or the shown file, in the file manager (`open -R` on macOS).
     RevealInFinder,
     /// `Ctrl+F` while a finder is open: flips the name matching between substring and fuzzy.
     ToggleFuzzy,
@@ -168,9 +168,9 @@ pub const KEY_SECTIONS: &[(&str, &[KeyRow])] = &[
             ("D Delete", "move the marked rows, or the row, to the Trash"),
             ("s", "mark the row and move down"),
             ("S", "clear the marks"),
-            ("o", "open in the default app; a folder opens in Finder"),
-            ("e", "open the folder in the editor from settings, or in Finder"),
-            ("E", "show the row in Finder"),
+            ("o", "open in the default app; a folder opens in the file manager"),
+            ("e", "open the folder in the editor from settings, or in the file manager"),
+            ("E", "show the row in the file manager"),
             ("O", "pick an app to open the row with"),
         ],
     ),
@@ -188,8 +188,8 @@ pub const KEY_SECTIONS: &[(&str, &[KeyRow])] = &[
             ("w", "wrap long lines"),
             ("m", "Markdown: rendered / source"),
             ("o", "open the file in its default app"),
-            ("e", "open the folder in the editor from settings, or in Finder"),
-            ("E", "show the file in Finder"),
+            ("e", "open the folder in the editor from settings, or in the file manager"),
+            ("E", "show the file in the file manager"),
             ("O", "pick an app to open the file with"),
             ("Enter", "open the image box in view"),
             ("t", "a file fmc cannot show: read it as text"),

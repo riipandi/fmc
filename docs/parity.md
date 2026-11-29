@@ -95,8 +95,8 @@ fmc was originally ported from [Scouter](https://github.com/indrazm/scouter), a 
 
 ## Opening in other apps
 
-- fmc opens a file or folder in another app. `o` uses the app that macOS picks for the file. `O` lists the apps that open it. `e` opens the folder in the editor set in the settings, and `E` shows the row in Finder. Scouter has none of these. It starts only `pbcopy` and `git`. On macOS, every launch goes through `/usr/bin/open`. On Linux, it goes through `xdg-open` and `gtk-launch`. See [Usage](usage.md#open-in-other-apps). On Linux, `E` opens the row's folder, because the file manager has no selection to show.
-- The `O` picker's list, and its Finder row (always last), are fmc's own.
+- fmc opens a file or folder in another app. `o` uses the app that macOS picks for the file. `O` lists the apps that open it. `e` opens the folder in the editor set in the settings, and `E` shows the row in Finder (macOS) or File Manager (Linux). Scouter has none of these. It starts only `pbcopy` and `git`. On macOS, every launch goes through `/usr/bin/open`. On Linux, it goes through `xdg-open` and `gtk-launch`. See [Usage](usage.md#open-in-other-apps). On Linux, `E` opens the row's folder, because the file manager has no selection to show.
+- The `O` picker's list, and its file manager row (always last), are fmc's own.
 
 ## Help
 

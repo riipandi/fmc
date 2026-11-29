@@ -2,6 +2,8 @@
 
 Press `?` inside fmc to see this list in the reader. The screens are explained in [Usage](usage.md).
 
+The file manager is Finder on macOS and File Manager on Linux; the rows that name it say "the file manager" on both.
+
 ## Browse
 
 | Action | Keys |
@@ -36,10 +38,10 @@ The file acts work on the selected row, or on every marked row when some are mar
 | move the marked rows, or the row, to the Trash | `D` `Delete` |
 | mark the row and move down | `s` |
 | clear the marks | `S` |
-| open in the default app; a folder opens in Finder | `o` |
+| open in the default app; a folder opens in the file manager | `o` |
 | pick an app to open the row with | `O` |
-| open the folder in the editor from settings, or in Finder | `e` |
-| show the row in Finder | `E` |
+| open the folder in the editor from settings, or in the file manager | `e` |
+| show the row in the file manager | `E` |
 
 ## Find a file
 
@@ -97,8 +99,8 @@ The Option keys need the terminal to send Option as Alt. The Cmd keys need the t
 | a file fmc cannot show: read it as text | `t` |
 | a file fmc cannot show: the hex view | `X` |
 | hex view: go to an offset, in hex, decimal, or a share such as 50% | `:0x1f40` |
-| open the folder in the editor from settings, or in Finder | `e` |
-| show the file in Finder | `E` |
+| open the folder in the editor from settings, or in the file manager | `e` |
+| show the file in the file manager | `E` |
 
 ## Changes
 

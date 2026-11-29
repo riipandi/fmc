@@ -1704,6 +1704,15 @@ Alternatives considered:
 - `lsregister -dump`: rejected, slow and undocumented.
 - An editor command line such as `zed {path}`: rejected by O3(c), which needs a shell or a quoting parser.
 
+### Approved decision: the file manager's name per platform
+
+Context: the Open With picker's last row, the context menu's Show row, and the key help name the file manager. On macOS it is Finder. Linux has no Finder, so its name there is File Manager.
+
+Decision (owner, 2026-11-29): `settings::FILE_MANAGER_NAME` is `Finder` on macOS and `File Manager` on Linux. It labels the picker row and the menu's Show row, and the picker's list drops an app of that name, as it drops Finder on macOS. `settings::FILE_MANAGER` stays the running-sentence form (`Finder`, `the file manager`). Windows' Explorer is not added. Rejected: a `cfg!` branch at each label. The key help is one neutral wording on every platform ("the file manager"): `docs/keymaps.md` must hold each help row exactly (`keys/tests.rs`, `keymaps_doc_lists_every_row`), and a per-platform label would need two rows there. So the macOS key page changes from "show the row in Finder" to "show the row in the file manager", and `docs/keymaps.md` says which app that is on each platform.
+
+- (positive) One constant per label; the Linux menus and picker say File Manager, the proper name for the app.
+- (negative) The macOS key help no longer names Finder.
+
 ### Approved deviation: the Trash per platform
 
 Scouter baseline: v0.3.4, commit `434d000f0f934fb04fced8b1bc1d0e673c6ed4fe`.

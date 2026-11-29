@@ -13,7 +13,7 @@ use fmc::overlay::Stop;
 use opentui::testing::TestApp;
 use tempfile::TempDir;
 
-use fmc::settings::{FILE_MANAGER, RESTORE_MANY};
+use fmc::settings::{FILE_MANAGER_NAME, RESTORE_MANY};
 
 use super::*;
 
@@ -404,7 +404,7 @@ fn the_menu_on_a_file_row_lists_the_acts_with_paste_disabled_until_a_copy() {
     b.app.press("space");
     let items = b.menu().expect("the menu opens");
     let labels: Vec<(&str, bool)> = items.iter().map(|(label, on)| (label.as_str(), *on)).collect();
-    let show = format!("Show in {FILE_MANAGER}");
+    let show = format!("Show in {FILE_MANAGER_NAME}");
     assert_eq!(
         labels,
         [
@@ -450,7 +450,7 @@ fn the_menu_enables_paste_once_a_row_is_copied() {
 fn a_menu_row_starts_the_act_it_names_and_a_disabled_row_is_skipped() {
     let b = browsing(&["robert-langdon.md"]);
     b.app.press("space");
-    // Open, Open With, Show in Finder, New file, then New folder: five moves down the menu, to Rename.
+    // Open, Open With, Show, New file, then New folder: five moves down the menu, to Rename.
     for _ in 0..5 {
         b.app.press("down");
     }

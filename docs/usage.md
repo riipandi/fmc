@@ -114,11 +114,11 @@ There is no undo beyond the Trash. `r`, `R`, and `a` work on one row. Copy, cut,
 
 fmc hands a file or a folder to the platform's launcher: `open` on macOS, and `xdg-open` on Linux. The app that opens it does what it normally does. fmc writes nothing.
 
-- `o` opens the selected row, or the file in the reader, with the app the platform picks. A folder opens in Finder, or the file manager on Linux. A file that fmc cannot show, such as a binary, shows a notice that names this key.
-- `O` opens a picker. It lists the apps set for the file in [`open_with`](configuration.md#opening-in-other-apps), then the apps the platform lists for it, with the default marked, then Finder. Finder is always last. It reveals a file and opens a folder. `Enter` opens the file with the app you pick, and `Esc` closes the picker with nothing opened. A long list scrolls with the arrows, or `j` and `k`.
-- `e` opens the browsed folder in the editor set by [`editor`](configuration.md#opening-in-other-apps). When `editor` is empty, it opens the folder in Finder, or the file manager on Linux.
-- `E` shows the selected row, or the file in the reader, in Finder, selected in its folder. On Linux the file manager cannot select a file, so `E` opens the row's folder instead.
-- `Space` opens a menu. On a row it offers Open, Open With…, and Show in Finder. On empty space it offers Open Folder in Editor.
+- `o` opens the selected row, or the file in the reader, with the app the platform picks. A folder opens in Finder (macOS) or File Manager (Linux). A file that fmc cannot show, such as a binary, shows a notice that names this key.
+- `O` opens a picker. It lists the apps set for the file in [`open_with`](configuration.md#opening-in-other-apps), then the apps the platform lists for it, with the default marked, then Finder (macOS) or File Manager (Linux), which is always last. That row reveals a file and opens a folder. `Enter` opens the file with the app you pick, and `Esc` closes the picker with nothing opened. A long list scrolls with the arrows, or `j` and `k`.
+- `e` opens the browsed folder in the editor set by [`editor`](configuration.md#opening-in-other-apps). When `editor` is empty, it opens the folder in Finder (macOS) or File Manager (Linux).
+- `E` shows the selected row, or the file in the reader, in Finder (macOS) or File Manager (Linux). On macOS the item is selected in its folder. On Linux the file manager cannot select a file, so `E` opens the row's folder instead.
+- `Space` opens a menu. On a row it offers Open, Open With…, and Show in Finder (macOS) / File Manager (Linux). On empty space it offers Open Folder in Editor.
 
 The footer reports the launch. It says `Opened <name>.` when the launch works, or gives the reason the launcher reports when it fails. On Linux, a missing `xdg-open` or `gio` is named in the footer.
 

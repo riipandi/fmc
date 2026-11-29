@@ -57,11 +57,7 @@ fn the_menu_skips_the_disabled_rows_and_escape_closes_it() {
     for _ in 0..5 {
         app.press("down");
     }
-    assert_eq!(
-        selected(&model),
-        Some(5),
-        "Rename is the sixth row, after Open, Open With, Show in Finder, and the new items"
-    );
+    assert_eq!(selected(&model), Some(5), "Rename is the sixth row, after Open, Open With, Show, and the new items");
     for _ in 0..2 {
         app.press("down");
     }

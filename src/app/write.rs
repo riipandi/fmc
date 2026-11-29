@@ -154,7 +154,7 @@ fn menu_rows(row: bool, clipped: usize, acted: usize) -> Vec<(Act, String, bool)
         rows.extend([
             (Act::Open, "Open".into(), true),
             (Act::OpenWith, "Open With…".into(), true),
-            (Act::Reveal, format!("Show in {}", fmc::settings::FILE_MANAGER), true),
+            (Act::Reveal, format!("Show in {}", fmc::settings::FILE_MANAGER_NAME), true),
         ]);
     } else {
         rows.push((Act::Editor, "Open Folder in Editor".into(), true));

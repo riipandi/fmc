@@ -1,17 +1,17 @@
 //! Opens the selected row, the shown file, or the browsed folder in another app: `o` hands the target to the
 //! platform's default app, `O` offers the apps that open it (Open With), `e` opens the folder in the editor the settings
-//! name (the file manager when none is set), and `E` reveals the target in the file manager (Finder on macOS). The
-//! launch runs on a worker (`services/launch.rs`); this file picks the target, builds the picker's rows, and words the
-//! answer.
+//! name (the file manager when none is set), and `E` reveals the target in the file manager (Finder on macOS, File
+//! Manager on Linux). The launch runs on a worker (`services/launch.rs`); this file picks the target, builds the
+//! picker's rows, and words the answer.
 
 use fmc::overlay::{Item, Menu, Overlay};
 use fmc::text::display_label;
 
 use super::write::Task;
 use super::*;
-use fmc::settings::FILE_MANAGER;
+use fmc::settings::{FILE_MANAGER, FILE_MANAGER_NAME};
 
-use crate::services::launch::{self, Call, FILE_MANAGER_LABEL, How};
+use crate::services::launch::{self, Call, How};
 use crate::ui::menu::MAX_ROWS;
 
 /// The rows of an Open With picker and the file they open. The menu's task keeps it until a row is picked.
@@ -21,11 +21,11 @@ pub struct Picker {
     pub choices: Vec<Choice>,
 }
 
-/// One row of the picker: an app by the value `open -a` takes, or Finder.
+/// One row of the picker: an app by the value `open -a` takes, or the file manager.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Choice {
     App { value: String, name: String, default: bool },
-    Finder,
+    FileManager,
 }
 
 /// Rows a menu keeps clear of the screen's edge, so a menu does not fill it.
@@ -37,7 +37,7 @@ pub fn shown_rows(rows: u16) -> usize {
     MAX_ROWS.min(usize::from(rows).saturating_sub(MENU_CHROME)).max(1)
 }
 
-/// `o`, and the menu's Open row: the target goes to its default app. A folder opens in Finder.
+/// `o`, and the menu's Open row: the target goes to its default app. A folder opens in the file manager.
 pub fn default_app(m: &mut Model) {
     let Some(target) = target(m) else { return };
     let done = format!("Opened {}.", write::label(&target));
@@ -57,7 +57,7 @@ pub fn with(m: &mut Model) {
 }
 
 /// The picker's list (`Event::Apps`). The picker opens when `target` is still the target, in this order: the apps the
-/// `open_with` pattern names, the apps macOS lists minus those, then Finder.
+/// `open_with` pattern names, the apps macOS lists minus those, then the file manager.
 pub fn listed(m: &mut Model, target: &Path, result: &Result<Vec<launch::App>, String>) {
     if self::target(m).as_deref() != Some(target) {
         return;
@@ -76,14 +76,14 @@ pub fn listed(m: &mut Model, target: &Path, result: &Result<Vec<launch::App>, St
         .collect();
     let listed: Vec<Choice> = apps
         .iter()
-        .filter(|app| app.name != "Finder" && !values.iter().any(|value| same(value, app)))
+        .filter(|app| app.name != FILE_MANAGER_NAME && !values.iter().any(|value| same(value, app)))
         .map(|app| Choice::App {
             value: app.path.to_string_lossy().into_owned(),
             name: app.name.clone(),
             default: app.default,
         })
         .collect();
-    let groups = [configured, listed, vec![Choice::Finder]];
+    let groups = [configured, listed, vec![Choice::FileManager]];
     let mut items = Vec::new();
     let mut choices = Vec::new();
     for rows in &groups {
@@ -100,8 +100,8 @@ pub fn listed(m: &mut Model, target: &Path, result: &Result<Vec<launch::App>, St
     m.overlay = Some(Overlay::Menu(Menu::scrolled(items, shown)));
 }
 
-/// Carries out the picker row `index` (`write::pick`): the target goes to the chosen app, or to Finder. Finder
-/// reveals a file and opens a folder.
+/// Carries out the picker row `index` (`write::pick`): the target goes to the chosen app, or to the file manager.
+/// The file manager reveals a file and opens a folder.
 pub fn run(m: &Model, picker: &Picker, index: usize) {
     let Some(choice) = picker.choices.get(index) else { return };
     let target = picker.target.as_path();
@@ -110,22 +110,22 @@ pub fn run(m: &Model, picker: &Picker, index: usize) {
         Choice::App { value, name, .. } => {
             spawn_open(m, target, How::App(value), format!("Opened {label} in {name}."));
         }
-        Choice::Finder if target.is_dir() => {
+        Choice::FileManager if target.is_dir() => {
             spawn_open(m, target, How::Default, format!("Opened {label} in {FILE_MANAGER}."));
         }
-        Choice::Finder => spawn_open(m, target, How::Reveal, format!("Showed {label} in {FILE_MANAGER}.")),
+        Choice::FileManager => spawn_open(m, target, How::Reveal, format!("Showed {label} in {FILE_MANAGER}.")),
     }
 }
 
-/// `E`, and the menu's Show in Finder row: the target is selected in its folder.
+/// `E`, and the menu's Show row: the target is selected in its folder.
 pub fn reveal(m: &mut Model) {
     let Some(target) = target(m) else { return };
     let done = format!("Showed {} in {FILE_MANAGER}.", write::label(&target));
     spawn_open(m, &target, How::Reveal, done);
 }
 
-/// `e`, and the menu's Open Folder in Editor row: the browsed folder goes to the editor the settings name, or to Finder
-/// when none is set.
+/// `e`, and the menu's Open Folder in Editor row: the browsed folder goes to the editor the settings name, or to the
+/// file manager when none is set.
 pub fn editor(m: &mut Model) {
     let root = m.browser.tree.root().to_path_buf();
     let label = write::label(&root);
@@ -172,7 +172,7 @@ fn label_of(choice: &Choice) -> String {
     match choice {
         Choice::App { name, default: true, .. } => format!("{name} (default)"),
         Choice::App { name, .. } => name.clone(),
-        Choice::Finder => FILE_MANAGER_LABEL.into(),
+        Choice::FileManager => FILE_MANAGER_NAME.into(),
     }
 }
 
@@ -207,7 +207,7 @@ fn list(target: &Path, _home: &Path) -> Result<Vec<launch::App>, String> {
     Ok(vec![
         app("Pensieve", "/Applications/Pensieve.app", true),
         app("Zed", "/Applications/Zed.app", false),
-        app("Finder", "/System/Library/CoreServices/Finder.app", false),
+        app(FILE_MANAGER_NAME, "/System/Library/CoreServices/Finder.app", false),
     ])
 }
 
