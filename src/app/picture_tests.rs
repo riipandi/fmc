@@ -7,6 +7,7 @@ use std::cell::RefCell;
 use std::fs;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::time::Duration;
 
 use fmc::explorer::{Entry, Kind};
 use fmc::reader::document::decode;
@@ -188,4 +189,68 @@ fn images_off_asks_for_no_picture_and_on_asks_for_the_ones_the_cache_lacks() {
     assert!(ui.borrow().markdown.wanted().is_empty(), "images off asks for no picture");
     ui.borrow().markdown.set_images(true);
     assert!(!ui.borrow().markdown.wanted().is_empty(), "images on asks again");
+}
+
+/// A one-pixel PNG the picture decoder reads, so the box draws the picture; a header alone would draw a refusal.
+const PIXEL: &[u8] = &[
+    0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00,
+    0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0D, 0x49,
+    0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00,
+    0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+];
+
+#[test]
+fn switching_to_the_rendered_view_reads_the_boxes_headers() {
+    let fixture = hogwarts();
+    fs::write(fixture.root.join("maps/marauder.png"), PIXEL).expect("a picture the decoder reads");
+    let app = TestApp::new(80, 40);
+    let model = Rc::new(RefCell::new(new_model(app.app(), fixture.root.clone(), None)));
+    let ui = Rc::new(RefCell::new(build(app.app(), model.borrow().palette(), true)));
+    wire_mouse(&model, &ui);
+    capture::wire(app.app(), &model, &ui);
+    {
+        let (model, ui) = (model.clone(), ui.clone());
+        app.app().on_message(move |cx, event: &Event| {
+            tree::apply(&mut model.borrow_mut(), &ui.borrow(), event);
+            paint(cx.app(), &mut model.borrow_mut(), &mut ui.borrow_mut());
+        });
+    }
+    {
+        let mut m = model.borrow_mut();
+        m.browser.listed(&fixture.root, vec![Entry::new(&fixture.root, "notes", Kind::Directory)]);
+        m.browser.listed(&fixture.notes, vec![Entry::new(&fixture.notes, "hogwarts.md", Kind::File)]);
+        m.browser.select(&fixture.document);
+        m.focus = Focus::Reader;
+    }
+    let document = decode(DOCUMENT.as_bytes(), Limits::default()).expect("a text document");
+    reader::show_text(&mut model.borrow_mut(), &ui.borrow(), &fixture.document, document, String::new());
+    paint(app.app(), &mut model.borrow_mut(), &mut ui.borrow_mut());
+    app.render();
+    let first = app.wait_until(Duration::from_secs(5), || {
+        matches!(ui.borrow().markdown.boxes().first(), Some((_, Some(Header::Picture { .. }))))
+    });
+    assert!(first, "the file's own request reads the header: {}", app.text());
+    // The key page's close shows the document again, which clears its headers; the document comes back in the source
+    // view, where no request is made, so the switch to the rendered view has to ask for them.
+    app.press("m");
+    app.press("?");
+    app.press("?");
+    assert!(
+        matches!(&model.borrow().shown, reader::Shown::Text { markdown: Some(view), .. } if !view.is_rendered()),
+        "the document is back in the source view: {}",
+        app.text()
+    );
+    app.press("m");
+    assert!(
+        matches!(&model.borrow().shown, reader::Shown::Text { markdown: Some(view), .. } if view.is_rendered()),
+        "the rendered view is back"
+    );
+    paint(app.app(), &mut model.borrow_mut(), &mut ui.borrow_mut());
+    app.render();
+    let read = app.wait_until(Duration::from_secs(5), || {
+        matches!(ui.borrow().markdown.boxes().first(), Some((_, Some(Header::Picture { .. }))))
+    });
+    assert!(read, "the first box's header comes back from the worker: {}", app.text());
+    app.render();
+    assert!(!app.text().contains("reading the image"), "the box stops reading: {}", app.text());
 }

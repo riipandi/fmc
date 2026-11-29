@@ -279,6 +279,7 @@ pub fn toggle_markdown(m: &mut Model) {
         Shown::Text { markdown: Some(view), .. } | Shown::Keys { markdown: view, .. } => *view = view.toggled(),
         _ => {}
     }
+    super::picture::request(m);
 }
 
 /// `?`: shows the key page, or puts the document back when the page is shown. The page takes focus, so the reader keys
