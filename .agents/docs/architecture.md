@@ -2479,3 +2479,33 @@ Alternatives considered:
 - Counting the noise list's hidden names from the tree's listing — rejected: the tree drops them at the read, so the table's listing reports them itself.
 
 Recorded 2026-11-29.
+
+### Decision: the folder table sorts by a column, remembered per browsed folder
+
+Context: the folder table showed its rows in the tree's order. The owner asked (plan-00030, D6) for columns to sort by, with folders first, and the choice to be remembered. The coordinator's amendment A4 (2026-11-29) moved the keys to a comma prefix, because `s` and `S` mark rows in the sidebar; the name order is natural, so `scroll-2` reads before `scroll-10`.
+
+Decision (owner, 2026-11-29; plan-00030 D6, D8, A4):
+
+- The keys are `,` and a letter, in the table: `,n` name, `,s` size, `,m` modified, `,e` extension. A capital reverses the order (`,N`, `,S`, `,M`, `,E`). Folders stay first in both directions. The keys are rows of `Context::Table` in the default table (`keys/bindings.rs`), written as a sequence of two chords (`, n`), and `Action::Sort` carries the order (`sort_name`, `sort_size_desc`, and so on by name).
+- The order is one choice for the browsed folder, kept in the state file as `folder_sort` (`"size desc"`, or the column's name alone), and every table folder under that root starts from it. This reads D6's "remembered per folder in the UI state" as the state file's per-root entry, as `dotfiles` and `find_mode` are kept. A new root starts from the most recent root's choice, as the other keys do.
+- The name order is natural (`explorer/sort.rs` `natural`, a collator with numeric ordering). The tree keeps its own collation, so the sidebar's order is unchanged.
+- The header of the column the table is ordered by takes an arrow: `↑` ascending, `↓` reversed. A name sort marks the name header; an extension sort marks the kind column, which shows the extension.
+- A sort keeps the cursor on its row and the marks as they are. A sort ends a visual range by marking it, as Tab does (`app/capture.rs`).
+- A folder of up to 5 000 rows is sorted in memory on the UI thread. A longer folder is listed again on a worker, which sorts it (`app/folder.rs` `SORT_ON_WORKER`, `services/fs.rs` `folder_rows`), so the UI thread never holds the sort of a large folder. A sort in memory starts a new generation, so an answer for the old order (its counts, by row index) is dropped.
+
+Consequences:
+
+- (positive) A large folder sorts on a worker, and a small one sorts at once.
+- (positive) The choice follows the folder across runs, as dotfiles do.
+- (negative) A sort is one choice per root: a second folder under the same root shows the same order, not one each. A per-folder order would need a second map in the state file, which the owner did not ask for.
+- (negative) A new root starts from the most recent root's order, not from the name order.
+
+Measured (release build, 2026-11-30): the 10 000-row sort in memory (`a_ten_thousand_row_table_sorts_under_100_ms_in_release`) runs under the 100 ms budget, and the 10 000-entry listing with a name sort (`a_ten_thousand_entry_folder_lists_under_200_ms_in_release`) runs under its 200 ms budget.
+
+Alternatives considered:
+
+- Sorting only on the worker — rejected: the cursor's answers and the sort of a small folder would wait for a listing that the UI can do at once.
+- One order per folder in the state file — rejected here: a second map keyed by folder, not asked for; see the consequence above.
+- `s` and `S` for the sort — rejected by the coordinator: `s` marks rows in the sidebar, and the table shares that key.
+
+Recorded 2026-11-30.

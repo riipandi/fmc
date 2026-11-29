@@ -216,6 +216,7 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
         Action::Visual if table => folder::start_visual(&mut m),
         Action::SelectAll if table => folder::select_all(&mut m),
         Action::InvertMarks if table => folder::invert_marks(&mut m),
+        Action::Sort(sort) if table => folder::sort(&mut m, sort),
         Action::Find if m.focus == Focus::List => find::start(&mut m),
         Action::ContextMenu if m.focus == Focus::List && m.changes.is_none() => write::open_menu(&mut m),
         Action::NewFile | Action::NewFolder | Action::Rename | Action::Duplicate | Action::Delete

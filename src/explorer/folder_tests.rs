@@ -131,3 +131,84 @@ fn the_summary_is_singular_for_one_and_says_zero_for_none() {
     assert_eq!(summary(&[folder], 0), "1 folder · 0 files · 0 B");
     assert_eq!(summary(&[], 0), "0 folders · 0 files · 0 B");
 }
+
+fn names_of(rows: &[Row]) -> Vec<&str> {
+    rows.iter().map(|row| row.name.as_str()).collect()
+}
+
+#[test]
+fn folders_come_first_and_names_read_in_natural_order() {
+    let mut rows = vec![
+        row("scroll-10.txt", "txt", Some(1), 0o100644, "hedwig", None),
+        row("scroll-2.txt", "txt", Some(1), 0o100644, "hedwig", None),
+        row("Hogwarts", "folder", None, 0o040755, "hedwig", None),
+        row("scroll-1.txt", "txt", Some(1), 0o100644, "hedwig", None),
+    ];
+    sort_rows(&mut rows, Sort::default());
+    assert_eq!(names_of(&rows), ["Hogwarts", "scroll-1.txt", "scroll-2.txt", "scroll-10.txt"]);
+}
+
+#[test]
+fn each_column_sorts_and_a_capital_reverses_it_with_folders_still_first() {
+    let by = |by: SortBy, desc: bool| {
+        let mut rows = sample();
+        rows.push(row("owl.bin", "bin", Some(9_000), 0o100644, "hedwig", None));
+        sort_rows(&mut rows, Sort { by, desc });
+        names_of(&rows).into_iter().map(str::to_string).collect::<Vec<_>>()
+    };
+    // The names read case-insensitively, so `owl.bin` comes before `README.md`, and `The` after it.
+    assert_eq!(by(SortBy::Size, false), ["Gringotts", "Hogwarts", "The Da Vinci Code.epub", "README.md", "owl.bin"]);
+    assert_eq!(by(SortBy::Size, true), ["Gringotts", "Hogwarts", "owl.bin", "README.md", "The Da Vinci Code.epub"]);
+    assert_eq!(
+        by(SortBy::Extension, false),
+        ["Gringotts", "Hogwarts", "owl.bin", "The Da Vinci Code.epub", "README.md"]
+    );
+    assert_eq!(
+        by(SortBy::Extension, true),
+        ["Gringotts", "Hogwarts", "README.md", "The Da Vinci Code.epub", "owl.bin"]
+    );
+    assert_eq!(by(SortBy::Name, false), ["Gringotts", "Hogwarts", "owl.bin", "README.md", "The Da Vinci Code.epub"]);
+    assert_eq!(by(SortBy::Name, true), ["Hogwarts", "Gringotts", "The Da Vinci Code.epub", "README.md", "owl.bin"]);
+    assert_eq!(
+        by(SortBy::Modified, false),
+        ["Gringotts", "Hogwarts", "owl.bin", "README.md", "The Da Vinci Code.epub"]
+    );
+}
+
+#[test]
+fn a_sort_is_written_as_its_column_and_a_reversal() {
+    assert_eq!(Sort::default().text(), "name");
+    assert_eq!(Sort { by: SortBy::Size, desc: true }.text(), "size desc");
+    assert_eq!(Sort::parse("size desc"), Some(Sort { by: SortBy::Size, desc: true }));
+    assert_eq!(Sort::parse("modified"), Some(Sort { by: SortBy::Modified, desc: false }));
+    assert_eq!(Sort::parse("Size"), None, "the names are lowercase");
+    assert_eq!(Sort::parse("size asc"), None, "a direction is `desc` or nothing");
+    assert_eq!(Sort::parse("size desc extra"), None);
+}
+
+#[test]
+fn a_name_sort_marks_the_name_and_the_extension_sort_marks_the_kind() {
+    let size = Sort { by: SortBy::Size, desc: false };
+    assert!(size.marks(Some(Column::Size)) && !size.marks(None));
+    let extension = Sort { by: SortBy::Extension, desc: false };
+    assert!(extension.marks(Some(Column::Kind)) && !extension.marks(Some(Column::Size)));
+    assert!(Sort::default().marks(None));
+}
+
+/// Sorting ten thousand rows in memory is the table's budget for a big folder: under 100 ms in a release build.
+#[test]
+fn a_ten_thousand_row_table_sorts_under_100_ms_in_release() {
+    let mut rows: Vec<Row> = (0..10_000)
+        .map(|number| {
+            row(&format!("scroll-{number:05}.txt"), "txt", Some(number as u64 * 7 % 4_096), 0o100644, "h", None)
+        })
+        .collect();
+    let started = std::time::Instant::now();
+    sort_rows(&mut rows, Sort { by: SortBy::Name, desc: true });
+    let elapsed = started.elapsed();
+    assert_eq!(rows[0].name, "scroll-09999.txt");
+    // The assertion is for release builds: a debug build's unoptimised collation is not what the budget measures.
+    if !cfg!(debug_assertions) {
+        assert!(elapsed < std::time::Duration::from_millis(100), "a sort of 10 000 rows took {elapsed:?}");
+    }
+}

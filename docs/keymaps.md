@@ -35,6 +35,7 @@ The folder table is the reader's pane while a folder is selected: `Tab` moves to
 | select a range of rows: Esc or Tab marks it; a second V drops it | `V` |
 | mark every row | `^a` |
 | invert the marks of the rows | `^r` |
+| sort by name, size, modified, or extension; a capital reverses it | `,n` `,s` `,m` `,e` |
 
 ## Files
 

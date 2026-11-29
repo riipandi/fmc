@@ -36,7 +36,7 @@ The first column is the name, and it is always shown, after the reader's text in
 
 A link to a folder does not show a table: the reader keeps what it showed. Only a real folder does.
 
-`Tab` moves from the list to the table and back. In the table, `j` and `k` move a cursor over the rows, `Enter` opens a file in the reader or shows a folder in the table, and `h` shows the folder above. `V` starts a range of rows; `Esc` or `Tab` marks it, and a second `V` drops it. `Ctrl+a` marks every row and `Ctrl+r` inverts the marks. The marks are the list's own, and each folder keeps its cursor for the session. [Keys](keymaps.md#table) lists every key.
+`Tab` moves from the list to the table and back. In the table, `j` and `k` move a cursor over the rows, `Enter` opens a file in the reader or shows a folder in the table, and `h` shows the folder above. `V` starts a range of rows; `Esc` or `Tab` marks it, and a second `V` drops it. `Ctrl+a` marks every row and `Ctrl+r` inverts the marks. The table sorts by `,` and a letter: `,n` name, `,s` size, `,m` modified time, or `,e` extension, and a capital reverses it. Folders stay first, and the header of the column it sorts by shows an arrow. The names sort naturally, so `scroll-2` comes before `scroll-10`. The marks are the list's own, and each folder keeps its cursor for the session. [Keys](keymaps.md#table) lists every key.
 
 The table refreshes when the folder changes on disk. A file created, renamed, or removed in it shows after a short pause, and its git mark follows.
 

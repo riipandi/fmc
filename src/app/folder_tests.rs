@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use fmc::explorer::folder::Column;
+use fmc::explorer::folder::{Column, Sort, SortBy};
 use fmc::keys::Focus;
 use fmc::settings::Settings;
 use opentui::testing::TestApp;
@@ -449,4 +449,47 @@ fn the_header_rule_spans_the_table_from_the_inset_to_the_padding_edge() {
         assert_eq!(run, area - 3, "the rule runs from the inset to the padding edge at {columns} columns: {text:?}");
         assert_eq!((inner[area - 2], inner[area - 1]), ('─', ' '), "the rule ends, then the padding cell");
     }
+}
+
+/// The names of the table's rows, in order.
+fn row_names(b: &Browsing) -> Vec<String> {
+    match &b.model.borrow().shown {
+        Shown::Folder(folder) => folder.rows.iter().map(|row| row.name.clone()).collect(),
+        _ => panic!("no table shows"),
+    }
+}
+
+/// `,` and a letter order the table, folders first, and the cursor stays on its row. Size ascending puts `owls.txt`
+/// (seven bytes) before `Honeydukes.md` (thirteen); a capital reverses it. Since v0.18.0.
+#[test]
+fn the_sort_keys_order_the_table_and_keep_the_cursor_on_its_row() {
+    let b = browsing(120, Some(vec![Column::Size]), 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.press("j");
+    b.app.press("j");
+    assert_eq!(cursor_name(&b), "owls.txt");
+    b.app.press(",");
+    b.app.press("s");
+    assert_eq!(row_names(&b), ["Gringotts", "owls.txt", "Honeydukes.md"]);
+    assert_eq!(cursor_name(&b), "owls.txt", "the cursor stays on owls.txt");
+    assert!(b.screen().contains("size ↑"), "the size header takes an up arrow");
+    b.app.press(",");
+    b.app.press("S");
+    assert_eq!(row_names(&b), ["Gringotts", "Honeydukes.md", "owls.txt"]);
+    assert!(b.screen().contains("size ↓"), "a capital reverses it, and the arrow turns");
+    assert_eq!(b.model.borrow().folder_sort, Sort { by: SortBy::Size, desc: true });
+}
+
+/// A sort ends a pending visual range by marking it, as Tab does.
+#[test]
+fn a_sort_marks_a_pending_visual_range() {
+    let b = browsing(120, Some(vec![Column::Size]), 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.press("V");
+    b.app.press("j");
+    b.app.press(",");
+    b.app.press("n");
+    assert_eq!(b.model.borrow().browser.marked().len(), 2, "Gringotts and Honeydukes are marked");
 }

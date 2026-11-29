@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
 
+use crate::explorer::folder::Sort;
 use crate::find::Matching;
 
 /// The remembered values. `None` is a value the file does not set: the app starts from its own default for it, and the
@@ -20,11 +21,13 @@ pub struct State {
     pub diff_all_files: Option<bool>,
     pub dotfiles: Option<bool>,
     pub find_mode: Option<Matching>,
+    /// The folder table's order, which the table starts from in every folder of the root. Since v0.18.0.
+    pub folder_sort: Option<Sort>,
 }
 
 /// The keys `parse` reads and `json` writes, under each root.
-pub const KEYS: [&str; 7] =
-    ["sidebar_width", "wrap", "diff_split", "diff_wide", "diff_all_files", "dotfiles", "find_mode"];
+pub const KEYS: [&str; 8] =
+    ["sidebar_width", "wrap", "diff_split", "diff_wide", "diff_all_files", "dotfiles", "find_mode", "folder_sort"];
 
 /// The most roots the file keeps. A save drops the least recently used ones past this count. Since v0.14.0.
 pub const MAX_ROOTS: usize = 50;
@@ -50,6 +53,7 @@ impl State {
             diff_all_files: newer.diff_all_files.or(self.diff_all_files),
             dotfiles: newer.dotfiles.or(self.dotfiles),
             find_mode: newer.find_mode.or(self.find_mode),
+            folder_sort: newer.folder_sort.or(self.folder_sort),
         }
     }
 
@@ -64,6 +68,7 @@ impl State {
             diff_all_files: changed(self.diff_all_files, old.diff_all_files),
             dotfiles: changed(self.dotfiles, old.dotfiles),
             find_mode: changed(self.find_mode, old.find_mode),
+            folder_sort: changed(self.folder_sort, old.folder_sort),
         }
     }
 }
@@ -72,8 +77,8 @@ fn changed<T: PartialEq>(new: Option<T>, old: Option<T>) -> Option<T> {
     if new == old { None } else { new }
 }
 
-/// The state a browsed root starts from: its own entry, or, for a root the file has no entry for, the six keys of the
-/// most recently used entry. `find_mode` is not copied, so a new root keeps the `settings.json` value until the finder
+/// The state a browsed root starts from: its own entry, or, for a root the file has no entry for, the keys of the most
+/// recently used entry. `find_mode` is not copied, so a new root keeps the `settings.json` value until the finder
 /// is flipped. Since v0.14.0.
 pub fn seed(roots: &Roots, root: &str) -> State {
     match roots.get(root) {
@@ -131,6 +136,7 @@ fn state_of(object: &Map<String, Value>) -> State {
         diff_all_files: flag(object, "diff_all_files"),
         dotfiles: flag(object, "dotfiles"),
         find_mode: object.get("find_mode").and_then(Value::as_str).and_then(Matching::named),
+        folder_sort: object.get("folder_sort").and_then(Value::as_str).and_then(Sort::parse),
     }
 }
 
@@ -172,6 +178,9 @@ fn state_object(state: &State) -> Map<String, Value> {
         if let Some(value) = value {
             object.insert(key.into(), json!(value));
         }
+    }
+    if let Some(sort) = state.folder_sort {
+        object.insert("folder_sort".into(), json!(sort.text()));
     }
     if let Some(mode) = state.find_mode {
         object.insert("find_mode".into(), json!(mode.name()));

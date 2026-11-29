@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use fmc::diff::{ChangeList, Marks};
+use fmc::explorer::folder::Sort;
 use fmc::explorer::{Browser, Tree};
 use fmc::keys::{Focus, Parser, Screen, State};
 use fmc::theme::{DARK, Hex, LIGHT, Mode, ModeChoice, Palette, page_background};
@@ -124,6 +125,8 @@ pub(super) struct Model {
     /// The row each folder's table last had its cursor on, by name, so a return to the folder selects it again. Since
     /// v0.18.0.
     pub(super) folder_cursors: HashMap<PathBuf, String>,
+    /// The order the folder table shows its rows in, remembered per browsed folder. Since v0.18.0.
+    pub(super) folder_sort: Sort,
     /// How the finder matches names: `find_mode` in `settings.json` sets the start, and `Ctrl+F` flips it for the run.
     pub(super) matching: fmc::find::Matching,
     /// The rows `]` and `[` move the list by, and the lines they scroll the reader by (`settings.json`).
@@ -277,6 +280,7 @@ pub(super) fn new_model(app: &App, root: PathBuf, pending: Option<Pending>) -> M
         preview_generation: 0,
         folder_generation: 0,
         folder_cursors: HashMap::new(),
+        folder_sort: Sort::default(),
         matching: fmc::settings::FIND_MODE,
         sidebar_jump: fmc::settings::SIDEBAR_JUMP,
         reader_jump: fmc::settings::READER_JUMP,

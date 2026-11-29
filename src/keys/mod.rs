@@ -8,6 +8,7 @@ mod parser;
 pub use keymap::{Keymap, Parsed};
 pub use parser::{Focus, Parser, Screen, State, Step};
 
+use crate::explorer::folder::Sort;
 use bindings::{Context, display_sequence};
 
 /// One key press, named as OpenTUI Core names it: `name` is the lowercase key (`g`, `return`, `pagedown`), `text`
@@ -102,6 +103,8 @@ pub enum Action {
     SelectAll,
     /// `Ctrl+r` in the folder table: inverts the marks of its rows. Since v0.18.0.
     InvertMarks,
+    /// `,` and a letter in the folder table: orders its rows by a column, reversed for a capital. Since v0.18.0.
+    Sort(Sort),
     /// `o` on a tree row or in the reader: opens the row, or the shown file, with the default app.
     OpenDefault,
     /// `O` in the tree or the reader: lists the apps for the row or the shown file, and picks one.
@@ -171,6 +174,7 @@ pub const KEY_SECTIONS: &[(&str, &[KeyRow])] = &[
             ("V", "select a range of rows: Esc or Tab marks it; a second V drops it"),
             ("^a", "mark every row"),
             ("^r", "invert the marks of the rows"),
+            (",n ,s ,m ,e", "sort by name, size, modified, or extension; a capital reverses it"),
         ],
     ),
     (

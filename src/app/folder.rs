@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use fmc::explorer::folder::{Column, Row, column_widths, fit, items_text, summary};
+use fmc::explorer::folder::{Column, Row, Sort, column_widths, fit, items_text, sort_rows, summary};
 use fmc::explorer::relative;
 use fmc::keys::{Action, Focus};
 use fmc::reader::motion::{HALF_PAGE, PAGE};
@@ -17,6 +17,10 @@ use super::{Model, Ui, tree};
 use crate::services::{self, Event, fs};
 use crate::ui::folder as table;
 use crate::ui::styled::Measure;
+
+/// The most rows a sort reorders in memory. A longer folder is listed again on a worker, which sorts it, so the table
+/// does not hold the UI thread for a long sort. Since v0.18.0.
+pub const SORT_ON_WORKER: usize = 5_000;
 
 /// The first screen row of the table's rows: the header and its rule sit above them, under the reader's header.
 /// Since v0.18.0.
@@ -83,6 +87,19 @@ impl Folder {
         self.follow = true;
     }
 
+    /// The widths the header needs: a column the table is ordered by takes its arrow as well. Since v0.18.0.
+    fn header_widths(&self, sort: Sort) -> Vec<usize> {
+        self.columns
+            .iter()
+            .zip(&self.widths)
+            .map(
+                |(column, &width)| {
+                    if sort.marks(Some(*column)) { width.max(column.name().chars().count() + 2) } else { width }
+                },
+            )
+            .collect()
+    }
+
     /// Scrolls the rows so the cursor is on the screen, at the edge it passed. Since v0.18.0.
     fn show_cursor(&mut self) {
         if self.cursor < self.top {
@@ -113,8 +130,9 @@ pub fn list(m: &mut Model, path: PathBuf) {
     let settings = m.settings.values.clone();
     let dotfiles = m.browser.dotfiles();
     let first = 0..m.viewport;
+    let sort = m.folder_sort;
     services::spawn(&m.proxy, move || Event::FolderRows {
-        result: fs::folder_rows(&path, &settings, dotfiles, first),
+        result: fs::folder_rows(&path, &settings, dotfiles, first, sort),
         path,
         generation,
     });
@@ -180,6 +198,7 @@ pub fn sync(
     let dotfiles = m.browser.dotfiles();
     let root = m.browser.tree.root().to_path_buf();
     let icons = m.settings.values.icons;
+    let sort = m.folder_sort;
     let Shown::Folder(folder) = &mut m.shown else { return None };
     // The header, its rule, and the summary take three lines, so the rows take the rest.
     folder.viewport = viewport.saturating_sub(3);
@@ -204,18 +223,19 @@ pub fn sync(
             generation,
         });
     }
-    let kept = fit(&folder.widths, width);
+    let widths = folder.header_widths(sort);
+    let kept = fit(&widths, width);
     let range = folder.range();
     let (marks, browser) = (&m.marks, &m.browser);
     let mark = |row: &Row| marks.mark(&relative(&root, &folder.path.join(&row.name)), p);
     let ignored = |row: &Row| marks.is_ignored(&relative(&root, &folder.path.join(&row.name)));
     let marked = |row: &Row| range.contains(&row.name) || browser.is_marked(&folder.path.join(&row.name));
     let selected = (folder.cursor >= folder.top && folder.cursor < end).then(|| folder.cursor - folder.top);
-    let decor = table::Decor { icons, mark: &mark, ignored: &ignored, marked: &marked, selected };
+    let decor = table::Decor { icons, mark: &mark, ignored: &ignored, marked: &marked, selected, sort };
     let mut lines = table::lines(
         &folder.rows[folder.top..end],
         &folder.columns[..kept],
-        &folder.widths[..kept],
+        &widths[..kept],
         width,
         p,
         &decor,
@@ -315,6 +335,28 @@ pub fn parent(m: &mut Model) {
     }
     let Some(parent) = folder.path.parent().map(Path::to_path_buf) else { return };
     tree::reveal(m, parent, true, true);
+}
+
+/// Orders the table by `sort`, the choice the state remembers for the browsed folder. The cursor stays on its row. A
+/// folder above `SORT_ON_WORKER` rows is listed again, so the worker sorts it. Since v0.18.0.
+pub fn sort(m: &mut Model, sort: Sort) {
+    m.folder_sort = sort;
+    let Some(folder) = m.shown.folder() else { return };
+    if folder.rows.len() > SORT_ON_WORKER {
+        let path = folder.path.clone();
+        list(m, path);
+        return;
+    }
+    let Shown::Folder(folder) = &mut m.shown else { return };
+    let cursor = folder.rows.get(folder.cursor).map(|row| row.name.clone());
+    sort_rows(&mut folder.rows, sort);
+    folder.cursor = cursor.and_then(|name| folder.rows.iter().position(|row| row.name == name)).unwrap_or(0);
+    // The rows moved, so the answers for the old order (their counts, by index) are dropped, and the counts ask again.
+    m.folder_generation += 1;
+    folder.generation = m.folder_generation;
+    folder.asked.clear();
+    folder.follow = true;
+    remember(m);
 }
 
 /// `V`: starts a visual range on the cursor's row. The range ends in `commit`. Since v0.18.0.

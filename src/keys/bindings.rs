@@ -4,6 +4,7 @@
 
 use super::Action::{self, *};
 use super::Key;
+use crate::explorer::folder::{Sort, SortBy};
 
 /// Where a binding applies: the screen and focus the parser is in (`parser.rs` `active`). The names are the keymap
 /// file's, so they are a public list.
@@ -246,6 +247,14 @@ pub const ACTION_NAMES: &[(&str, Action)] = &[
     ("visual", Visual),
     ("select_all", SelectAll),
     ("invert_marks", InvertMarks),
+    ("sort_name", Action::Sort(Sort { by: SortBy::Name, desc: false })),
+    ("sort_name_desc", Action::Sort(Sort { by: SortBy::Name, desc: true })),
+    ("sort_size", Action::Sort(Sort { by: SortBy::Size, desc: false })),
+    ("sort_size_desc", Action::Sort(Sort { by: SortBy::Size, desc: true })),
+    ("sort_modified", Action::Sort(Sort { by: SortBy::Modified, desc: false })),
+    ("sort_modified_desc", Action::Sort(Sort { by: SortBy::Modified, desc: true })),
+    ("sort_extension", Action::Sort(Sort { by: SortBy::Extension, desc: false })),
+    ("sort_extension_desc", Action::Sort(Sort { by: SortBy::Extension, desc: true })),
     ("open_default", OpenDefault),
     ("open_in_editor", OpenInEditor),
     ("reveal_in_finder", RevealInFinder),
@@ -404,6 +413,14 @@ pub const DEFAULTS: &[(Context, &str, Option<bool>, Action)] = &[
     (Context::Table, "V", ANY, Visual),
     (Context::Table, "ctrl-a", ANY, SelectAll),
     (Context::Table, "ctrl-r", ANY, InvertMarks),
+    (Context::Table, ", n", ANY, Action::Sort(Sort { by: SortBy::Name, desc: false })),
+    (Context::Table, ", N", ANY, Action::Sort(Sort { by: SortBy::Name, desc: true })),
+    (Context::Table, ", s", ANY, Action::Sort(Sort { by: SortBy::Size, desc: false })),
+    (Context::Table, ", S", ANY, Action::Sort(Sort { by: SortBy::Size, desc: true })),
+    (Context::Table, ", m", ANY, Action::Sort(Sort { by: SortBy::Modified, desc: false })),
+    (Context::Table, ", M", ANY, Action::Sort(Sort { by: SortBy::Modified, desc: true })),
+    (Context::Table, ", e", ANY, Action::Sort(Sort { by: SortBy::Extension, desc: false })),
+    (Context::Table, ", E", ANY, Action::Sort(Sort { by: SortBy::Extension, desc: true })),
     // The reader of a file: its scroll keys, then the keys only a file the browser shows takes.
     (Context::Reader, "ctrl-d", ANY, HalfPage(1)),
     (Context::Reader, "ctrl-u", ANY, HalfPage(-1)),
@@ -501,7 +518,8 @@ pub fn default_bindings() -> Vec<Binding> {
         .iter()
         .map(|(context, keys, typing, action)| Binding {
             context: *context,
-            keys: vec![Chord::parse(keys).expect("a default key parses")],
+            // A space separates the keys of a sequence, such as the comma and the letter of a sort.
+            keys: keys.split(' ').map(|chord| Chord::parse(chord).expect("a default key parses")).collect(),
             typing: *typing,
             action: *action,
             user: false,

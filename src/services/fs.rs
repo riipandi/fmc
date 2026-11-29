@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 use std::time::SystemTime;
 
-use fmc::explorer::folder::{ITEMS_CAP, Modified, Row};
+use fmc::explorer::folder::{ITEMS_CAP, Modified, Row, Sort, sort_rows};
 use fmc::explorer::{Entry, Kind, is_dotfile, is_noise, sort_entries};
 use fmc::reader::document::{self, Document};
 use fmc::reader::image;
@@ -205,16 +205,21 @@ pub struct Listing {
 /// and the `hidden_names` are dropped as the tree drops them, and the dotfiles unless `dotfiles` shows them. The folder
 /// is read once and each entry is `lstat`ed once. `items` is counted only for the rows whose position in that order
 /// `counted` holds, and it stops at `ITEMS_CAP`. Since v0.16.0.
-pub fn folder_rows(path: &Path, settings: &Settings, dotfiles: bool, counted: Range<usize>) -> Result<Listing, String> {
+pub fn folder_rows(
+    path: &Path,
+    settings: &Settings,
+    dotfiles: bool,
+    counted: Range<usize>,
+    sort: Sort,
+) -> Result<Listing, String> {
     let (mut entries, mut hidden) = read_counted(path, settings)?;
     if !dotfiles {
         let before = entries.len();
         entries.retain(|entry| !is_dotfile(&entry.name));
         hidden += before - entries.len();
     }
-    sort_entries(&mut entries);
     let mut rows = Vec::with_capacity(entries.len());
-    for (index, entry) in entries.iter().enumerate() {
+    for entry in &entries {
         // An entry that vanished since the read is left out; the next listing shows it gone.
         let Ok(metadata) = fs::symlink_metadata(&entry.path) else { continue };
         let folder = metadata.is_dir();
@@ -227,11 +232,6 @@ pub fn folder_rows(path: &Path, settings: &Settings, dotfiles: bool, counted: Ra
         } else {
             "other".to_string()
         };
-        let items = if folder && counted.contains(&index) {
-            counted_items(&entry.path, &metadata, settings, dotfiles)
-        } else {
-            None
-        };
         rows.push(Row {
             name: entry.name.clone(),
             kind,
@@ -240,8 +240,19 @@ pub fn folder_rows(path: &Path, settings: &Settings, dotfiles: bool, counted: Ra
             mode: metadata.mode(),
             owner: users::owner(metadata.uid()),
             group: users::group(metadata.gid()),
-            items,
+            items: None,
         });
+    }
+    // The order comes first, so the folders the first screen counts are the ones it shows.
+    sort_rows(&mut rows, sort);
+    for (index, row) in rows.iter_mut().enumerate() {
+        if !row.is_folder() || !counted.contains(&index) {
+            continue;
+        }
+        let child = path.join(&row.name);
+        if let Ok(metadata) = fs::symlink_metadata(&child) {
+            row.items = counted_items(&child, &metadata, settings, dotfiles);
+        }
     }
     Ok(Listing { rows, hidden })
 }

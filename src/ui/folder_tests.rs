@@ -1,5 +1,5 @@
 use fmc::diff::Mark;
-use fmc::explorer::folder::{Column, Modified, Row, column_widths};
+use fmc::explorer::folder::{Column, Modified, Row, Sort, column_widths};
 use fmc::settings::Icons;
 use fmc::theme::DARK;
 
@@ -44,7 +44,14 @@ fn nothing_marked(_: &Row) -> bool {
 
 /// The decor of a table with no git marks, no ignored rows, and no selection.
 fn decor(icons: Icons) -> Decor<'static> {
-    Decor { icons, mark: &no_marks, ignored: &nothing_ignored, marked: &nothing_marked, selected: None }
+    Decor {
+        icons,
+        mark: &no_marks,
+        ignored: &nothing_ignored,
+        marked: &nothing_marked,
+        selected: None,
+        sort: Sort::default(),
+    }
 }
 
 #[test]
@@ -55,7 +62,7 @@ fn the_name_starts_after_the_inset_and_each_column_has_a_gap() {
     let lines = lines(&rows, &columns, &widths, 60, &DARK, &decor(Icons::Nerd), &measure);
     // Size is four cells and owner eight. The name has 41 cells after the inset (2), and a column starts two cells
     // after the one before it, so size starts at 45 and owner at 51.
-    assert_eq!(texts(&lines[0]), [(4, "name"), (45, "size"), (51, "owner")]);
+    assert_eq!(texts(&lines[0]), [(4, "name ↑"), (45, "size"), (51, "owner")], "the table starts ordered by name");
     assert_eq!(lines.len(), 4, "a header, a rule, and two rows");
 }
 
@@ -107,8 +114,14 @@ fn the_plain_set_draws_the_folder_marker_and_keeps_a_file_in_line() {
 fn an_ignored_row_is_dimmed_in_its_icon_and_name() {
     let rows = [row("owls.txt", FILE, Some(12))];
     let ignored = |_: &Row| true;
-    let decor =
-        Decor { icons: Icons::Nerd, mark: &no_marks, ignored: &ignored, marked: &nothing_marked, selected: None };
+    let decor = Decor {
+        icons: Icons::Nerd,
+        mark: &no_marks,
+        ignored: &ignored,
+        marked: &nothing_marked,
+        selected: None,
+        sort: Sort::default(),
+    };
     let lines = lines(&rows, &[], &[], 40, &DARK, &decor, &measure);
     assert_eq!((lines[2][1].fg, lines[2][2].fg), (DARK.ignored, DARK.ignored));
 }
@@ -132,8 +145,14 @@ fn the_git_mark_is_drawn_in_the_git_column_with_its_colour() {
     let columns = [Column::Git];
     let widths = column_widths(&columns, &rows);
     let mark = |row: &Row| (row.name == "owls.txt").then_some(Mark { letter: "M", color: DARK.modified });
-    let decor =
-        Decor { icons: Icons::Nerd, mark: &mark, ignored: &nothing_ignored, marked: &nothing_marked, selected: None };
+    let decor = Decor {
+        icons: Icons::Nerd,
+        mark: &mark,
+        ignored: &nothing_ignored,
+        marked: &nothing_marked,
+        selected: None,
+        sort: Sort::default(),
+    };
     let lines = lines(&rows, &columns, &widths, 40, &DARK, &decor, &measure);
     let piece = lines[2].last().expect("the marked row has its mark");
     assert_eq!((piece.text.as_str(), piece.bold), ("M", true));
@@ -179,4 +198,20 @@ fn a_marked_row_takes_a_check_in_the_bar_and_the_selection_keeps_it() {
     let lines = lines(&rows, &[], &[], 40, &DARK, &decor, &measure);
     assert_eq!(lines[2][1].text, "✓");
     assert_eq!(lines[2][1].fg, DARK.accent_soft);
+}
+
+#[test]
+fn the_header_of_the_column_the_table_is_ordered_by_takes_an_arrow() {
+    let rows = [row("owls.txt", FILE, Some(12))];
+    let columns = [Column::Size, Column::Owner];
+    let widths = column_widths(&columns, &rows);
+    let up = Decor { sort: Sort { by: fmc::explorer::folder::SortBy::Size, desc: false }, ..decor(Icons::Nerd) };
+    let rendered = lines(&rows, &columns, &widths, 60, &DARK, &up, &measure);
+    assert!(texts(&rendered[0]).iter().any(|(_, text)| *text == "size ↑"), "{:?}", texts(&rendered[0]));
+    let down = Decor { sort: Sort { by: fmc::explorer::folder::SortBy::Extension, desc: true }, ..decor(Icons::Nerd) };
+    let rendered = lines(&rows, &columns, &widths, 60, &DARK, &down, &measure);
+    assert_eq!(texts(&rendered[0]).iter().filter(|(_, text)| text.contains('↓')).count(), 0, "owner is not a sort");
+    let name = Decor { sort: Sort { by: fmc::explorer::folder::SortBy::Name, desc: true }, ..decor(Icons::Nerd) };
+    let rendered = lines(&rows, &columns, &widths, 60, &DARK, &name, &measure);
+    assert_eq!(rendered[0][0].text, "name ↓", "a name sort marks the name header");
 }

@@ -272,6 +272,7 @@ fn every_documented_key_is_bound() {
                     "Ctrl+." => vec!["^.".into()],
                     "Ctrl+," => vec!["^,".into()],
                     "Enter" => vec!["enter".into()],
+                    t if t.len() == 2 && t.starts_with(',') => vec![",".into(), t[1..].to_string()],
                     "Backspace" => vec!["backspace".into()],
                     "Delete" => vec!["delete".into()],
                     "Tab" => vec!["tab".into()],

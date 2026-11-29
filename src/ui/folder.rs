@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use fmc::diff::Mark;
-use fmc::explorer::folder::{Column, GAP, INSET, RIGHT, Row, cell};
+use fmc::explorer::folder::{Column, GAP, INSET, RIGHT, Row, Sort, cell};
 use fmc::settings::Icons;
 use fmc::text::display_label;
 use fmc::theme::{Hex, Palette};
@@ -26,6 +26,8 @@ pub struct Decor<'a> {
     pub ignored: &'a dyn Fn(&Row) -> bool,
     pub marked: &'a dyn Fn(&Row) -> bool,
     pub selected: Option<usize>,
+    /// The order the rows are in: the header of its column takes an arrow. Since v0.18.0.
+    pub sort: Sort,
 }
 
 /// One piece of a table line: the cell it starts at, its text, its colour, and the row's background. Since v0.16.0.
@@ -73,9 +75,10 @@ pub fn lines(
             (start, column)
         })
         .collect();
-    let mut header = vec![Piece::new(INSET + LEAD, "name", p.dim)];
+    let mut header = vec![Piece::new(INSET + LEAD, header_label("name", decor.sort.marks(None), decor.sort), p.dim)];
     header.extend(columns.iter().zip(&spans).map(|(column, &(start, cells))| {
-        Piece::new(aligned(*column, start, cells, column.name()), column.name(), p.dim)
+        let label = header_label(column.name(), decor.sort.marks(Some(*column)), decor.sort);
+        Piece::new(aligned(*column, start, cells, &label), label, p.dim)
     }));
     let rule = "─".repeat(width.saturating_sub(INSET + RIGHT));
     let mut lines = vec![header, vec![Piece::new(INSET, rule, p.border)]];
@@ -152,6 +155,16 @@ fn row_line(
         }
     }
     line
+}
+
+/// A header's text: the column's name, and an arrow when the table is ordered by it (`↑` up, `↓` reversed). Since
+/// v0.18.0.
+fn header_label(name: &str, marked: bool, sort: Sort) -> String {
+    match (marked, sort.desc) {
+        (false, _) => name.to_string(),
+        (true, false) => format!("{name} ↑"),
+        (true, true) => format!("{name} ↓"),
+    }
 }
 
 /// Where a column's text starts: at its start, or flush with its end for the numeric columns. Since v0.18.0.

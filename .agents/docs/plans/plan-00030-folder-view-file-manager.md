@@ -1,7 +1,7 @@
 ---
 status: in-progress
 created: 2026-11-29T22:30:00+07:00
-updated: 2026-11-30T00:05:16+07:00
+updated: 2026-11-30T00:20:00+07:00
 phases:
     - id: 1
       title: The folder table's look - spacing, icons, colours, summary - and the file size in the footer
@@ -10,11 +10,11 @@ phases:
     - id: 2
       title: Moving inside the folder table
       status: done
-      note: "Commit: the phase 2 commit (its hash is recorded with phase 3). Live runs: dark at 140 (Tab, a visual range ended by Esc, Enter on a file, the table's hints), light at the tab's own width (the cursor bar). Mouse clicks are covered by the app test only; the live run sends no mouse input."
+      note: "Commit 26f2b60. Live runs: dark at 140 (Tab, a visual range ended by Esc, Enter on a file, the table's hints), light at the tab's own width (the cursor bar). Mouse clicks are covered by the app test only; the live run sends no mouse input."
     - id: 3
       title: Sorting by column
-      status: pending
-      note: —
+      status: done
+      note: "Commit: this phase's commit (its hash is recorded with phase 4). Release budgets pass (`cargo test --release`): the 10 000-row sort, and the 10 000-entry listing with a name sort. Live runs: dark at 140 (`,s` ascending, then `,S` on Louvre, where the remembered order applied) and dark at 80 (the arrow beside git). Light is not checked: the light tab cannot be resized (see phase 1)." 
     - id: 4
       title: File-manager actions on the table's rows
       status: pending
