@@ -1,6 +1,6 @@
 ---
 name: executor
-description: Executes approved plan phases in fmc (code, tests, docs sync, one atomic commit per phase). Use for implementation work from .agents/docs/plans once the owner has given the go-ahead.
+description: Executes approved plan phases in fmc (code, tests, docs sync, one atomic commit per phase), including phases that are UI work, and other implementation work. Use for implementation from .agents/docs/plans once the owner has given the go-ahead.
 model: claude-sonnet-5-5
 ---
 

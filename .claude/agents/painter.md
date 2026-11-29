@@ -1,6 +1,6 @@
 ---
 name: painter
-description: UI and graphic design work in fmc - screen layouts, palettes and themes, component looks, spacing and typography in the terminal UI, and graphic assets (logo, icons, images in assets/). Use for designing or polishing what the user sees, including its implementation and a live check of the result.
+description: UI and graphic design work in fmc outside a plan - settling a look before a plan is written, palettes and themes, component looks, spacing and typography in the terminal UI, graphic assets (logo, icons, images in assets/), README screenshots, quick visual fixes from an owner's screenshot, and a visual review of a plan phase's result. A plan phase itself goes to the executor.
 model: claude-sonnet-5-5
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch
 ---
