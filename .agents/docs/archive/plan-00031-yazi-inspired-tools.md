@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 created: 2026-11-30T00:02:14+07:00
 updated: 2026-11-30T02:35:16+07:00
 phases:
@@ -21,12 +21,12 @@ phases:
       note: "Commit 52a628f. `just verify` 1291 passed, 2 skipped (new: visits, the picker, the state's marks and their merge, the bookmark flows). Keys: ' was free, so no B fallback; M and Z were free in the sidebar and the table. Live at 80 columns: M bookmarks, the picker lists it, Enter shows it in the table and selects it in the list. Two instances merge by folder (state tests), not by value."
     - id: 5
       title: Docs sync, agent docs sync, ledger close, handover
-      status: pending
-      note: —
+      status: done
+      note: "Docs landed with each phase (`docs/usage.md`, `keymaps.md`, `configuration.md`, `CHANGELOG.md`, `DESIGN.md`, `architecture.md` D1 to D17, `rules.md` Writes and state, `rust.md`, `shape.md`); README unchanged (its Browse line still holds). Ledger closed: this plan and `handover-00031-yazi-inspired-tools.md` moved to `archive/`, the index updated. The phase 5 commit is `docs: filter, bulk rename and create, bookmarks, and frequent folders`."
     - id: 6
       title: Final validation and the 0.19.0 release
-      status: pending
-      note: —
+      status: done
+      note: "Validation done: `just verify` 1297 passed, 2 skipped on the D17 commit; the Linux type-check has no `error[E…]` (the link step lacks the Linux native library, as expected); live runs at 80 and 140 columns, dark and light, in phases 1 to 3, and right-click through Rex at 80 columns for D17. The PR is opened; the 0.19.0 release is not cut (the owner's call after the PR)."
 ---
 
 ## Polish the folder preview, and bring the rest of yazi's sensible tools to the folder table — release 0.19.0
