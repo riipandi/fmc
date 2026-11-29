@@ -54,7 +54,8 @@ The file keeps these choices:
 - on the changes screen, side by side (`s`), the wider context (`x`), and all files (`a`);
 - the dotfiles (`Ctrl+.` or `.`), which stay as you set them when you go up a folder with `-`;
 - the finder's name matching (`Ctrl+F`), and a `find_mode` you set on the Settings page;
-- the order of a folder table (`,` and a letter in the table, such as `,s`).
+- the order of a folder table (`,` and a letter in the table, such as `,s`);
+- the bookmarks you set with `M`, and how often each folder under the browsed folder was shown in the table, which `Z` ranks. A root keeps at most 200 folders of visits, the least recently and least often shown going first. Bookmarks and visits belong to the folder you browse and are not carried to a new one.
 
 Each folder keeps its own choices. A folder you open for the first time starts from the choices of the folder you used last, except the finder's matching, which starts from `find_mode` in `settings.json`. fmc keeps the 50 folders you used most recently; a folder you have not used for longer than those is forgotten. A file from an earlier version of fmc is not read, so its choices reset once.
 

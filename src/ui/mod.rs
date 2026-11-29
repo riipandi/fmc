@@ -22,6 +22,7 @@ pub mod markdown_search;
 pub mod markdown_signs;
 pub mod menu;
 pub mod mermaid;
+pub mod picker;
 pub mod picture;
 pub mod reader;
 pub mod scrollbar;

@@ -293,7 +293,12 @@ pub fn show(m: &mut Model, path: &Path, generation: u64, listing: Listing) {
         m.folder_cursors.get(path).and_then(|name| folder.view.iter().position(|&row| folder.rows[row].name == *name));
     folder.cursor = remembered.map_or(folder.first(), |index| index + folder.first());
     folder.cursor = folder.cursor.min(folder.items().saturating_sub(1));
+    let previous = m.shown.folder().map(|shown| shown.path.clone());
     m.shown = Shown::Folder(Box::new(folder));
+    // Only a change of folder is a visit: a refresh of the same folder's listing is not.
+    if previous.as_deref() != Some(path) {
+        super::bookmarks::visited(m, path);
+    }
 }
 
 /// The table of a folder that cannot be read: no rows, and the reason in their place. Since v0.19.0.

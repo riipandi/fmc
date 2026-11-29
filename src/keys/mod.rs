@@ -113,6 +113,12 @@ pub enum Action {
     BulkRename,
     /// `Alt+a` on a sidebar row or a table row: creates several entries in one editor. Since v0.19.0.
     BulkCreate,
+    /// `M` on a folder: bookmarks it under the browsed folder, or unmarks it. Since v0.19.0.
+    ToggleBookmark,
+    /// `'`: picks a bookmark, and Enter shows it. Since v0.19.0.
+    OpenBookmarks,
+    /// `Z`: picks a frequent folder, the most visited first. Since v0.19.0.
+    FrequentFolders,
     /// `,` and a letter in the folder table: orders its rows by a column, reversed for a capital. Since v0.18.0.
     Sort(Sort),
     /// `o` on a tree row or in the reader: opens the row, or the shown file, with the default app.
@@ -188,6 +194,9 @@ pub const KEY_SECTIONS: &[(&str, &[KeyRow])] = &[
                 "filter the rows by name as you type; Enter keeps the filter, Esc closes the line, a second Esc clears it",
             ),
             ("Y", "copy the name of the row (or of the sidebar's selected entry)"),
+            ("M", "bookmark the folder, or unmark it"),
+            ("'", "pick a bookmark; Enter shows it"),
+            ("Z", "pick a frequent folder, the most visited first"),
             ("^a", "mark every row"),
             ("^r", "invert the marks of the rows"),
             (",n ,s ,m ,e", "sort by name, size, modified, or extension; a capital reverses it"),

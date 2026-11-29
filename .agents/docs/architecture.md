@@ -2636,6 +2636,36 @@ Alternatives considered:
 
 Recorded 2026-11-30.
 
+### Decision: bookmarks and frequent folders are per root, and merge by folder
+
+Context: the owner asked (2026-11-30, plan-00031 D8 and D9) for folders to bookmark and to find again, and for the folders the table shows most often to be ranked, as yazi and zoxide do. The state file keeps one entry per browsed root, with scalar keys that merge by key: a later write replaces the value. A bookmark list or a visit count replaced as a whole would lose the other instance's changes, and the owner asked that two instances keep each other's bookmarks.
+
+Decision (owner, 2026-11-30; plan-00031 D8 and D9):
+
+- `M` bookmarks the folder under the cursor (the table's folder when the table has the focus, else the sidebar's selected folder) and unmarks it when it is marked. `'` lists the root's bookmarks, and Enter shows the chosen folder in the table and selects it in the sidebar (`app/bookmarks.rs`). `M`, `'`, and `Z` were free in the sidebar and the table; `'` was free, so the plan's fallback to `B` did not apply.
+- A bookmark is kept as the folder's path under the browsed root (`Hogwarts/Hogsmeade`), so a root that moves keeps its marks. A folder outside the root, or the root itself, is refused for a bookmark and never counted as a visit.
+- `Z` lists the folders the table has shown under the root, ranked by a score: the visit count weighted by how long ago the last visit was (within the hour 4, the day 2, the week 0.5, older 0.25, as zoxide weights its ranks). A tie goes to the more recent visit, then to the name (`visits.rs`). The score uses the last visit's age, not each visit's, because the file keeps the count and the last time; a folder shown many times long ago ranks below one shown twice this hour.
+- A visit counts when the table starts showing a folder, not when its listing refreshes (`app/folder.rs` `show`). At most 200 folders are kept per root; the lowest score goes first, and a tie goes to the older visit (`visits::trim`).
+- The marks are per root and not seeded from another root, unlike the settings: a new root starts with no bookmarks and no visits.
+- The state file's entry for a root gains `bookmarks` (a list of paths in order) and `visits` (each folder's `count` and `last`). The app keeps the marks in `Model::remembered_marks`, and each paint compares them with the last saved values (`app/remember.rs` `sync`). The difference is a `state::Changes`: each bookmark set on or off and each visit set or removed. A save applies those changes to the file's marks under the same lock as the settings, so two instances each keep the other's changes (`state::merge`).
+
+Consequences:
+
+- (positive) A bookmark or a visit made in one instance is not lost when another instance saves a different folder's change.
+- (positive) A bookmark is a path under the root, so the picker and the file both name it the same way.
+- (negative) Two instances that visit the same folder each add their own visit: the file's count is the last instance's count for that folder, so a visit made in the other instance may be lost. The owner asked for one counter per folder; a per-instance count would need a second structure.
+- (negative) The ranking is approximate by design: the file keeps the count and the last visit, not each visit's time.
+
+Measured: not measured here; the ranking sorts the folders of one root, at most 200.
+
+Alternatives considered:
+
+- Keeping bookmarks in `settings.json` — rejected: the settings file is written whole by the Settings page, and the owner asked for the marks in the per-folder state.
+- A full list per key, merged by replacing it — rejected: the other instance's bookmark would be lost on each save.
+- `B` for the bookmark picker — not needed: `'` is free.
+
+Recorded 2026-11-30.
+
 ### Decision: a canary archive prints its canary version
 
 Context: `canary.yml` names a canary `X.Y.Z-canary.N` (`canary.yml:48-52`), but `build.yml` built the crate at `Cargo.toml`'s version (`build.yml:176-178`), so `fmc-0.14.0-canary.6` printed `fmc 0.13.0`. The version job and the build job run on separate checkouts, so an edit made in the version job never reaches the build.

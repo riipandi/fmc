@@ -170,6 +170,14 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
                 clear_message_later(cx.app(), model, ui);
             }
         }
+        // Bookmarks and frequent folders work from the sidebar and the table, on the folder under the cursor.
+        Action::ToggleBookmark if (m.focus == Focus::List || table) && m.changes.is_none() => bookmarks::toggle(&mut m),
+        Action::OpenBookmarks if (m.focus == Focus::List || table) && m.changes.is_none() => {
+            bookmarks::open_bookmarks(&mut m)
+        }
+        Action::FrequentFolders if (m.focus == Focus::List || table) && m.changes.is_none() => {
+            bookmarks::open_frequent(&mut m)
+        }
         // The bulk editor acts on the sidebar's marks or row, or on the table's, as the file actions do.
         Action::BulkRename if (m.focus == Focus::List || table) && m.changes.is_none() => bulk::open_rename(&mut m),
         Action::BulkCreate if (m.focus == Focus::List || table) && m.changes.is_none() => bulk::open_create(&mut m),

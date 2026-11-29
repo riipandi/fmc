@@ -206,6 +206,10 @@ A selected folder fills the reader with a table: a header line, then one line pe
 
 The bulk name editor (`Alt+r` renames the marked entries, `Alt+a` creates several) is a box centred over the page with the scrim, as the dialog is: its border is `accent`, its background the dialog's tint. Its title sits in the top border (`Rename 5 entries`, `New entries`). Each line has its number in `accent` on the caret's line and in `dim` on the others, its text in `text`, and the caret is a `▏` in the line where the typing is. The hint row under the lines says `Ctrl+s saves · Esc cancels` in `muted`; a refusal replaces it in `error`. A rename's review lists `old → new` in `text`, with `… and N more` in `muted` when the box cannot hold them all, and its hint says `Enter renames N entries · Esc goes back`.
 
+### Folder picker
+
+The folder picker (`'` lists the bookmarks, `Z` the frequent folders) is a box centred over the page, like the bulk editor's. Its title is in the top border (`Bookmarks`, `Frequent folders`). A query line starts with `›` in `muted` and carries the caret `▏`, and each folder's path under the root is a row in `text`; the selected row takes the `▎` bar and `accent` bold. A query that keeps nothing says `No folder matches the query.` in `muted`, and the hint names Enter and Esc in `muted`.
+
 ### Rendered search marks
 
 In the rendered Markdown view, `/` marks each occurrence of the query in the text the view draws. Every match takes `match-fg` on `match-bg`, as the code view's match does. The current match takes the text colour on `target-bg`, so `n` and `N` show which one they reached. A fenced block in a highlighted language is marked the same way; a block of another language is counted and not marked. The marks are fmc's own.

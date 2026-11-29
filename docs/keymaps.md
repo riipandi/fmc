@@ -36,6 +36,9 @@ The folder table is the reader's pane while a folder is selected: `Tab` moves to
 | select a range that unmarks its rows when it ends | `Alt+v` |
 | filter the rows by name as you type; Enter keeps the filter, Esc closes the line, a second Esc clears it | `f` |
 | copy the name of the row (or of the sidebar's selected entry) | `Y` |
+| bookmark the folder, or unmark it | `M` |
+| pick a bookmark; Enter shows it | `'` |
+| pick a frequent folder, the most visited first | `Z` |
 | mark every row | `^a` |
 | invert the marks of the rows | `^r` |
 | sort by name, size, modified, or extension; a capital reverses it | `,n` `,s` `,m` `,e` |
@@ -290,6 +293,9 @@ The names are fixed; a name that changes is a breaking change to the file. A def
 | `copy_name` | `Y` |
 | `bulk_rename` | `alt-r` |
 | `bulk_create` | `alt-a` |
+| `toggle_bookmark` | `M` |
+| `open_bookmarks` | `'` |
+| `frequent_folders` | `Z` |
 | `open_default` | `o` |
 | `open_with` | `O` |
 | `open_image` | `enter` |

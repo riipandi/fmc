@@ -1,6 +1,7 @@
 //! The `opentui` app loop: the two panes and the footer, key and mouse dispatch, the tree's worker events, and theme
 //! changes. Terminal restore on exit and on panic is OpenTUI's.
 
+mod bookmarks;
 mod bulk;
 mod capture;
 mod changes;

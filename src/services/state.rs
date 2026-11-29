@@ -6,7 +6,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use fmc::state::{self, Roots, State};
+use fmc::state::{self, Changes, Roots, State};
 use fmc::text::display_label;
 
 /// `meta/state.json` in the config folder (`services::config_folder`).
@@ -43,11 +43,11 @@ pub fn root_key(root: &Path) -> String {
 /// Applies one instance's changes for `root` to the file at `path`. The `meta` folder is locked while the file is read,
 /// merged (`state::merge`), and written privately, so two instances on different keys both survive. Without the lock
 /// (`lock_folder` gives none) the save goes ahead, as before the lock. The error is the footer's notice.
-pub fn save(path: &Path, root: &str, changed: State, snapshot: State) -> Result<(), String> {
+pub fn save(path: &Path, root: &str, changed: State, snapshot: State, changes: &Changes) -> Result<(), String> {
     let _lock = path.parent().and_then(super::lock_folder);
     let mut roots = load(path);
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |age| age.as_secs());
-    state::merge(&mut roots, root, changed, snapshot, now);
+    state::merge(&mut roots, root, changed, snapshot, changes, now);
     super::save_private(path, &state::json(&roots))
         .map_err(|error| format!("meta/state.json could not be written: {}.", display_label(&error.to_string())))
 }

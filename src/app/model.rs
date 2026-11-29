@@ -130,6 +130,8 @@ pub(super) struct Model {
     pub(super) folder_filters: HashMap<PathBuf, String>,
     /// The filter's line while it takes the keys, or `None` while it is closed. Since v0.19.0.
     pub(super) folder_filter: Option<Line>,
+    /// The bookmarks and visits of the browsed root, as the state file keeps them (`app/bookmarks.rs`). Since v0.19.0.
+    pub(super) remembered_marks: fmc::state::Marks,
     /// The row each folder's table last had its cursor on, by name, so a return to the folder selects it again. Since
     /// v0.18.0.
     pub(super) folder_cursors: HashMap<PathBuf, String>,
@@ -290,6 +292,7 @@ pub(super) fn new_model(app: &App, root: PathBuf, pending: Option<Pending>) -> M
         folder_load: None,
         folder_filters: HashMap::new(),
         folder_filter: None,
+        remembered_marks: fmc::state::Marks::default(),
         folder_cursors: HashMap::new(),
         folder_sort: Sort::default(),
         matching: fmc::settings::FIND_MODE,

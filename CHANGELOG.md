@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Alt+r` renames the marked entries, or the selected one, in one editor with one name per line. Ctrl+s lists each `old → new` for Enter to confirm. A batch that a taken name, an empty line, or a `/` makes impossible changes nothing.
 - `Alt+a` creates several files and folders in one editor, one name per line; a trailing `/` makes a folder, and a name that exists is skipped.
 - `Y` copies the name of the folder table's row, or of the sidebar's selected entry.
+- `M` bookmarks the folder under the cursor, `'` picks a bookmark, and `Z` picks a frequent folder, most often and most recently shown first. Enter shows the chosen folder in the table and selects it in the list. The marks are kept per browsed folder in the state file.
 
 ### Removed
 
