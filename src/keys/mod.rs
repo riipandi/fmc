@@ -103,6 +103,22 @@ pub enum Action {
     SelectAll,
     /// `Ctrl+r` in the folder table: inverts the marks of its rows. Since v0.18.0.
     InvertMarks,
+    /// `Alt+v` in the folder table: starts a range like `V`, and ending it removes its rows from the marks. Since v0.19.0.
+    VisualUnset,
+    /// `f` in the folder table: opens the filter, which narrows the rows by name as it is typed. Since v0.19.0.
+    FilterTable,
+    /// `Y` on a sidebar row or a table row: copies the row's name. Since v0.19.0.
+    CopyName,
+    /// `Alt+r` on a sidebar row or a table row: renames the marked entries, or the row, in one editor. Since v0.19.0.
+    BulkRename,
+    /// `Alt+a` on a sidebar row or a table row: creates several entries in one editor. Since v0.19.0.
+    BulkCreate,
+    /// `M` on a folder: bookmarks it under the browsed folder, or unmarks it. Since v0.19.0.
+    ToggleBookmark,
+    /// `'`: picks a bookmark, and Enter shows it. Since v0.19.0.
+    OpenBookmarks,
+    /// `Z`: picks a frequent folder, the most visited first. Since v0.19.0.
+    FrequentFolders,
     /// `,` and a letter in the folder table: orders its rows by a column, reversed for a capital. Since v0.18.0.
     Sort(Sort),
     /// `o` on a tree row or in the reader: opens the row, or the shown file, with the default app.
@@ -168,10 +184,19 @@ pub const KEY_SECTIONS: &[(&str, &[KeyRow])] = &[
         &[
             ("j k ↑ ↓", "move the selected row"),
             ("gg G", "top / bottom"),
-            ("b ^d ^u", "page / half a page"),
+            ("^f ^b b ^d ^u", "page down and up; half a page"),
             ("Enter", "open the file in the reader; show the folder in the table"),
             ("h ← Backspace", "show the folder above, not above the browsed folder"),
             ("V", "select a range of rows: Esc or Tab marks it; a second V drops it"),
+            ("Alt+v", "select a range that unmarks its rows when it ends"),
+            (
+                "f",
+                "filter the rows by name as you type; Enter keeps the filter, Esc closes the line, a second Esc clears it",
+            ),
+            ("Y", "copy the name of the row (or of the sidebar's selected entry)"),
+            ("M", "bookmark the folder, or unmark it"),
+            ("'", "pick a bookmark; Enter shows it"),
+            ("Z", "pick a frequent folder, the most visited first"),
             ("^a", "mark every row"),
             ("^r", "invert the marks of the rows"),
             (",n ,s ,m ,e", "sort by name, size, modified, or extension; a capital reverses it"),
@@ -179,7 +204,7 @@ pub const KEY_SECTIONS: &[(&str, &[KeyRow])] = &[
             ("D delete", "move the marked rows, or the row, to the Trash"),
             ("c x v", "copy, cut, and paste the marked rows, or the row"),
             ("s S", "mark the row and move down; clear the marks"),
-            ("space", "context menu for the row"),
+            ("space", "context menu: the row's, or the folder's on the `..` line"),
             ("o e E O", "open the row in its app, the editor, the file manager, or a picked app"),
         ],
     ),
@@ -191,6 +216,8 @@ pub const KEY_SECTIONS: &[(&str, &[KeyRow])] = &[
             ("A", "new folder"),
             ("r", "rename"),
             ("R", "duplicate the row under a new name"),
+            ("Alt+r", "rename the marked rows, or the row, in one editor"),
+            ("Alt+a", "create several entries in one editor; a trailing / makes a folder"),
             ("c", "copy the marked rows, or the row"),
             ("x", "cut the marked rows, or the row; a paste moves them"),
             ("v", "paste into the folder, or beside the file"),
@@ -207,7 +234,7 @@ pub const KEY_SECTIONS: &[(&str, &[KeyRow])] = &[
         "Reader",
         &[
             ("j k", "scroll"),
-            ("space b ^d ^u", "page / half a page"),
+            ("space ^f b ^b ^d ^u", "page / half a page"),
             ("gg G", "top / bottom"),
             ("120G", "go to line 120"),
             ("{ }", "previous / next paragraph"),

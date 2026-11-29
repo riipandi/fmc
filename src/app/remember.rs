@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
-use fmc::state::{self, State};
+use fmc::state::{self, Changes, Marks, State};
 use opentui::prelude::*;
 
 use super::Model;
@@ -27,6 +27,8 @@ pub struct Saves {
     path: Option<PathBuf>,
     root: String,
     seen: State,
+    /// The bookmarks and visits the last paint saw, so a change to them is written with the keys. Since v0.19.0.
+    seen_marks: Marks,
     /// The write the next timer makes. The timer takes it when it fires, and a quit takes it too.
     due: Rc<RefCell<Option<Due>>>,
     /// Counts the changes, so a timer set by an older change finds a newer count and does nothing.
@@ -35,11 +37,13 @@ pub struct Saves {
     warned: bool,
 }
 
-/// A write waiting for its timer: the keys changed since the last write, and the full values the last paint saw.
-#[derive(Clone, Copy)]
+/// A write waiting for its timer: the keys changed since the last write, the full values the last paint saw, and the
+/// bookmark and visit changes. Since v0.19.0 (`changes`).
+#[derive(Clone)]
 struct Due {
     changed: State,
     snapshot: State,
+    changes: Changes,
 }
 
 /// What the model holds, in the file's terms. Every value is set, so a change to any one differs from the last paint.
@@ -63,6 +67,8 @@ fn snapshot(m: &Model) -> State {
 pub fn start(m: &mut Model, loaded: Loaded, root: &Path) {
     let key = services::state::root_key(root);
     let remembered = state::seed(&loaded.roots, &key);
+    m.remembered_marks = state::marks(&loaded.roots, &key);
+    m.saves.seen_marks = m.remembered_marks.clone();
     m.sidebar = remembered.sidebar_width.or(m.sidebar);
     m.wrap = remembered.wrap.unwrap_or(m.wrap);
     m.diff_options.split = remembered.diff_split.unwrap_or(m.diff_options.split);
@@ -80,14 +86,22 @@ pub fn start(m: &mut Model, loaded: Loaded, root: &Path) {
 /// The changed keys accumulate until the timer fires, so a write holds every key a burst touched.
 pub fn sync(app: &App, m: &mut Model) {
     let now = snapshot(m);
-    if now == m.saves.seen {
+    let marks = Changes::between(&m.saves.seen_marks, &m.remembered_marks);
+    if now == m.saves.seen && marks.is_empty() {
         return;
     }
     let changed = now.changed_from(m.saves.seen);
     m.saves.seen = now;
+    m.saves.seen_marks = m.remembered_marks.clone();
     let Some(path) = m.saves.path.clone() else { return };
-    let pending = m.saves.due.borrow().map_or(State::default(), |due| due.changed);
-    *m.saves.due.borrow_mut() = Some(Due { changed: pending.overlaid_by(changed), snapshot: now });
+    let (pending, pending_changes) = m
+        .saves
+        .due
+        .borrow()
+        .as_ref()
+        .map_or((State::default(), Changes::default()), |due| (due.changed, due.changes.clone()));
+    *m.saves.due.borrow_mut() =
+        Some(Due { changed: pending.overlaid_by(changed), snapshot: now, changes: pending_changes.then(marks) });
     let turn = m.saves.clock.get() + 1;
     m.saves.clock.set(turn);
     let (due, clock, proxy, root) = (m.saves.due.clone(), m.saves.clock.clone(), m.proxy.clone(), m.saves.root.clone());
@@ -95,9 +109,9 @@ pub fn sync(app: &App, m: &mut Model) {
         if clock.get() != turn {
             return;
         }
-        let Some(Due { changed, snapshot }) = due.borrow_mut().take() else { return };
+        let Some(Due { changed, snapshot, changes }) = due.borrow_mut().take() else { return };
         services::spawn(&proxy, move || Event::StateSaved {
-            result: services::state::save(&path, &root, changed, snapshot),
+            result: services::state::save(&path, &root, changed, snapshot, &changes),
         });
     });
 }
@@ -115,11 +129,13 @@ pub fn saved(m: &mut Model, result: &Result<(), String>) {
 /// Writes the change still waiting for its timer when the app quits. The loop has ended, so the write runs on a thread
 /// that is joined here, and a write that fails has no footer left to say so.
 pub fn flush(m: &Model) {
-    let (Some(path), Some(Due { changed, snapshot })) = (m.saves.path.clone(), m.saves.due.borrow_mut().take()) else {
+    let (Some(path), Some(Due { changed, snapshot, changes })) =
+        (m.saves.path.clone(), m.saves.due.borrow_mut().take())
+    else {
         return;
     };
     let root = m.saves.root.clone();
-    let _ = std::thread::spawn(move || services::state::save(&path, &root, changed, snapshot)).join();
+    let _ = std::thread::spawn(move || services::state::save(&path, &root, changed, snapshot, &changes)).join();
 }
 
 #[cfg(test)]

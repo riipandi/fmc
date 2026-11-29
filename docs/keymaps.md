@@ -29,18 +29,26 @@ The folder table is the reader's pane while a folder is selected: `Tab` moves to
 | --- | --- |
 | move the selected row | `j` `k` `↑` `↓` |
 | top / bottom | `gg` `G` |
-| page / half a page | `b` `^d` `^u` |
+| page down and up; half a page | `^f` `^b` `b` `^d` `^u` |
 | open the file in the reader; show the folder in the table | `Enter` |
 | show the folder above, not above the browsed folder | `h` `←` `Backspace` |
 | select a range of rows: Esc or Tab marks it; a second V drops it | `V` |
+| select a range that unmarks its rows when it ends | `Alt+v` |
+| filter the rows by name as you type; Enter keeps the filter, Esc closes the line, a second Esc clears it | `f` |
+| copy the name of the row (or of the sidebar's selected entry) | `Y` |
+| bookmark the folder, or unmark it | `M` |
+| pick a bookmark; Enter shows it | `'` |
+| pick a frequent folder, the most visited first | `Z` |
 | mark every row | `^a` |
 | invert the marks of the rows | `^r` |
 | sort by name, size, modified, or extension; a capital reverses it | `,n` `,s` `,m` `,e` |
 | new file, new folder, rename, duplicate | `a` `A` `r` `R` |
+| rename the marked rows, or the row, in one editor | `Alt+r` |
+| create several entries in one editor; a trailing / makes a folder | `Alt+a` |
 | move the marked rows, or the row, to the Trash | `D` `delete` |
 | copy, cut, and paste the marked rows, or the row | `c` `x` `v` |
 | mark the row and move down; clear the marks | `s` `S` |
-| context menu for the row | `space` |
+| context menu: the row's, or the folder's on the `..` line | `space` |
 | open the row in its app, the editor, the file manager, or a picked app | `o` `e` `E` `O` |
 
 ## Files
@@ -106,7 +114,7 @@ The Option keys need the terminal to send Option as Alt. The Cmd keys need the t
 | Action | Keys |
 | --- | --- |
 | scroll | `j` `k` |
-| page / half a page | `space` `b` `^d` `^u` |
+| page / half a page | `space` `^f` `b` `^b` `^d` `^u` |
 | top / bottom | `gg` `G` |
 | go to line 120 | `120G` |
 | previous / next paragraph | `{` `}` |
@@ -280,6 +288,14 @@ The names are fixed; a name that changes is a breaking change to the file. A def
 | `paste_file` | `v` |
 | `toggle_mark` | `s` |
 | `clear_marks` | `S` |
+| `visual_unset` | `alt-v` |
+| `filter_table` | `f` |
+| `copy_name` | `Y` |
+| `bulk_rename` | `alt-r` |
+| `bulk_create` | `alt-a` |
+| `toggle_bookmark` | `M` |
+| `open_bookmarks` | `'` |
+| `frequent_folders` | `Z` |
 | `open_default` | `o` |
 | `open_with` | `O` |
 | `open_image` | `enter` |
@@ -293,8 +309,8 @@ The names are fixed; a name that changes is a breaking change to the file. A def
 | `scroll_up` | `K` `k` `up` |
 | `pan_left` | `H` `h` `left` |
 | `pan_right` | `L` `l` `right` |
-| `page_down` | `space` `pagedown` |
-| `page_up` | `B` `b` `pageup` |
+| `page_down` | `space` `pagedown` `ctrl-f` |
+| `page_up` | `B` `b` `pageup` `ctrl-b` |
 | `half_page_down` | `ctrl-d` |
 | `half_page_up` | `ctrl-u` |
 | `paragraph_previous` | `{` |

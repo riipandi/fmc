@@ -112,13 +112,24 @@ fn compare(left: &Indexed, right: &Indexed) -> Ordering {
 }
 
 pub fn matches<'a>(index: &'a [Indexed], query: &str, matching: Matching) -> Matches<'a> {
+    matches_up_to(index, query, matching, MAX_MATCHES)
+}
+
+/// Every match of `query` in `index`, with no cap on the list: the folder table's filter shows each row that matches.
+/// Since v0.19.0.
+pub fn matches_all<'a>(index: &'a [Indexed], query: &str, matching: Matching) -> Matches<'a> {
+    matches_up_to(index, query, matching, usize::MAX)
+}
+
+/// The matches of `query` in `index`, at most `cap` of them listed; `total` counts them all.
+fn matches_up_to<'a>(index: &'a [Indexed], query: &str, matching: Matching, cap: usize) -> Matches<'a> {
     match matching {
-        Matching::Substring => substring(index, query),
-        Matching::Fuzzy => fuzzy(index, query),
+        Matching::Substring => substring(index, query, cap),
+        Matching::Fuzzy => fuzzy(index, query, cap),
     }
 }
 
-fn substring<'a>(index: &'a [Indexed], query: &str) -> Matches<'a> {
+fn substring<'a>(index: &'a [Indexed], query: &str, cap: usize) -> Matches<'a> {
     let lowered = query.to_lowercase();
     let mut words = lowered.split_whitespace();
     let Some(first) = words.next() else { return Matches { entries: Vec::new(), total: 0 } };
@@ -138,12 +149,12 @@ fn substring<'a>(index: &'a [Indexed], query: &str) -> Matches<'a> {
     }
     let total = by_name.len() + by_path.len();
     by_name.sort_by(|left, right| compare(left, right));
-    if by_name.len() >= MAX_MATCHES {
-        by_name.truncate(MAX_MATCHES);
+    if by_name.len() >= cap {
+        by_name.truncate(cap);
         return Matches { entries: by_name.into_iter().map(|found| plain(&found.entry)).collect(), total };
     }
     by_path.sort_by(|left, right| compare(left, right));
-    by_path.truncate(MAX_MATCHES - by_name.len());
+    by_path.truncate(cap - by_name.len());
     by_name.extend(by_path);
     Matches { entries: by_name.into_iter().map(|found| plain(&found.entry)).collect(), total }
 }
@@ -155,7 +166,7 @@ fn plain(entry: &Entry) -> Found<'_> {
 /// The query is one needle, spaces included, matched as a subsequence of the path with no typos. The ranking is the
 /// match's score, then the shorter path and code-unit order (`compare`) for equal scores. The case is ignored, as the
 /// substring match is.
-fn fuzzy<'a>(index: &'a [Indexed], query: &str) -> Matches<'a> {
+fn fuzzy<'a>(index: &'a [Indexed], query: &str, cap: usize) -> Matches<'a> {
     if query.is_empty() {
         return Matches { entries: Vec::new(), total: 0 };
     }
@@ -168,7 +179,7 @@ fn fuzzy<'a>(index: &'a [Indexed], query: &str) -> Matches<'a> {
     let total = hits.len();
     let entries = hits
         .into_iter()
-        .take(MAX_MATCHES)
+        .take(cap)
         .map(|hit| {
             let entry = &index[hit.index as usize].entry;
             Found { entry, matched: char_positions(&entry.name, &hit.indices) }

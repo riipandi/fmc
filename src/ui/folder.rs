@@ -1,6 +1,6 @@
-//! The folder view: a selected folder's rows as a table in the reader, a header line and the rows in view. The app builds
-//! the lines of the rows it shows (`app/folder.rs`), so a folder of any size costs one screen of cells. The layout is pure
-//! and runs without a terminal. Since v0.16.0.
+//! The folder view: a selected folder's rows as a table in the reader, a header line, the rows in view, a details line for
+//! the selected row, and a summary. The app builds the lines of the rows it shows (`app/folder.rs`), so a folder of any
+//! size costs one screen of cells. The layout is pure and runs without a terminal. Since v0.16.0.
 
 use std::path::Path;
 
@@ -11,15 +11,16 @@ use fmc::text::display_label;
 use fmc::theme::{Hex, Palette};
 use opentui::prelude::*;
 
-use super::styled::{Measure, color, fit_start};
+use super::styled::{Measure, color, fit_middle, fit_start};
 use super::tree::{icon, icon_color};
 
 /// The cells a row's icon (or the folder marker of the plain set) takes before its name. Since v0.18.0.
 pub const LEAD: usize = 2;
 
-/// What a row shows beside its text: the icon set, the git mark, whether the entry is ignored (dimmed as the tree dims
-/// it), whether it is marked (its bar takes a `✓`, as the tree's does), and which row is selected (an index into the
-/// rows the table is given). Since v0.18.0.
+/// What a row shows beside its text: the icon set, the git state (which colours the name, as the table has no git
+/// column), whether the entry is ignored (dimmed as the tree dims it), whether it is marked (its bar takes a `✓`, as the
+/// tree's does), and which line is selected (an index into the lines the table is given, the `..` row first when shown).
+/// Since v0.19.0.
 pub struct Decor<'a> {
     pub icons: Icons,
     pub mark: &'a dyn Fn(&Row) -> Option<Mark>,
@@ -28,6 +29,15 @@ pub struct Decor<'a> {
     pub selected: Option<usize>,
     /// The order the rows are in: the header of its column takes an arrow. Since v0.18.0.
     pub sort: Sort,
+}
+
+/// The columns that fit a row, their widths, and the width of the pane they fit (`explorer::folder::fitted`). Since
+/// v0.19.0.
+#[derive(Clone, Copy)]
+pub struct Fit<'a> {
+    pub columns: &'a [Column],
+    pub widths: &'a [usize],
+    pub width: usize,
 }
 
 /// One piece of a table line: the cell it starts at, its text, its colour, and the row's background. Since v0.16.0.
@@ -47,65 +57,87 @@ impl Piece {
     }
 }
 
-/// The table's lines for the rows in view: the header, a thin rule, then one line per row, and a note when the folder
-/// holds nothing. `columns` are the columns that fit `width` cells, and `widths` their widths (`explorer::folder::fitted`).
-/// Each column has a gap before it; the name takes the cells the columns leave, after the inset and the row's lead, and
-/// is cut at its end with `…` so its start, which tells names apart, stays in view. Size and items are right-aligned.
-/// `decor` gives a row's git mark and whether it is ignored, and a column's text is `explorer::folder::cell`. Since
-/// v0.18.0.
+/// Where the name's cells end and each column starts: the name takes the cells the columns leave, after the inset and
+/// the row's lead, and each column takes a gap before it. Since v0.19.0.
+pub fn spans(columns: &[Column], widths: &[usize], width: usize) -> (usize, Vec<(Column, usize, usize)>) {
+    let used: usize = widths.iter().map(|column| column + GAP).sum();
+    let name_width = width.saturating_sub(INSET + RIGHT + used);
+    let mut at = INSET + name_width;
+    let placed = columns
+        .iter()
+        .zip(widths)
+        .map(|(&column, &cells)| {
+            at += GAP;
+            let start = at;
+            at += cells;
+            (column, start, cells)
+        })
+        .collect();
+    (name_width, placed)
+}
+
+/// What a click on the header line names: the name, or a column. Since v0.19.0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HeaderCell {
+    Name,
+    Column(Column),
+}
+
+/// The header cell at screen column `x` (relative to the table's left edge), or `None` in a gap. Since v0.19.0.
+pub fn header_at(fit: Fit<'_>, x: usize) -> Option<HeaderCell> {
+    let (name_width, placed) = spans(fit.columns, fit.widths, fit.width);
+    if (INSET..INSET + name_width).contains(&x) {
+        return Some(HeaderCell::Name);
+    }
+    placed
+        .iter()
+        .find(|&&(_, start, cells)| (start..start + cells).contains(&x))
+        .map(|&(column, ..)| HeaderCell::Column(column))
+}
+
+/// The table's lines for the rows in view: the header, a thin rule, then one line per row, with the `..` row first when
+/// `parent` shows it, and the `note` line when there is one (an empty folder, or an unreadable one). `decor` gives a
+/// row's git state and whether it is ignored, and a column's text is `explorer::folder::cell`. Since v0.19.0.
 pub fn lines(
-    rows: &[Row],
-    columns: &[Column],
-    widths: &[usize],
-    width: usize,
+    rows: &[&Row],
+    parent: bool,
+    fit: Fit<'_>,
+    note: Option<(&str, Hex)>,
     p: &Palette,
     decor: &Decor<'_>,
     measure: Measure<'_>,
 ) -> Vec<Vec<Piece>> {
-    let used: usize = widths.iter().map(|column| column + GAP).sum();
-    let name_width = width.saturating_sub(INSET + RIGHT + used);
-    // Each column starts a gap after the end of the one before it; the name's cells come before the first column.
-    let mut at = INSET + name_width;
-    let spans: Vec<(usize, usize)> = widths
-        .iter()
-        .map(|&column| {
-            at += GAP;
-            let start = at;
-            at += column;
-            (start, column)
-        })
-        .collect();
+    let (name_width, placed) = spans(fit.columns, fit.widths, fit.width);
     let mut header = vec![Piece::new(INSET + LEAD, header_label("name", decor.sort.marks(None), decor.sort), p.dim)];
-    header.extend(columns.iter().zip(&spans).map(|(column, &(start, cells))| {
-        let label = header_label(column.name(), decor.sort.marks(Some(*column)), decor.sort);
-        Piece::new(aligned(*column, start, cells, &label), label, p.dim)
+    header.extend(placed.iter().map(|&(column, start, cells)| {
+        let label = header_label(column.name(), decor.sort.marks(Some(column)), decor.sort);
+        Piece::new(aligned(column, start, cells, &label), label, p.dim)
     }));
-    let rule = "─".repeat(width.saturating_sub(INSET + RIGHT));
+    let rule = "─".repeat(fit.width.saturating_sub(INSET + RIGHT));
     let mut lines = vec![header, vec![Piece::new(INSET, rule, p.border)]];
-    let placed: Vec<(Column, usize, usize)> =
-        columns.iter().zip(&spans).map(|(c, &(start, cells))| (*c, start, cells)).collect();
-    for (index, row) in rows.iter().enumerate() {
+    let items = parent.then_some(None).into_iter().chain(rows.iter().copied().map(Some));
+    for (index, item) in items.enumerate() {
         let selected = decor.selected == Some(index);
-        let mut line = row_line(row, &placed, name_width, p, decor, measure, selected);
+        let mut line = row_line(item, &placed, name_width, p, decor, measure, selected);
         if selected {
             // The surface fills the row's whole width, so the pieces sit on it as the tree's selected row does.
             for piece in &mut line {
                 piece.bg = Some(p.row_active_bg);
             }
-            line.insert(0, Piece { bg: Some(p.row_active_bg), ..Piece::new(0, " ".repeat(width), p.text) });
+            line.insert(0, Piece { bg: Some(p.row_active_bg), ..Piece::new(0, " ".repeat(fit.width), p.text) });
         }
         lines.push(line);
     }
-    if rows.is_empty() {
-        lines.push(vec![Piece::new(INSET, "This folder is empty.", p.muted)]);
+    if let Some((text, fg)) = note {
+        lines.push(vec![Piece::new(INSET, text, fg)]);
     }
     lines
 }
 
 /// One row's pieces: the selection bar or the mark, its icon (or the plain set's folder marker), its name, and each
-/// column's text or git mark. Since v0.18.0.
+/// column's text. The `..` row (`None`) is its bar and its name alone. Since v0.19.0.
 fn row_line(
-    row: &Row,
+    row: Option<&Row>,
     columns: &[(Column, usize, usize)],
     name_width: usize,
     p: &Palette,
@@ -113,17 +145,22 @@ fn row_line(
     measure: Measure<'_>,
     selected: bool,
 ) -> Vec<Piece> {
-    let folder = row.is_folder();
-    let link = row.is_link();
-    let extension = extension(&row.name);
-    let ignored = (decor.ignored)(row);
-    let bar = if (decor.marked)(row) {
+    let marked = row.is_some_and(|row| (decor.marked)(row));
+    let bar = if marked {
         Piece::new(0, "✓", p.accent_soft)
     } else if selected {
         Piece::new(0, "▎", p.accent)
     } else {
         Piece::new(0, " ", p.accent)
     };
+    let Some(row) = row else {
+        let fg = if selected { p.accent } else { p.dim };
+        return vec![bar, Piece { bold: selected, ..Piece::new(INSET + LEAD, "..", fg) }];
+    };
+    let folder = row.is_folder();
+    let link = row.is_link();
+    let extension = extension(&row.name);
+    let ignored = (decor.ignored)(row);
     let (glyph, glyph_fg) = match decor.icons {
         Icons::Nerd => {
             let fg = if ignored { p.ignored } else { icon_color(folder, link, &extension, p) };
@@ -137,18 +174,12 @@ fn row_line(
     } else if ignored {
         p.ignored
     } else {
-        p.text
+        (decor.mark)(row).map_or(p.text, |mark| mark.color)
     };
-    let name = fit_start(&display_label(&label), name_width.saturating_sub(LEAD), measure);
+    let name = fit_middle(&display_label(&label), name_width.saturating_sub(LEAD), measure);
     let name_piece = Piece { bold: selected, ..Piece::new(INSET + LEAD, name, name_fg) };
     let mut line = vec![bar, Piece::new(INSET, glyph, glyph_fg), name_piece];
     for &(column, start, cells) in columns {
-        if column == Column::Git {
-            if let Some(mark) = (decor.mark)(row) {
-                line.push(Piece { bold: true, ..Piece::new(start, mark.letter, mark.color) });
-            }
-            continue;
-        }
         let text = cell(row, column);
         if !text.is_empty() {
             line.push(Piece::new(aligned(column, start, cells, &text), text, p.muted));
@@ -180,15 +211,39 @@ fn extension(name: &str) -> String {
     Path::new(name).extension().map_or_else(String::new, |ext| ext.to_string_lossy().to_lowercase())
 }
 
+/// The filter's line under the rows while it takes the keys: the text before the caret, the caret, and the text after it.
+/// Since v0.19.0.
+pub fn prompt(before: &str, after: &str, width: usize, p: &Palette, measure: Measure<'_>) -> Vec<Piece> {
+    let text = format!("filter {before}▏{after}");
+    vec![Piece::new(INSET, fit_start(&text, width.saturating_sub(INSET + RIGHT), measure), p.text)]
+}
+
+/// The details line under the rows, dimmed, cut at its end to the table's width. Since v0.19.0.
+pub fn details(text: &str, width: usize, p: &Palette, measure: Measure<'_>) -> Vec<Piece> {
+    vec![Piece::new(INSET, fit_start(text, width.saturating_sub(INSET + RIGHT), measure), p.dim)]
+}
+
 /// The summary line under the rows, dimmed, cut at its end to the table's width. Since v0.18.0.
 pub fn summary(text: &str, width: usize, p: &Palette, measure: Measure<'_>) -> Vec<Piece> {
     vec![Piece::new(INSET, fit_start(text, width.saturating_sub(INSET + RIGHT), measure), p.dim)]
 }
 
+/// Paints every line in the dim colour, with no selection: the table a folder change leaves on screen until its listing
+/// arrives. Since v0.19.0.
+pub fn dim(lines: &mut [Vec<Piece>], p: &Palette) {
+    for piece in lines.iter_mut().flatten() {
+        piece.fg = p.dim;
+        piece.bold = false;
+        piece.bg = None;
+    }
+}
+
 /// The table's grid: each line's pieces, painted at their cells. Since v0.16.0.
 #[derive(Default)]
 pub struct Grid {
-    lines: Vec<Vec<Piece>>,
+    /// The pieces of each line, painted at their cells. The bulk editor's box draws its lines with the same grid. Since
+    /// v0.19.0.
+    pub lines: Vec<Vec<Piece>>,
 }
 
 impl Component for Grid {

@@ -306,6 +306,10 @@ pub fn apply(m: &mut Model, ui: &Ui, event: &Event) {
         Event::HexFound { path, search, result } => super::hex::found(m, path, *search, result),
         Event::FolderRows { path, generation, result } => preview::folder_read(m, path, *generation, result),
         Event::FolderCounted { path, generation, counts } => folder::counted(m, path, *generation, counts),
+        Event::FolderProgress { path, generation, count } => folder::progress(m, path, *generation, *count),
+        Event::FolderSlow { path, generation } => folder::slow(m, path, *generation),
+        Event::BulkRenamed { changes, result } => super::bulk::renamed(m, changes, result),
+        Event::BulkCreated { folder, result } => super::bulk::created(m, folder.clone(), result),
     }
 }
 

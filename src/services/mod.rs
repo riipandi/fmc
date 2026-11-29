@@ -1,5 +1,6 @@
 //! I/O workers. Each one runs off the UI thread and sends an `Event` back through the app's proxy.
 
+pub mod bulk;
 pub mod changes;
 pub mod find;
 pub mod fs;
@@ -204,6 +205,14 @@ pub enum Event {
     FolderRows { path: PathBuf, generation: u64, result: Result<fs::Listing, String> },
     /// The `items` counts of rows the folder view shows, as each row's index and count, for the listing of `generation`. Since v0.16.0.
     FolderCounted { path: PathBuf, generation: u64, counts: Vec<(usize, Option<usize>)> },
+    /// How many entries the listing for `generation` has read so far, while it runs. Since v0.19.0.
+    FolderProgress { path: PathBuf, generation: u64, count: usize },
+    /// The listing for `generation` has run past 150 ms, so the table's summary says it is still reading. Since v0.19.0.
+    FolderSlow { path: PathBuf, generation: u64 },
+    /// A rename batch's answer: the changes it was asked to make, and how many it made, or why it stopped. Since v0.19.0.
+    BulkRenamed { changes: Vec<fmc::bulk::Change>, result: Result<usize, String> },
+    /// A create batch's answer for the folder it wrote in: what it made, and what it skipped as taken. Since v0.19.0.
+    BulkCreated { folder: PathBuf, result: Result<bulk::Created, String> },
 }
 
 /// Runs `work` on its own thread, which sends as many events as it likes through `send` (a search reports its

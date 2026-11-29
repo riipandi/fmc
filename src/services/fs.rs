@@ -164,14 +164,16 @@ pub fn list(path: &Path, loop_parents: &[PathBuf], settings: &Settings) -> Resul
 
 /// A folder's entries with the noise dropped, in directory order. A link stays a link: a folder is not followed.
 pub fn read_entries(path: &Path, settings: &Settings) -> Result<Vec<Entry>, String> {
-    read_counted(path, settings).map(|(entries, _)| entries)
+    read_counted(path, settings, &|_| {}).map(|(entries, _)| entries)
 }
 
-/// The entries of a folder, and how many the noise list hid. Since v0.18.0.
-fn read_counted(path: &Path, settings: &Settings) -> Result<(Vec<Entry>, usize), String> {
+/// The entries of a folder, and how many the noise list hid. `progress` gets the count of entries read so far, as each
+/// one is read. Since v0.18.0.
+fn read_counted(path: &Path, settings: &Settings, progress: &dyn Fn(usize)) -> Result<(Vec<Entry>, usize), String> {
     let mut entries = Vec::new();
     let mut hidden = 0;
-    for dirent in fs::read_dir(path).map_err(|error| describe(&error, "scandir", Some(path)))? {
+    for (read, dirent) in fs::read_dir(path).map_err(|error| describe(&error, "scandir", Some(path)))?.enumerate() {
+        progress(read + 1);
         let dirent = dirent.map_err(|error| describe(&error, "scandir", Some(path)))?;
         let name = dirent.file_name().to_string_lossy().into_owned();
         if is_noise(&name, &settings.hidden_names) {
@@ -204,15 +206,16 @@ pub struct Listing {
 /// A folder's rows for the folder view, in the tree's order: folders first, then names in collation order. The noise
 /// and the `hidden_names` are dropped as the tree drops them, and the dotfiles unless `dotfiles` shows them. The folder
 /// is read once and each entry is `lstat`ed once. `items` is counted only for the rows whose position in that order
-/// `counted` holds, and it stops at `ITEMS_CAP`. Since v0.16.0.
+/// `counted` holds, and it stops at `ITEMS_CAP`. `progress` gets the count of entries read so far. Since v0.16.0.
 pub fn folder_rows(
     path: &Path,
     settings: &Settings,
     dotfiles: bool,
     counted: Range<usize>,
     sort: Sort,
+    progress: &dyn Fn(usize),
 ) -> Result<Listing, String> {
-    let (mut entries, mut hidden) = read_counted(path, settings)?;
+    let (mut entries, mut hidden) = read_counted(path, settings, progress)?;
     if !dotfiles {
         let before = entries.len();
         entries.retain(|entry| !is_dotfile(&entry.name));
@@ -237,6 +240,7 @@ pub fn folder_rows(
             kind,
             size: (!folder).then_some(metadata.len()),
             modified: Modified { secs: metadata.mtime(), offset: users::local_offset(metadata.mtime()) },
+            created: birth(&metadata),
             mode: metadata.mode(),
             owner: users::owner(metadata.uid()),
             group: users::group(metadata.gid()),
@@ -255,6 +259,16 @@ pub fn folder_rows(
         }
     }
     Ok(Listing { rows, hidden })
+}
+
+/// A file's birth time, where the file system keeps one (`statx` on Linux, `getattrlist` on macOS). Since v0.19.0.
+fn birth(metadata: &fs::Metadata) -> Option<Modified> {
+    let time = metadata.created().ok()?;
+    let secs = match time.duration_since(SystemTime::UNIX_EPOCH) {
+        Ok(after) => i64::try_from(after.as_secs()).ok()?,
+        Err(before) => -i64::try_from(before.duration().as_secs()).ok()?,
+    };
+    Some(Modified { secs, offset: users::local_offset(secs) })
 }
 
 /// A link's kind: `link → ` and where it points, or `link` when the target cannot be read.

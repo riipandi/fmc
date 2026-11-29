@@ -2,8 +2,10 @@
 //! (`app/capture.rs`), and these types decide what each key does. A key an overlay does not use is swallowed: `Stay`.
 //! No widget and no I/O; the app draws the overlay and carries out what it answers.
 
+use crate::bulk::Editor;
 use crate::keys::Key;
 use crate::line_edit::{FieldEdit, edit_of, is_text};
+use crate::picker::Picker;
 
 /// One row of a menu. A disabled row is drawn muted, and the selection skips it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -228,6 +230,10 @@ impl Dialog {
 pub enum Overlay {
     Menu(Menu),
     Dialog(Dialog),
+    /// The bulk name editor (`bulk.rs`). Since v0.19.0.
+    Editor(Box<Editor>),
+    /// The folder picker for bookmarks and frequent folders (`picker.rs`). Since v0.19.0.
+    Picker(Box<Picker>),
 }
 
 /// What a key, or a click, asks the app to carry out.
@@ -243,6 +249,12 @@ pub enum Outcome {
     Insert(String),
     /// An edit of the field: its text or its caret moves.
     Edit(FieldEdit),
+    /// Ctrl+s in the bulk editor: plans the save of its lines. Since v0.19.0.
+    Save,
+    /// Enter in the bulk editor's review: carries out the renames it planned. Since v0.19.0.
+    Confirm,
+    /// Enter in the folder picker: shows the folder its selection is on. Since v0.19.0.
+    Choose,
 }
 
 impl Overlay {
@@ -250,6 +262,8 @@ impl Overlay {
         match self {
             Self::Menu(menu) => menu.key(key),
             Self::Dialog(dialog) => dialog.key(key),
+            Self::Editor(editor) => editor.key(key),
+            Self::Picker(picker) => picker.key(key),
         }
     }
 }

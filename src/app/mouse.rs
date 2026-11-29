@@ -31,10 +31,15 @@ pub fn wire_mouse(model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) {
                 MouseEventKind::Down(MouseButton::Right) => {
                     // A right press on a row selects it and opens its context menu at the pointer.
                     let row = line_at(event.y, LIST_TOP, m.browser.height()).and_then(|line| m.browser.row_at(line));
-                    let Some(index) = row else { return };
                     m.focus = Focus::List;
-                    m.browser.select_index(index);
-                    write::open_menu_at(&mut m, (event.x, event.y));
+                    match row {
+                        Some(index) => {
+                            m.browser.select_index(index);
+                            write::open_menu_at(&mut m, (event.x, event.y));
+                        }
+                        // Below the last row: the folder menu for the browsed root (`app/folder_menu.rs`).
+                        None => folder_menu::open_sidebar(&mut m, (event.x, event.y)),
+                    }
                 }
                 MouseEventKind::ScrollUp => m.browser.scroll(-1),
                 MouseEventKind::ScrollDown => m.browser.scroll(1),
@@ -189,13 +194,30 @@ pub fn wire_mouse(model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) {
     // A click on a row selects it, as a click on the tree's row does.
     let folder_view = ui.borrow().folder.widget();
     folder_view.on_mouse({
-        let (model, ui) = (model.clone(), ui.clone());
+        let (model, ui, view) = (model.clone(), ui.clone(), folder_view.clone());
         move |cx, event| {
             let mut m = model.borrow_mut();
             match event.kind {
                 MouseEventKind::ScrollUp => folder::scroll(&mut m, -1),
                 MouseEventKind::ScrollDown => folder::scroll(&mut m, 1),
-                MouseEventKind::Down(MouseButton::Left) => folder::click(&mut m, event.y),
+                MouseEventKind::Down(MouseButton::Left) => {
+                    // The table's columns are counted from its own left edge, not the screen's.
+                    let left = view.rect().screen_x.max(0.0) as u16;
+                    folder::click(&mut m, event.x.saturating_sub(left), event.y)
+                }
+                // A right press on a row opens the row's menu, and on the `..` line or the empty area, the folder menu.
+                MouseEventKind::Down(MouseButton::Right) => {
+                    m.focus = Focus::Reader;
+                    match folder::hit(&m, event.y) {
+                        folder::Hit::Row => {
+                            folder::select_at(&mut m, event.y);
+                            write::open_menu_at(&mut m, (event.x, event.y));
+                        }
+                        folder::Hit::Parent | folder::Hit::Blank => {
+                            folder_menu::open_table(&mut m, (event.x, event.y));
+                        }
+                    }
+                }
                 _ => return,
             }
             paint(cx.app(), &mut m, &mut ui.borrow_mut());

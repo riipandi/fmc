@@ -11,6 +11,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `fmc update check` lines its values up in one column, names the install and its path on their own lines, and gives the running build and the newest stable release their commit and date, as `0.18.0 (3d1b956 2026-11-29)`.
 - `fmc --version` names the platform and the commit with its date, as `fmc 0.19.0 darwin/arm64 (abc1234 2026-11-30)`. `fmc update` in 0.17.0 and 0.18.0 expects the old one-word line, so those builds refuse to update themselves to this release; update them once with Homebrew or the install script.
+- The folder view's reader header shows the folder's path from the browsed root as segments, and a click on a segment shows that folder. A long path keeps its last segments behind `…`.
+- The folder table's first line is `..` below the browsed root, and a click on it, Enter, or `h` shows the parent.
+- The folder table has a details line for the selected row: its full name, exact size in bytes, octal mode, created time where the file system has one, and modified time.
+- The folder table stays on screen, dimmed, until the new folder's rows arrive. A slow listing says how many entries it has read, an empty folder says so with the keys that create an entry, and an unreadable folder shows its reason in place of its rows.
+- The folder table takes the mouse: a click selects a row, a second click opens it, a click on a column's header sorts by it, and a second click reverses the sort.
+- A name too long for the folder table is cut in the middle, so its extension stays.
+- The folder table has no git column. The git state colours the name instead.
+
+### Added
+
+- `f` in the folder table filters its rows by name as you type, with the finder's matching. Enter keeps the filter, Esc closes the line, and a second Esc clears it.
+- `Alt+v` in the folder table starts a range that unmarks its rows when it ends.
+- `Ctrl+f` and `Ctrl+b` page the folder table and the reader down and up.
+- `Alt+r` renames the marked entries, or the selected one, in one editor with one name per line. Ctrl+s lists each `old → new` for Enter to confirm. A batch that a taken name, an empty line, or a `/` makes impossible changes nothing.
+- `Alt+a` creates several files and folders in one editor, one name per line; a trailing `/` makes a folder, and a name that exists is skipped.
+- `Y` copies the name of the folder table's row, or of the sidebar's selected entry.
+- A right-click on the folder table's empty area, on its `..` line, or on the sidebar's empty area opens a folder menu: New file, New folder, Paste, Select all, Sort by (or Show dotfiles in the sidebar), Copy Relative Path, Copy Full Path, Show in the file manager, and Open Folder in Editor. A right-click on a table row opens the row's menu at the pointer, and `Space` on the `..` line opens the folder menu.
+- `M` bookmarks the folder under the cursor, `'` picks a bookmark, and `Z` picks a frequent folder, most often and most recently shown first. Enter shows the chosen folder in the table and selects it in the list. The marks are kept per browsed folder in the state file.
+
+### Removed
+
+- The `git` column of the folder table, and its `folder_columns` name. A `git` name left in `settings.json` is skipped with the usual notice.
 
 ## [0.18.0] - 2026-11-30
 

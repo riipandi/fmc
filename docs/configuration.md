@@ -24,7 +24,7 @@ fmc reads one optional settings file when it starts. You can edit it by hand, an
 | `hidden_names` | list of names | `[]` | Names the file list hides in every folder, such as `.Trash`, on top of the names fmc always hides (`.git`, `.DS_Store`, and a few more). Read at start: the Settings page does not edit it. |
 | `mouse` | `true` or `false` | `true` | Whether fmc turns on mouse tracking. Read at start, so a change applies the next time fmc starts. |
 | `git_gutter` | `true` or `false` | `true` | Whether the reader marks the lines that differ from `HEAD` in a file inside a git repository. The marks appear in a strip left of the line numbers, and beside the changed blocks of the rendered Markdown view. |
-| `folder_columns` | list of column names: `git`, `size`, `modified`, `permissions`, `owner`, `group`, `kind`, `items` | `["git", "size", "modified", "permissions", "owner"]` | The columns of a selected folder's table in the reader, in order, after its name. `[]` shows the name column alone. An unknown name is skipped with a notice, and a value that is not a list keeps the default. Read at start: the Settings page does not edit it, so a change applies at the next start. See [Folder view](usage.md#folder-view). |
+| `folder_columns` | list of column names: `size`, `modified`, `permissions`, `owner`, `group`, `kind`, `items` | `["size", "modified", "permissions", "owner"]` | The columns of a selected folder's table in the reader, in order, after its name. `[]` shows the name column alone. An unknown name, such as the `git` column this release removed, is skipped with a notice, and a value that is not a list keeps the default. Read at start: the Settings page does not edit it, so a change applies at the next start. See [Folder view](usage.md#folder-view). |
 | `file_associations` | object of pattern to filetype name | none | Which filetype a file is highlighted as, and whether `m` renders it as Markdown. See [File associations](#file-associations). |
 | `editor` | string: an app name or an app path | `""` | The app that `e` opens the browsed folder with. Empty opens the folder in Finder (macOS) or File Manager (Linux). See [Opening in other apps](#opening-in-other-apps). |
 | `open_with` | object of pattern to a list of app names or `.app` paths | none | The apps the Open With picker (`O`) offers first for a file that matches the pattern. See [Opening in other apps](#opening-in-other-apps). |
@@ -54,7 +54,8 @@ The file keeps these choices:
 - on the changes screen, side by side (`s`), the wider context (`x`), and all files (`a`);
 - the dotfiles (`Ctrl+.` or `.`), which stay as you set them when you go up a folder with `-`;
 - the finder's name matching (`Ctrl+F`), and a `find_mode` you set on the Settings page;
-- the order of a folder table (`,` and a letter in the table, such as `,s`).
+- the order of a folder table (`,` and a letter in the table, such as `,s`);
+- the bookmarks you set with `M`, and how often each folder under the browsed folder was shown in the table, which `Z` ranks. A root keeps at most 200 folders of visits, the least recently and least often shown going first. Bookmarks and visits belong to the folder you browse and are not carried to a new one.
 
 Each folder keeps its own choices. A folder you open for the first time starts from the choices of the folder you used last, except the finder's matching, which starts from `find_mode` in `settings.json`. fmc keeps the 50 folders you used most recently; a folder you have not used for longer than those is forgotten. A file from an earlier version of fmc is not read, so its choices reset once.
 

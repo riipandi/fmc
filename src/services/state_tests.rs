@@ -1,3 +1,4 @@
+use fmc::state::Changes;
 use std::fs::{self, File, TryLockError};
 use std::os::unix::fs::PermissionsExt;
 use std::thread;
@@ -43,9 +44,9 @@ fn saved_changes_load_back_and_a_later_save_keeps_the_others() {
     let (_dir, file) = config();
     let snapshot =
         State { wrap: Some(true), sidebar_width: Some(36), find_mode: Some(Matching::Fuzzy), ..State::default() };
-    save(&file, LIBRARY, snapshot, snapshot).unwrap();
+    save(&file, LIBRARY, snapshot, snapshot, &Changes::default()).unwrap();
     assert_eq!(load(&file)[LIBRARY].state, snapshot);
-    save(&file, LIBRARY, State { wrap: Some(false), ..State::default() }, snapshot).unwrap();
+    save(&file, LIBRARY, State { wrap: Some(false), ..State::default() }, snapshot, &Changes::default()).unwrap();
     assert_eq!(load(&file)[LIBRARY].state.wrap, Some(false));
     assert_eq!(load(&file)[LIBRARY].state.sidebar_width, Some(36));
 }
@@ -57,7 +58,7 @@ fn a_folder_that_cannot_be_written_is_an_error_for_the_footer() {
     fs::create_dir_all(&folder).unwrap();
     fs::set_permissions(&folder, fs::Permissions::from_mode(0o555)).unwrap();
     let changed = State { wrap: Some(true), ..State::default() };
-    let error = save(&file, LIBRARY, changed, changed).unwrap_err();
+    let error = save(&file, LIBRARY, changed, changed, &Changes::default()).unwrap_err();
     fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
     assert!(error.starts_with("meta/state.json could not be written: "), "{error}");
     assert!(!file.exists());
@@ -113,7 +114,7 @@ fn two_threads_saving_different_keys_under_one_root_keep_both() {
                     } else {
                         State { dotfiles: set, ..State::default() }
                     };
-                    save(&file, LIBRARY, changed, changed).unwrap();
+                    save(&file, LIBRARY, changed, changed, &Changes::default()).unwrap();
                 }
             })
         })
@@ -129,9 +130,9 @@ fn two_threads_saving_different_keys_under_one_root_keep_both() {
 fn a_saved_file_is_owner_only_even_over_an_existing_wider_file() {
     let (_dir, file) = config();
     let changed = State { wrap: Some(true), ..State::default() };
-    save(&file, LIBRARY, changed, changed).unwrap();
+    save(&file, LIBRARY, changed, changed, &Changes::default()).unwrap();
     assert_eq!(fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
     fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
-    save(&file, LIBRARY, changed, changed).unwrap();
+    save(&file, LIBRARY, changed, changed, &Changes::default()).unwrap();
     assert_eq!(fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
 }

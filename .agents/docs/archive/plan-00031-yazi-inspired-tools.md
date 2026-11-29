@@ -1,32 +1,32 @@
 ---
-status: awaiting-approval
+status: done
 created: 2026-11-30T00:02:14+07:00
-updated: 2026-11-30T01:26:01+07:00
+updated: 2026-11-30T02:35:16+07:00
 phases:
     - id: 1
       title: Folder preview UX - no git column, breadcrumb and parent row, row details, loading and empty states, full mouse
-      status: pending
-      note: —
+      status: done
+      note: "Commit 01bcaec. `just verify` 1228 passed, 2 skipped; live at 80 and 140 columns, the `..` line, the breadcrumb cut, and the Locked error state. Deviations: the table colours names by git state, but the sidebar shows a letter and does not colour names (open question in architecture.md); header sort covers name, size, modified, extension only."
     - id: 2
       title: Filter the folder table, and the small keys (unset range, paging, copy name)
-      status: pending
-      note: —
+      status: done
+      note: "Commit 777b395. `just verify` 1237 passed, 2 skipped. Keys checked against bindings.rs: f, Alt+v, Ctrl+b, and Y were free in the table; Ctrl+f gets a no-prompt table row beside the finder's prompt row. Deviation: app/folder.rs passed 800 lines inside this phase's commit, so the filter moved to app/folder/filter.rs in the same commit (the code was new, so no separate refactor commit). Live: 80 and 140 columns, dark and light; filter typing, Enter, Esc, Esc."
     - id: 3
       title: A multi-line name editor; bulk rename and bulk create
-      status: pending
-      note: —
+      status: done
+      note: "Commit 87965d1. `just verify` 1270 passed, 2 skipped (new: lines, bulk plans, the batch rename and create in services, the box, the editor flows). Live in a scratch folder under /tmp at 80 columns: five marked files renamed through the review, marks followed, three entries created (a folder and two files), footer `Created 3 entries.`; at 140 columns the review and the `No name changed.` notice; light theme at 80 columns. Keys checked: Alt+r and Alt+a free. Open: a renamed file open in the reader keeps its old name until the selection moves (as a single rename does)."
     - id: 4
       title: Bookmarks and frequent folders
-      status: pending
-      note: —
+      status: done
+      note: "Commit 52a628f. `just verify` 1291 passed, 2 skipped (new: visits, the picker, the state's marks and their merge, the bookmark flows). Keys: ' was free, so no B fallback; M and Z were free in the sidebar and the table. Live at 80 columns: M bookmarks, the picker lists it, Enter shows it in the table and selects it in the list. Two instances merge by folder (state tests), not by value."
     - id: 5
       title: Docs sync, agent docs sync, ledger close, handover
-      status: pending
-      note: —
+      status: done
+      note: "Docs landed with each phase (`docs/usage.md`, `keymaps.md`, `configuration.md`, `CHANGELOG.md`, `DESIGN.md`, `architecture.md` D1 to D17, `rules.md` Writes and state, `rust.md`, `shape.md`); README unchanged (its Browse line still holds). Ledger closed: this plan and `handover-00031-yazi-inspired-tools.md` moved to `archive/`, the index updated. The phase 5 commit is `docs: filter, bulk rename and create, bookmarks, and frequent folders`."
     - id: 6
       title: Final validation and the 0.19.0 release
-      status: pending
-      note: —
+      status: done
+      note: "Validation done: `just verify` 1297 passed, 2 skipped on the D17 commit; the Linux type-check has no `error[E…]` (the link step lacks the Linux native library, as expected); live runs at 80 and 140 columns, dark and light, in phases 1 to 3, and right-click through Rex at 80 columns for D17. The PR is opened; the 0.19.0 release is not cut (the owner's call after the PR)."
 ---
 
 ## Polish the folder preview, and bring the rest of yazi's sensible tools to the folder table — release 0.19.0
@@ -62,6 +62,7 @@ plan-00030 adopts yazi's visual select, select all and invert, column sorting, a
 - **D14 (owner, 2026-11-30): details of the selected row** on one dim line between the rows and the summary: the full name (or link target `→ …`), the exact size in bytes, the octal mode, created and modified times (`YYYY-MM-DD HH:MM`; created left out where the file system has none). It follows the table's selection, or the first row while the sidebar has focus.
 - **D15 (owner, 2026-11-30): loading, empty, and no flicker.** When the shown folder changes, the previous table stays, dimmed, until the new listing arrives (never a blank frame); after 150 ms without it, the summary line reads `reading… N entries` and counts up from the worker. An empty folder shows `Empty folder` and the create keys as a hint; an unreadable folder shows the error instead of rows.
 - **D16 (owner, 2026-11-30): full mouse.** A click selects a row (and focuses the table), a double-click (two clicks on one row within 400 ms) opens it as Enter does, a click on a column header sorts by it (a second click reverses), and the wheel scrolls. Long names are cut in the middle so the extension stays (`marauders-ma…-notes.md`), in the table only.
+- **D17 (owner, 2026-11-30): context menus on the folder table and the sidebar's empty area.** Right-click on a table row selects it and opens the item menu (the Space menu's items for that row, including Copy Relative Path and Copy Full Path; with marks, the menu acts on the marks as Space does). Right-click on the table's empty area (below the rows, or on the summary and details lines) opens the folder menu for the shown folder: New file, New folder, Paste (when the clipboard holds entries), Select all, Sort by (name, size, modified, extension), Copy relative path, Copy full path, Show in the file manager. The keyboard opens the same folder menu with the Space menu when the `..` row is selected, or with a key verified free (recorded). In the sidebar, a right-click on a row opens that row's menu (selecting it first), and a right-click on the sidebar's empty area (below the last row) opens the folder menu for the browsed root, as above, with Show dotfiles in place of Sort by. Menus open at the click position, clamped inside the screen; Esc closes; items that cannot apply (Paste with an empty clipboard) are dimmed and skipped by j and k, as the menu already does. Built as its own commit after phase 4 (`feat(menu): context menus on the folder table and the sidebar's empty area`), with tests for each entry point (row and empty area, table and sidebar, mouse and keyboard), a live check through Rex where Rex can send mouse events, and docs in `docs/usage.md` and the key help. Rex has no mouse method, but its `write` method sends SGR mouse bytes that fmc reads: a right press on a table row and on the table's blank area opened the menus at the pointer live (80 columns); the sidebar's empty area is covered by the app test, since the expanded tree had no blank rows in the live run.
 - **D11:** new items end their doc comment with `Since v0.19.0.`
 
 ### Execution rules

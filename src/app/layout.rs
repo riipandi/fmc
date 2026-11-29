@@ -9,7 +9,7 @@ use fmc::layout::{Page, Tier, tier};
 use fmc::theme::Palette;
 use opentui::prelude::*;
 
-use super::{Model, Ui, pages, paint};
+use super::{Model, Ui, folder, pages, paint};
 use crate::ui::sidebar;
 use crate::ui::styled::color;
 
@@ -160,18 +160,37 @@ pub fn wire(model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) {
     // shows or hides the list. The press stops at the header, so the pane's own press does not take the focus back.
     {
         let u = ui.borrow();
-        for header in [&u.browser_header, &u.viewer_header] {
-            let press = {
-                let (model, ui) = (model.clone(), ui.clone());
-                move |cx: &mut Cx<'_>, event: &MouseEvent| {
-                    if event.kind == MouseEventKind::Down(MouseButton::Left) {
-                        header_press(cx, &model, &ui);
-                    }
+        let press = {
+            let (model, ui) = (model.clone(), ui.clone());
+            move |cx: &mut Cx<'_>, event: &MouseEvent| {
+                if event.kind == MouseEventKind::Down(MouseButton::Left) {
+                    header_press(cx, &model, &ui);
                 }
-            };
-            header.on_lead_press(press.clone());
-            header.on_title_press(press);
-        }
+            }
+        };
+        u.browser_header.on_lead_press(press.clone());
+        u.browser_header.on_title_press(press.clone());
+        u.viewer_header.on_lead_press(press.clone());
+        // A press on a breadcrumb segment shows its folder; any other press on the title is the header's own.
+        let crumb = {
+            let (model, ui) = (model.clone(), ui.clone());
+            move |cx: &mut Cx<'_>, event: &MouseEvent| {
+                if event.kind != MouseEventKind::Down(MouseButton::Left) {
+                    return;
+                }
+                let segment = ui.borrow().viewer_header.crumb_at(event.x);
+                match segment {
+                    Some(segment) => {
+                        cx.stop_propagation();
+                        let mut m = model.borrow_mut();
+                        folder::crumb(&mut m, segment);
+                        paint(cx.app(), &mut m, &mut ui.borrow_mut());
+                    }
+                    None => press(cx, event),
+                }
+            }
+        };
+        u.viewer_header.on_title_press(crumb);
     }
 
     let handle = ui.borrow().handle.clone();

@@ -488,10 +488,11 @@ fn a_right_click_selects_the_row_and_opens_the_menu_at_the_pointer() {
 }
 
 #[test]
-fn a_right_click_on_empty_space_opens_nothing() {
+fn a_right_click_on_empty_space_opens_the_folder_menu_for_the_root() {
     let b = browsing(&["harry-potter.md"]);
+    b.app.render();
     b.app.mouse(MouseEventKind::Down(MouseButton::Right), 5, 30);
-    assert!(b.menu().is_none());
+    assert!(b.menu().is_some(), "the empty area below the rows opens the folder menu");
 }
 
 #[test]

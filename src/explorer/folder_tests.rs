@@ -7,6 +7,7 @@ fn row(name: &str, kind: &str, size: Option<u64>, mode: u32, owner: &str, items:
         kind: kind.into(),
         size,
         modified: Modified { secs: 1_700_000_000, offset: 0 },
+        created: None,
         mode,
         owner: owner.into(),
         group: "hogwarts".into(),
@@ -68,13 +69,13 @@ fn items_count_and_cap_at_a_thousand_plus() {
 #[test]
 fn a_column_names_the_setting_and_the_header() {
     let names: Vec<&str> = Column::ALL.iter().map(|column| column.name()).collect();
-    assert_eq!(names, ["git", "size", "modified", "permissions", "owner", "group", "kind", "items"]);
+    assert_eq!(names, ["size", "modified", "permissions", "owner", "group", "kind", "items"]);
 }
 
 #[test]
 fn a_name_in_settings_is_its_column_and_any_other_text_is_none() {
     assert_eq!(Column::named("permissions"), Some(Column::Permissions));
-    assert_eq!(Column::named("git"), Some(Column::Git));
+    assert_eq!(Column::named("git"), None, "the git state colours the name; there is no git column");
     assert_eq!(Column::named("Size"), None, "the names are lowercase, as the schema lists them");
     assert_eq!(Column::named("name"), None, "the name column is always first and is not a setting");
 }

@@ -58,9 +58,9 @@ pub const MOUSE: bool = true;
 pub const MAX_TEXT_SIZE: u32 = 1;
 /// Seconds between the browse poll's checks, and the base of its back-off. Since v0.14.0.
 pub const POLL_SECONDS: u32 = 2;
-/// The columns a folder's table shows after its name, in order, when `folder_columns` is not set. Since v0.16.0.
-pub const FOLDER_COLUMNS: [Column; 5] =
-    [Column::Git, Column::Size, Column::Modified, Column::Permissions, Column::Owner];
+/// The columns a folder's table shows after its name, in order, when `folder_columns` is not set. The git state is the
+/// name's colour, so no column is git. Since v0.16.0.
+pub const FOLDER_COLUMNS: [Column; 4] = [Column::Size, Column::Modified, Column::Permissions, Column::Owner];
 
 /// The tree's glyphs: `Nerd` draws a Nerd Font icon per row, `Plain` draws folder markers only, for a terminal
 /// without a Nerd Font. Since v0.14.0.

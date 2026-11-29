@@ -2220,7 +2220,7 @@ Decision (owner, 2026-11-29):
 - The table has a header line and one row per entry, in the tree's order: folders first, then names in collation order, with the dotfile and hidden-name rules of the tree (`explorer/folder.rs`, `services/fs.rs` `folder_rows`).
 - `q` closes the table to the welcome screen as it closes any shown item (`app/reader.rs` `close`). Enter on a folder still toggles it in the tree, and the focus stays on the list. With the reader focused, the scroll keys move the table's rows; its bar and wheel move it too. No key is added.
 - The columns: `name` first, always, cut at its start with `…`; then the columns `folder_columns` names (the next record). `kind` is a file's lowercase extension (`file` without one, `other` for a device, pipe, or socket), `folder`, or `link → <target>`, as the tree's icon lookup reads the extension. A link's size is its `lstat` size. Both are provisional: the owner accepted them for this release and may change them.
-- The git column is the tree's mark glyph and colour, keyed by the path relative to the root (`diff/marks.rs`, the same `git::marks` the browse poll reads). It runs no git subprocess of its own.
+- The git column is the tree's mark glyph and colour, keyed by the path relative to the root (`diff/marks.rs`, the same `git::marks` the browse poll reads). It runs no git subprocess of its own. Superseded (2026-11-30, plan-00031 D12): the table has no git column, and the mark's colour names the row ("Decision: the folder table's preview shows the path, the parent line, the details, and the mouse").
 - The listing runs on a worker and is answered by an event, with the generation of the request: an answer for an older listing, or for a folder no longer selected, is dropped (`app/folder.rs`). The `items` count runs only for the rows in view, each counted up to 1001 entries, and is kept by path and modification time (`services/fs.rs` `count_folders`). The paint reads only the visible rows.
 - A link to a folder shows no table. The tree lists a link as `Kind::Link`, not as a directory, so `tree::is_folder` is false and the reader keeps what it showed (`app/preview.rs` `due`). Only a real folder shows its table. The coordinator accepted this for the release (2026-11-29). The table does not follow a link, as the writes do not (`rules.md`, "Writes").
 
@@ -2542,6 +2542,148 @@ Alternatives considered:
 - A second set of write functions for the table — rejected: the same checks (names, the root, links, races) would need a copy in each.
 - The sidebar's selection follows the table's cursor — rejected: the table shows a folder the sidebar may not have expanded, and the sidebar would move on every table key.
 - `Space` pages the table — rejected: the owner's D7 names the Space menu for the table's rows.
+
+### Decision: the folder table's preview shows the path, the parent line, the details, and the mouse
+
+Context: the owner tried the folder preview (2026-11-30) and asked for five changes, D12 to D16 of plan-00031. The table's git column took a cell per row for a mark that the sidebar already shows; the reader's header named only the folder and its parent; the table had no way up but `h`; a folder change either blanked or sat on the old rows with no sign; and the table had no mouse beyond the wheel and a row click.
+
+Decision (owner, 2026-11-30; plan-00031 D12 to D16):
+
+- No git column (D12). `git` is removed from the columns, the default `folder_columns`, and the schema. The git state colours the name: a changed file takes its mark's colour, and a folder with changes inside takes the folder mark's colour. A `git` name left in `settings.json` is skipped with the usual unknown-column notice. The sidebar keeps its letter at the row's right edge. The owner's note said the name colour matches the sidebar; the sidebar does not colour names, so the table is the only one that does. (Open: whether the sidebar should also colour names.)
+- The breadcrumb (D13). The reader's header shows the folder's path from the browsed root as segments, `root › src › app`, and a click on a segment shows that folder, as Enter does on a folder (`ui/header.rs` `trail_segments`, `app/folder.rs` `crumb`). When the path is too long for the title's room, the leading segments drop behind `…` and the last ones stay, so the folder itself is always shown. A click on the root's segment shows the browsed root, which has no parent line.
+- The parent line (D13). Below the browsed root, the table's first line is `..`, dim, with no icon. Enter, `h`, and a click on it show the parent. The root's table has no `..` line. The cursor starts on the first row, not on `..`, and `s`, `V`, and the file actions do nothing on `..`.
+- The details line (D14). One dim line between the rows and the summary holds the selected row: its full name, or a link's `→ target`; a file's or link's exact size in bytes (a folder has none, as its size column is blank); its octal mode (`0644`); its created time where the file system keeps one (`statx` on Linux, `getattrlist` on macOS; left out otherwise); and its modified time as `YYYY-MM-DD HH:MM`. It follows the table's cursor, or the first row while the sidebar has focus, and it is blank on `..`. It is cut at its end, as the summary is.
+- Loading, empty, and error states (D15). When the folder changes, the old table stays and is dimmed until the new listing arrives; a listing of the same folder (a file event) is not dimmed. The listing reports how many entries it has read (`services::stream`, `Event::FolderProgress` every 256 entries), and a timer event (`Event::FolderSlow`) after 150 ms makes the summary read `reading… N entries`. An empty folder says `Empty folder · a new file · A new folder`, the create keys, as its note line. An unreadable folder shows the reader's error in the note line, in the error colour, in place of its rows; the `..` line still takes the user up.
+- The mouse (D16). A click selects a row and focuses the table; a second click on the same line within 400 ms opens it as Enter does; a click on a header sorts by its column, and a second click reverses it (`ui/folder.rs` `header_at`). Name, size, modified, and extension are the sortable headers; permissions, owner, group, and items headers take no click, since the sort keys have no order for them. The wheel scrolls. A name too long for the table is cut in the middle, so its extension stays (`ui/styled.rs` `fit_middle`); the sidebar still cuts at its end.
+
+Consequences:
+
+- (positive) A folder's git state is one glance away without a column, and the table has room for the details line.
+- (positive) The table can always be left by the keyboard and the mouse, and a deep folder shows its last segments.
+- (positive) A listing change does not blank the table: a folder change keeps the old rows, dimmed, and a slow listing says what it is doing.
+- (negative) The name colour is the git state's only signal in the table: a letter like `M` or `A` no longer shows there, so a change's kind is known from the colour alone. The owner has the sidebar letter when the kind matters.
+- (negative) The `..` line is a line the cursor can rest on, so an index into the table's lines counts it (`app/folder.rs` `first`, `row_at`).
+
+Measured: not measured here. The listing's progress events cost one send per 256 entries; the header hit-test and the trail fit are pure, with no listing in them.
+
+Alternatives considered:
+
+- Keeping the git column with a shorter mark — rejected by the owner (D12).
+- Showing the breadcrumb as a second line under the header — rejected: the header has one line of title and a badge row, and the table needs its lines.
+- Dimming the table by a timer alone — rejected: a folder that lists in 20 ms would show the dim for a frame, and the owner asked for no flicker.
+- A permanent `..` above the table at the root too — rejected: the root has no parent in the table, and an empty line of `..` at the root would invite a press that does nothing.
+
+Recorded 2026-11-30.
+
+### Decision: the folder table filters by name, unsets a range, pages with Ctrl+f and Ctrl+b, and copies a name with Y
+
+Context: plan-00031 (owner, 2026-11-30, "all that is recommended and sensible") adds four tools from yazi 26.9.1 to the folder table: a filter as the user types (yazi's `f`, which yazi's filter tests show narrows and needs Esc twice), a range that unmarks its rows (yazi's unset mode), page keys, and a name copy. The keys were checked against `keys/bindings.rs`: `f`, `Alt+v`, `Ctrl+b`, and `Y` are free in the table; `Ctrl+f` is the finder's fuzzy toggle while the finder's prompt is open, so the table's page row is a no-prompt row beside it.
+
+Decision (owner, 2026-11-30; plan-00031 D1 to D4):
+
+- `f` on the table opens the filter's line under the rows, and the line replaces the details line while it takes the keys (`ui/folder.rs` `prompt`). Each typed letter narrows the rows by name at once. The matching is the finder's, in the `find_mode` the settings set (`find/mod.rs` `matches_all`). The finder's cap of 200 matches stays for the finder; the table shows every row that matches, since a cap would hide rows it could show.
+- The filter keeps the table's order, and the summary counts the rows shown and appends `· filter <text>`. The `..` line is not filtered. A filter that matches nothing says `No name matches "<text>".` in place of the rows.
+- Enter closes the line and keeps the filter; the first Esc closes the line and keeps it too; a second Esc on the table clears it, as yazi does. The filter is kept per folder path in `Model::folder_filters` for the session, and it is not saved in the state file, since the owner asked for no more state (D1). A refresh of the folder keeps it (`app/folder.rs` `refilter`).
+- `n` and `N` are not added: the filter covers finding a row (D1).
+- `Alt+v` on the table starts a range like `V`; ending it removes its rows from the marks (`browser.remove_marks`) instead of adding them. Esc or a file action ends it as `V` does, and a second `Alt+v` drops it (`app/capture.rs`, `Folder::visual_unset`).
+- `Ctrl+f` and `Ctrl+b` page down and up in the table and the reader, where no prompt is open (two no-prompt rows, `NO_PROMPT`, beside the finder's prompt row for `Ctrl+f`).
+- `Y` copies the name of the table's cursor row when the table has the focus, and the sidebar's selected entry otherwise (`app/folder.rs` `name_text`). The clipboard and its message are `y`'s (`scroll::yank`).
+
+Consequences:
+
+- (positive) A large folder narrows at once: the filter is a pass over the names, and the rows keep their order and cursor where the cursor's row still shows.
+- (positive) A range can unmark a set of rows without leaving the table, as yazi's unset mode does.
+- (negative) The filter is one string per folder path for the session, so a second instance of fmc does not see it, and a restart clears it. That is what D1 asked for.
+- (negative) Each keystroke rebuilds the index of the folder's names on the UI thread. A folder of 20 000 entries has not been timed for it; a slow filter is the first thing to move to a worker.
+
+Measured: not measured here; the table's matching is linear in the rows, and a filter on a listing of 20 000 entries has not been timed.
+
+Alternatives considered:
+
+- Reusing the finder's capped `matches` for the table — rejected: the 200-match cap would hide rows the table can show.
+- Keeping the filter in the state file — rejected: D1 asks for the session only.
+- `Ctrl+f` alone for paging — rejected: the finder's fuzzy toggle takes it while its prompt is open, so the table's page row must be a no-prompt row.
+
+Recorded 2026-11-30.
+
+### Decision: several names are renamed or created from one multi-line editor, as a batch
+
+Context: the owner asked (2026-11-30, plan-00031 D5 to D7) for renaming and creating several names at once, as yazi's bulk rename does. yazi opens its list in an editor, shows `old → new` for each change, and asks to continue. The dialogs fmc had were one line, so a list needs its own editor.
+
+Decision (owner, 2026-11-30; plan-00031 D5 to D7):
+
+- One editor serves both: `Alt+r` on the sidebar or the table opens it with the marked entries' names, one per line in path order (the row's name when nothing is marked); `Alt+a` opens it empty. Ctrl+s saves, Esc cancels, and the caret keys, typing, Enter (a new line), and Backspace and Delete edit the lines. The lines and their caret are pure (`lines.rs`); the box is drawn from pieces with line numbers and a caret glyph (`ui/editor.rs`), and it is an overlay like the menu and the dialog, so it takes every key.
+- A rename save plans the lines (`bulk.rs` `rename_plan`) and refuses the whole batch with the reason when the line count differs from the names, a line is empty, a line is not one name (`.`, `..`, a `/`, or a NUL), or two lines name one entry in one folder. Entries in different folders may share a name. A plan with no change says `No name changed.`. A valid plan shows its review: `old → new` for each changed line, and Enter runs it, Esc goes back to the lines.
+- A taken name is refused on the worker, before the first move (`services/bulk.rs` `rename`): a new name held by an entry the batch does not move stops the batch, and nothing moves. The batch moves each changing entry to a temporary name in its folder first, then to its new name, so a swap or a cycle never needs a name another entry still holds. An error part way through undoes the moves made, in reverse. Renames stay in their folders: a `/` is refused, as a single rename refuses it.
+- The marks follow a rename: the old names are unmarked and the new names marked, when the batch succeeded.
+- A create save plans the lines (`create_plan`): a blank line is skipped, a trailing `/` makes a folder, and two lines that name one entry are refused. The entries are created on a worker in the folder a new file would go to; a name that is taken is skipped and listed in the footer, and nothing is overwritten. A create has no review: its names are the lines, and a skip is reported, not refused.
+- The editor's keys are `Alt+r` and `Alt+a` on the sidebar and the table, in the same contexts as the file actions. `Alt+r` and `Alt+a` were free in the key map (`keys/bindings.rs`).
+
+Consequences:
+
+- (positive) Several names change in one step, and a refusal names the line that caused it before anything moves.
+- (positive) A swap or a cycle works, and a batch that fails part way leaves every entry where it began.
+- (negative) A rename of an entry that is open in the reader leaves the reader on the old name until the selection moves, as a single rename does (owner check: whether the reader should follow the new name).
+- (negative) The undo is best effort: an undo that also fails leaves the batch partly applied, and the footer says which step failed. A create that fails part way keeps the entries it made, as a paste does.
+
+Measured: not measured here; a batch's cost is one rename per entry on the worker.
+
+Alternatives considered:
+
+- A dialog per entry — rejected: a rename of five files would ask five times, and the owner asked for one list.
+- OpenTUI's Textarea as the editor — rejected: its focus and keymap would need the same routing the single-line dialog field has, and the lines' rules are easier to test as pure data.
+- Renaming in place without temporary names — rejected: a swap would need one name held twice.
+
+Recorded 2026-11-30.
+
+### Decision: the folder menu is the context menu for a folder, opened where no row is
+
+Context: plan-00031 D17 (owner, 2026-11-30) asked for the folder table's empty area, its `..` line, and the sidebar's empty area to open a menu, as the rows do. A row's menu acts on the row, so a folder's acts need the folder they act on.
+
+Decision (owner, 2026-11-30; plan-00031 D17):
+
+- A right-click on a table row selects it and opens the row's menu at the pointer (`app/mouse.rs`). A right-click on the table's `..` line or on the empty area below the rows, and on the details and summary lines, opens the folder menu for the shown folder (`app/folder_menu.rs`). `Space` on the `..` line opens the same menu, since the `..` line is no row. `Space` on a row keeps the row's menu.
+- A right-click on a sidebar row opens its menu, as before. A right-click below the sidebar's last row opens the folder menu for the browsed root, which offers Show dotfiles in place of the table's sorts.
+- The folder menu's acts run on the folder in its task (`Task::Folder`), not on a row: New file and New folder name a file in that folder, Paste goes into it (`write::paste_into`), Copy Relative Path and Copy Full Path copy the folder's path (`.` for the root), Show in the file manager and Open Folder in Editor take the folder (`open::reveal_path`, `open::editor_at`).
+- Select all marks every row of the table, or every row of the sidebar's tree. Sort by is one row for each of name, size, modified time, and extension, as the table's `,` keys sort.
+- Menus open at the pointer, clamped to the screen by the menu's frame. Items that cannot apply are dimmed and skipped by the keys, as the existing menu does; Paste is dimmed with an empty clipboard.
+
+Consequences:
+
+- (positive) A folder's acts reach the folder the user pointed at, without a selection step.
+- (negative) Right-click and Space are two routes to the same menu; a change to one menu's rows must reach both, which `folder_menu::rows` does by construction.
+
+Recorded 2026-11-30.
+
+### Decision: bookmarks and frequent folders are per root, and merge by folder
+
+Context: the owner asked (2026-11-30, plan-00031 D8 and D9) for folders to bookmark and to find again, and for the folders the table shows most often to be ranked, as yazi and zoxide do. The state file keeps one entry per browsed root, with scalar keys that merge by key: a later write replaces the value. A bookmark list or a visit count replaced as a whole would lose the other instance's changes, and the owner asked that two instances keep each other's bookmarks.
+
+Decision (owner, 2026-11-30; plan-00031 D8 and D9):
+
+- `M` bookmarks the folder under the cursor (the table's folder when the table has the focus, else the sidebar's selected folder) and unmarks it when it is marked. `'` lists the root's bookmarks, and Enter shows the chosen folder in the table and selects it in the sidebar (`app/bookmarks.rs`). `M`, `'`, and `Z` were free in the sidebar and the table; `'` was free, so the plan's fallback to `B` did not apply.
+- A bookmark is kept as the folder's path under the browsed root (`Hogwarts/Hogsmeade`), so a root that moves keeps its marks. A folder outside the root, or the root itself, is refused for a bookmark and never counted as a visit.
+- `Z` lists the folders the table has shown under the root, ranked by a score: the visit count weighted by how long ago the last visit was (within the hour 4, the day 2, the week 0.5, older 0.25, as zoxide weights its ranks). A tie goes to the more recent visit, then to the name (`visits.rs`). The score uses the last visit's age, not each visit's, because the file keeps the count and the last time; a folder shown many times long ago ranks below one shown twice this hour.
+- A visit counts when the table starts showing a folder, not when its listing refreshes (`app/folder.rs` `show`). At most 200 folders are kept per root; the lowest score goes first, and a tie goes to the older visit (`visits::trim`).
+- The marks are per root and not seeded from another root, unlike the settings: a new root starts with no bookmarks and no visits.
+- The state file's entry for a root gains `bookmarks` (a list of paths in order) and `visits` (each folder's `count` and `last`). The app keeps the marks in `Model::remembered_marks`, and each paint compares them with the last saved values (`app/remember.rs` `sync`). The difference is a `state::Changes`: each bookmark set on or off and each visit set or removed. A save applies those changes to the file's marks under the same lock as the settings, so two instances each keep the other's changes (`state::merge`).
+
+Consequences:
+
+- (positive) A bookmark or a visit made in one instance is not lost when another instance saves a different folder's change.
+- (positive) A bookmark is a path under the root, so the picker and the file both name it the same way.
+- (negative) Two instances that visit the same folder each add their own visit: the file's count is the last instance's count for that folder, so a visit made in the other instance may be lost. The owner asked for one counter per folder; a per-instance count would need a second structure.
+- (negative) The ranking is approximate by design: the file keeps the count and the last visit, not each visit's time.
+
+Measured: not measured here; the ranking sorts the folders of one root, at most 200.
+
+Alternatives considered:
+
+- Keeping bookmarks in `settings.json` — rejected: the settings file is written whole by the Settings page, and the owner asked for the marks in the per-folder state.
+- A full list per key, merged by replacing it — rejected: the other instance's bookmark would be lost on each save.
+- `B` for the bookmark picker — not needed: `'` is free.
+
+Recorded 2026-11-30.
 
 ### Decision: a canary archive prints its canary version
 

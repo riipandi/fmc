@@ -6,7 +6,7 @@ const GRINGOTTS: &str = "/srv/hogwarts/gringotts";
 
 /// A root entry set to `state`, last used at `used`.
 fn entry(used: u64, state: State) -> Root {
-    Root { used, state }
+    Root { used, state, marks: Marks::default() }
 }
 
 /// The root keys of `roots`, in key order.
@@ -23,6 +23,7 @@ fn every_key_is_read_under_its_name() {
         parse(text)[LIBRARY],
         Root {
             used: 7,
+            marks: Marks::default(),
             state: State {
                 sidebar_width: Some(34),
                 wrap: Some(true),
@@ -201,11 +202,11 @@ fn two_writers_that_changed_different_keys_keep_both_values() {
     let mut roots = Roots::new();
     let first = State { wrap: Some(true), ..State::default() };
     let first_view = State { wrap: Some(true), dotfiles: Some(true), ..State::default() };
-    merge(&mut roots, LIBRARY, first, first_view, 100);
+    merge(&mut roots, LIBRARY, first, first_view, &Changes::default(), 100);
     // The second writer started before the first wrote: its snapshot still holds the old wrap value.
     let second = State { dotfiles: Some(false), ..State::default() };
     let second_view = State { wrap: Some(false), dotfiles: Some(false), ..State::default() };
-    merge(&mut roots, LIBRARY, second, second_view, 101);
+    merge(&mut roots, LIBRARY, second, second_view, &Changes::default(), 101);
     assert_eq!(roots[LIBRARY].state.wrap, Some(true), "the first writer's wrap survives");
     assert_eq!(roots[LIBRARY].state.dotfiles, Some(false), "the second writer's dotfiles is kept");
     assert_eq!(roots[LIBRARY].used, 101);
@@ -224,7 +225,7 @@ fn a_new_root_starts_from_the_full_snapshot_without_find_mode() {
         find_mode: Some(Matching::Fuzzy),
         folder_sort: None,
     };
-    merge(&mut roots, DIAGON, State { wrap: Some(true), ..State::default() }, snapshot, 50);
+    merge(&mut roots, DIAGON, State { wrap: Some(true), ..State::default() }, snapshot, &Changes::default(), 50);
     assert_eq!(
         roots[DIAGON],
         entry(
@@ -247,9 +248,16 @@ fn a_new_root_starts_from_the_full_snapshot_without_find_mode() {
 fn a_new_root_writes_find_mode_only_when_it_changed() {
     let mut roots = Roots::new();
     let snapshot = State { wrap: Some(false), find_mode: Some(Matching::Fuzzy), ..State::default() };
-    merge(&mut roots, DIAGON, State { wrap: Some(false), ..State::default() }, snapshot, 50);
+    merge(&mut roots, DIAGON, State { wrap: Some(false), ..State::default() }, snapshot, &Changes::default(), 50);
     assert_eq!(roots[DIAGON].state.find_mode, None);
-    merge(&mut roots, DIAGON, State { find_mode: Some(Matching::Substring), ..State::default() }, snapshot, 51);
+    merge(
+        &mut roots,
+        DIAGON,
+        State { find_mode: Some(Matching::Substring), ..State::default() },
+        snapshot,
+        &Changes::default(),
+        51,
+    );
     assert_eq!(roots[DIAGON].state.find_mode, Some(Matching::Substring));
 }
 
@@ -271,7 +279,14 @@ fn the_cap_keeps_fifty_roots_and_drops_the_least_recently_used() {
     let mut roots: Roots = (1..=MAX_ROOTS as u64)
         .map(|used| (format!("/srv/hogwarts/room-{used:02}"), entry(used, State::default())))
         .collect();
-    merge(&mut roots, DIAGON, State { wrap: Some(true), ..State::default() }, State::default(), 100);
+    merge(
+        &mut roots,
+        DIAGON,
+        State { wrap: Some(true), ..State::default() },
+        State::default(),
+        &Changes::default(),
+        100,
+    );
     assert_eq!(roots.len(), MAX_ROOTS);
     assert!(!roots.contains_key("/srv/hogwarts/room-01"), "the least recently used root is dropped");
     assert!(roots.contains_key("/srv/hogwarts/room-02"));
@@ -282,7 +297,14 @@ fn the_cap_keeps_fifty_roots_and_drops_the_least_recently_used() {
 fn a_root_whose_folder_is_missing_is_kept() {
     let missing = "/srv/hogwarts/no-longer-mounted";
     let mut roots = Roots::from([(missing.to_owned(), entry(1, State { wrap: Some(true), ..State::default() }))]);
-    merge(&mut roots, LIBRARY, State { wrap: Some(false), ..State::default() }, State::default(), 2);
+    merge(
+        &mut roots,
+        LIBRARY,
+        State { wrap: Some(false), ..State::default() },
+        State::default(),
+        &Changes::default(),
+        2,
+    );
     assert_eq!(roots[missing].state.wrap, Some(true), "the entry is kept with its values");
     assert_eq!(keys(&roots), [LIBRARY, missing], "keys in order");
 }
@@ -297,4 +319,67 @@ fn the_folder_table_order_is_remembered_per_root() {
     assert!(text.contains("\"folder_sort\": \"size desc\""), "{text}");
     assert_eq!(parse(&text)[DIAGON].state.folder_sort, Some(sort));
     assert_eq!(parse(r#"{"roots":{"/a":{"used":1,"folder_sort":"Size"}}}"#)["/a"].state.folder_sort, None);
+}
+
+/// A root whose marks the file holds, for the marks' round trip and merges. Since v0.19.0.
+const CASTLE: &str = "/hogwarts/castle";
+
+#[test]
+fn bookmarks_and_visits_survive_the_file_text() {
+    let mut roots = Roots::new();
+    let mut marks = Marks::default();
+    marks.bookmarks.insert("Hogsmeade".to_string());
+    marks.visits.insert("Hogsmeade/Gringotts".to_string(), Visit { count: 3, last: 1_700_000_000 });
+    roots.insert(CASTLE.to_string(), Root { used: 9, state: State::default(), marks: marks.clone() });
+    let back = parse(&json(&roots));
+    assert_eq!(back[CASTLE].marks, marks, "the marks come back as they went");
+    assert!(json(&roots).contains("\"bookmarks\""), "the file names the list");
+}
+
+#[test]
+fn two_instances_each_keep_the_bookmarks_the_other_added() {
+    let mut file = Roots::new();
+    let first = Changes { bookmarks: BTreeMap::from([("Hogsmeade".to_string(), true)]), ..Changes::default() };
+    merge(&mut file, CASTLE, State::default(), State::default(), &first, 10);
+    // The second instance read the file after the first saved, so its own change applies to what the file now holds.
+    let mut second_view = parse(&json(&file));
+    let second = Changes { bookmarks: BTreeMap::from([("Diagon".to_string(), true)]), ..Changes::default() };
+    merge(&mut second_view, CASTLE, State::default(), State::default(), &second, 11);
+    let marks = &second_view[CASTLE].marks;
+    assert_eq!(marks.bookmarks.iter().collect::<Vec<_>>(), [&"Diagon".to_string(), &"Hogsmeade".to_string()]);
+    let unmark = Changes { bookmarks: BTreeMap::from([("Hogsmeade".to_string(), false)]), ..Changes::default() };
+    merge(&mut second_view, CASTLE, State::default(), State::default(), &unmark, 12);
+    assert_eq!(second_view[CASTLE].marks.bookmarks.iter().collect::<Vec<_>>(), [&"Diagon".to_string()]);
+}
+
+#[test]
+fn a_merge_keeps_the_visits_of_other_folders_and_trims_past_the_cap() {
+    let mut file = Roots::new();
+    let one = Changes {
+        visits: BTreeMap::from([("Hogsmeade".to_string(), Some(Visit { count: 1, last: 5 }))]),
+        ..Changes::default()
+    };
+    merge(&mut file, CASTLE, State::default(), State::default(), &one, 5);
+    let many: BTreeMap<String, Option<Visit>> = (0..visits::MAX_VISITS + 10)
+        .map(|index| (format!("room-{index:03}"), Some(Visit { count: 1, last: 100 + index as u64 })))
+        .collect();
+    merge(&mut file, CASTLE, State::default(), State::default(), &Changes { visits: many, ..Changes::default() }, 200);
+    let kept = &file[CASTLE].marks.visits;
+    assert_eq!(kept.len(), visits::MAX_VISITS, "the file keeps at most the cap");
+    assert!(!kept.contains_key("room-000"), "the oldest of the tied visits goes first");
+}
+
+#[test]
+fn between_names_only_the_bookmarks_and_visits_that_changed() {
+    let mut old = Marks::default();
+    old.bookmarks.insert("Hogsmeade".to_string());
+    old.visits.insert("Gringotts".to_string(), Visit { count: 1, last: 1 });
+    let mut new = old.clone();
+    new.bookmarks.insert("Diagon".to_string());
+    new.visits.insert("Gringotts".to_string(), Visit { count: 2, last: 2 });
+    new.visits.insert("Azkaban".to_string(), Visit { count: 1, last: 3 });
+    let changes = Changes::between(&old, &new);
+    assert_eq!(changes.bookmarks, BTreeMap::from([("Diagon".to_string(), true)]));
+    assert_eq!(changes.visits.len(), 2, "Gringotts and Azkaban changed; Hogsmeade's bookmark did not");
+    assert!(Changes::between(&new, &new).is_empty());
 }
