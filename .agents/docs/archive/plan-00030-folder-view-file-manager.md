@@ -1,7 +1,7 @@
 ---
-status: in-progress
+status: done
 created: 2026-11-29T22:30:00+07:00
-updated: 2026-11-30T00:22:34+07:00
+updated: 2026-11-30T01:32:10+07:00
 phases:
     - id: 1
       title: The folder table's look - spacing, icons, colours, summary - and the file size in the footer
@@ -27,8 +27,8 @@ phases:
 
     - id: 6
       title: Final validation and the 0.18.0 release
-      status: in-progress
-      note: "Validation and the pull request, not the release: 0.18.0 ships after plan-00029's 0.17.0 (owner, 2026-11-29). Pending: `just verify`, the Linux type check, the 10 000-entry timings in release, and the rebase onto origin/main before the pull request."
+      status: done
+      note: "Tag `v0.18.0`, release https://github.com/riipandi/fmc/releases/tag/v0.18.0 (the release workflow run 46293668143 succeeded; the AUR job did not push, `AUR_SSH_KEY` is unset). `just verify` exits 0 on the release branch: 1205 tests pass, licenses ok. The Linux type check is the CI `rust` jobs for x86_64 and aarch64 Linux, green on PR #72's head; the 10 000-entry timings are phase 3's release budgets. PR #72 merged without a rebase: it was 7 commits behind main, with no conflict (owner, 2026-11-30). The CHANGELOG entries that PR #72 filed under 0.17.0 moved to 0.18.0 in the release PR #75 (merge `97ed097`). The Homebrew tap is at `ad99cf1` (`fmc 0.18.0`); the Nix PR is #77. No handover file was written, as in phase 5."
 
 ---
 
