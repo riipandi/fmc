@@ -225,22 +225,20 @@ jobs:
           fi
 
       # Nix writes flake.lock during the checks above when none is committed. Publish that file so it can be committed.
-      # Once the lock is tracked, nothing is uploaded.
+      # Once the lock is committed, nothing is uploaded. Check HEAD, not the index: Nix adds a new lock file to the
+      # index as intent-to-add, so `git ls-files` would report an uncommitted lock as tracked.
       - name: Check whether flake.lock is committed
         id: lock
         if: always()
         run: |
-          if git ls-files --error-unmatch flake.lock >/dev/null 2>&1; then
-            tracked=true
+          if git cat-file -e "HEAD:flake.lock" 2>/dev/null; then
+            echo "tracked=true" >> "$GITHUB_OUTPUT"
           else
-            tracked=false
+            echo "tracked=false" >> "$GITHUB_OUTPUT"
           fi
-          echo "flake.lock tracked: $tracked"
-          ls -l flake.lock || true
-          echo "tracked=$tracked" >> "$GITHUB_OUTPUT"
 
       - name: Publish the generated flake.lock
-        if: always() && steps.lock.outputs.tracked != 'true'
+        if: always() && steps.lock.outputs.tracked == 'false'
         uses: actions/upload-artifact@v7
         with:
           name: flake-lock
