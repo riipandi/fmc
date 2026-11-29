@@ -1,7 +1,7 @@
 ---
-status: in-progress
+status: done
 created: 2026-11-28T19:59:42+07:00
-updated: 2026-11-28T22:00:00+07:00
+updated: 2026-11-29T08:00:00+07:00
 phases:
     - id: 1
       title: The native library builds for every target
@@ -33,8 +33,8 @@ phases:
       note: README, PRODUCT, install, development, architecture, roadmap (RI-6 landed, RI-22 Windows), index, CHANGELOG; handover-00021
     - id: 8
       title: Final validation, a release candidate on every target
-      status: in-progress
-      note: the matrix and the dry run are green at bf66076; the owner installs on Linux
+      status: done
+      note: release dry run 46235160566 green on 2593434 (four archives, the packages, the notices, the native library); CI on bf66076 green on all four targets (run 46233299943); the x86_64 macOS Rust job was cancelled by later pushes (2fca01c, 2593434, 245f53d, a27278f, 7407908), so it has no green run on the phase 6 and 7 code; the owner installs on Linux (owner check)
 ---
 
 ## Ship fmc on macOS Intel, Linux x86_64, and Linux aarch64 — RI-6, Windows deferred, with Homebrew, .deb, .rpm, Nix, AUR, and install.sh
