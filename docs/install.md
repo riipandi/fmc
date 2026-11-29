@@ -38,11 +38,7 @@ The flake builds fmc from the release archive for your system and checks its has
 
 ## Arch Linux (AUR)
 
-```sh
-yay -S fmc-bin
-```
-
-`fmc-bin` installs the release binary with its licences and docs, for `x86_64` and `aarch64`.
+The AUR package `fmc-bin` is not published yet, because AUR account registration is closed for now. Until it opens, Arch users can use the [install script](#install-script) or the [release archive](#release-archive).
 
 ## Debian, Ubuntu, and Fedora packages
 

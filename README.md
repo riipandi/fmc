@@ -32,7 +32,7 @@ With the install script, which picks the build for your system and checks its ch
 curl -fsSL https://raw.githubusercontent.com/riipandi/fmc/main/scripts/install.sh | bash
 ```
 
-Nix, the AUR (`fmc-bin`), `.deb` and `.rpm` packages, canary builds, and building from source are covered in [docs/install.md](docs/install.md).
+Nix, `.deb` and `.rpm` packages, canary builds, and building from source are covered in [docs/install.md](docs/install.md).
 
 ## Quick start
 
