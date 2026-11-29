@@ -46,7 +46,7 @@ Each file keeps its name for life; an archived file moves unchanged to `archive/
 
 | Path | Holds | Now |
 | --- | --- | --- |
-| `plans/` | Plan contracts, run phase by phase on the owner's go-ahead. | `plan-00029-self-update-more-grammars.md` (awaiting-approval: `fmc update` and RI-21's seven grammars; 0.17.0). Archived and done: plan-00015 to plan-00028. |
+| `plans/` | Plan contracts, run phase by phase on the owner's go-ahead. | `plan-00029-self-update-more-grammars.md` (awaiting-approval: `fmc update` and RI-21's seven grammars; 0.17.0); `plan-00030-folder-view-file-manager.md` (awaiting-approval: the folder view as a file manager, its look, and the file size in the footer; 0.18.0). Archived and done: plan-00015 to plan-00028. |
 | `issues/` | Findings that outlive a turn. | `issue-00015-kache-zigbuild.md` (open, area CI: kache cannot key the `fmc` crate under `cargo zigbuild` on Linux, so it runs uncached; the trigger is a kache release or a native-build decision) |
 | `roadmap/` | Parked improvements with a named unlock. | `roadmap-00001-post-parity.md` (living): a status table at the top tracks every entry; RI-2, RI-4, RI-9, RI-10, RI-13, RI-6, RI-17, RI-18, RI-19, and RI-20 landed (RI-9 and RI-17 in plan-00020; RI-2 and RI-17 close with plan-00018 and plan-00020 phase 3; RI-4 in plan-00012; RI-10 and RI-13 in plan-00015; RI-18 in plan-00013; RI-19 in plan-00014; RI-20 is the Settings page); RI-14 to RI-16 landed (plan-00017, the open actions); RI-8 landed in plan-00028, shipped in 0.16.0. |
 | `handover/` | Session compactions. | `handover-00001-parity-w0-w3.md` (partial, older: its open threads are closed or listed in 00002) |
