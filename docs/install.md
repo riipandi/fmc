@@ -81,3 +81,62 @@ See [Development](development.md#first-build). You need Rust 1.100 or newer and 
 
 - Use a [Nerd Font](https://www.nerdfonts.com/) in your terminal. fmc draws its file icons with that font's glyphs.
 - fmc asks the terminal for the Kitty keyboard protocol, which lets it receive keys such as `Ctrl+.`, `Ctrl+/`, and `Ctrl+,`. Terminal.app cannot send `Ctrl+.`, so use `.` there to show or hide dotfiles. In a terminal that cannot send `Ctrl+,`, `:settings` opens the Settings page.
+
+## Uninstall
+
+Remove fmc with the channel you installed it from. To remove your settings too, see [Remove your settings and data](#remove-your-settings-and-data).
+
+### Homebrew
+
+```sh
+brew uninstall fmc
+```
+
+To remove the tap as well, run `brew untap riipandi/tap`.
+
+### Install script
+
+The script copies `fmc` into `~/.local/bin`, or into the folder you gave with `--install-dir` or `FMC_INSTALL_DIR`. Delete that copy:
+
+```sh
+rm ~/.local/bin/fmc
+```
+
+### Nix
+
+```sh
+nix profile remove fmc
+```
+
+### Debian and Ubuntu
+
+```sh
+sudo apt remove fmc
+```
+
+### Fedora
+
+```sh
+sudo dnf remove fmc
+```
+
+### Release archive
+
+Delete the `fmc` binary you copied out of the archive. If you followed the steps above, that is `~/.local/bin/fmc`. Delete the unpacked folder too, if you kept it.
+
+## Remove your settings and data
+
+fmc keeps its files in one folder: `$XDG_CONFIG_HOME/fmc/` when `XDG_CONFIG_HOME` is set to an absolute path, and `~/.config/fmc/` otherwise. It holds:
+
+- `settings.json`, your settings.
+- `keymap.json`, your key bindings.
+- `themes/`, your themes.
+- `meta/`, the schema for `settings.json` and the state fmc keeps between runs.
+
+Remove the folder with:
+
+```sh
+rm -r ~/.config/fmc
+```
+
+Use `$XDG_CONFIG_HOME/fmc` instead if you set that variable. Your own files are not in this folder, so removing it leaves them alone.
