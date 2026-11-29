@@ -1,6 +1,6 @@
 # Architecture
 
-updated: 2026-11-29T20:30:00+07:00
+updated: 2026-11-29T20:14:27+07:00
 
 The architecture and the reasoning behind it. The layout lives in `shape.md`; the binding rules derived from these decisions live in `rules.md` and `rust.md`. This file keeps the why, so a settled decision is not re-litigated.
 
@@ -1991,6 +1991,54 @@ Consequences:
 Alternatives considered:
 
 - Keep the underline — rejected by plan-00027 D5: it is the one visual cue GitHub drops for links.
+
+### Decision: GitHub alerts colour their label, and the quote bar keeps the quote colour
+
+Context: a GitHub alert is a blockquote whose first line is `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, or `[!CAUTION]`. The engine draws every quote bar in one colour for the whole document (`opentui-0.9.9/src/widget/markdown.rs`, the quote's `border_color(styles.quote_border)`), so a bar cannot take a colour per alert, and the marker is text the inline hook sees.
+
+Decision (owner's plan decision D6, amended by the coordinator on 2026-11-29: option (a)): the hook replaces the marker with a label, the icon and the title, in the alert's colour and bold. The bar stays the quote colour. The colours are palette roles, so each theme sets them: note is the accent, tip the added colour, important the keyword colour, warning the modified colour, and caution the error colour. Icons: `ℹ` note, `✦` tip, `‼` important, `⚠` warning, `✖` caution.
+
+Consequences:
+
+- (positive) Each kind reads at a glance, in every bundled theme, with no engine change.
+- (negative) The bar is not coloured per kind, unlike GitHub's.
+- (negative) A paragraph outside a quote that opens with `[!NOTE]` on its own line is labelled too: the hook sees the paragraph, not its quote.
+
+Alternatives considered:
+
+- A custom alert box with its own bar colour — rejected for this release: the body's inline Markdown would have to be drawn again.
+
+### Decision: a badge row is chips, drawn by the inline hook from the shields.io colour
+
+Context: a README's badges are linked images, `[![alt](src)](href)`, which the engine draws as the alt text, a link, and the URL in brackets. The hook receives each span's style, so a span can take a background, and it receives the paragraph's source (`InlineContext.source`), which names the badge's colour.
+
+Decision (owner's plan decision D7, checked on 2026-11-29): a paragraph whose content is only linked or bare images from remote SVG or shields.io sources is drawn as chips. Each chip is the alt text (or the shields.io label and message from the path when the alt is empty) on the shields.io colour (a named colour or a hex `color` parameter or last path part, with shields.io's standard names), else the accent, in bold white. Chips are separated by a space and the URL suffixes are not drawn. Nothing is fetched. A badge's colour is read from its URL only: the image itself is never read.
+
+Consequences:
+
+- (positive) The README's badge row reads as chips, in the colours its URLs name.
+- (negative) A paragraph that mixes a badge with text is not a badge row, and keeps its engine look.
+- (negative) The chip text is white on the colour; a light colour such as yellow has less contrast.
+
+Alternatives considered:
+
+- Bold text in the badge colour with a `▌` lead, no background — not needed: the hook can set a background per span.
+
+### Decision: simple HTML is rewritten as Markdown, line for line
+
+Context: the rendered view showed raw HTML as source (`opentui-0.9.9/src/widget/markdown.rs`). A README uses `<br>`, `<kbd>`, `<details>`, `<summary>`, `<p align>`, and comments. Search and the git signs count lines of the prepared source, so a rewrite must keep every line.
+
+Decision (owner's plan decision D8, amended by the coordinator on 2026-11-29: `<br>` is a space): `reader/html.rs` `simplified` rewrites, line by line, `<br>` to a space within its line; `<kbd>` to an inline code span; `<summary>` to `▸ ` and its close to nothing; a comment, including one across lines, to nothing; and the wrappers `<p>`, `<div>`, `<details>`, `<center>`, `<sub>`, `<sup>`, and `<small>` to nothing, keeping their text. Fenced code and code spans are left alone. The rewrite runs last in `ui/markdown_images.rs` `prepared`, after the front matter and the boxes, so every site that reads the prepared source reads the same text.
+
+Consequences:
+
+- (positive) A README's `<br>`, `<kbd>`, and `<details>` read as they do on GitHub, and the line count holds for search and the signs.
+- (negative) `<sub>`, `<sup>`, and `<small>` are not dimmed: the text is plain, since a source rewrite cannot style it. This is a limit of the rewrite, not a decision.
+- (negative) `<details>` is not folded: its body shows, as D8 says.
+
+Alternatives considered:
+
+- A line break for `<br>` — rejected by the coordinator: it adds a line, which breaks the line count the search and the signs rely on.
 
 ### fmc remembers the UI state for each browsed folder
 

@@ -1,7 +1,9 @@
 //! Reader logic: what a document is once its bytes are read, which
 //! filetypes are highlighted, and the footer's scroll position. Motions, jump history, and search follow.
 
+pub mod alerts;
 pub mod associations;
+pub mod badges;
 pub mod binary;
 pub mod document;
 pub mod frontmatter;

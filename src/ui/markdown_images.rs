@@ -7,14 +7,16 @@ use std::borrow::Cow;
 use std::ops::Range;
 
 use fmc::reader::frontmatter;
+use fmc::reader::html;
 use fmc::reader::images::{self, Image};
 
 use super::markdown_blocks;
 use super::markdown_blocks::Split;
 
-/// The source as the view draws it: front matter as a code fence (`reader/frontmatter.rs`), then each lone image as a box.
+/// The source as the view draws it: front matter as a code fence (`reader/frontmatter.rs`), then each lone image as a box,
+/// then the simple HTML written as Markdown (`reader/html.rs` `simplified`). Every step keeps the line count.
 pub fn prepared(source: &str) -> String {
-    as_boxes(&frontmatter::as_fence(source)).into_owned()
+    html::simplified(&as_boxes(&frontmatter::as_fence(source))).into_owned()
 }
 
 /// The boxes of `prepared` (`prepared` gives its `split`): each box's block index and its image, in document order.

@@ -18,6 +18,7 @@ use opentui::syntax::SyntaxTheme;
 use opentui::widget::{Code, CodeBlock, InlineSpan, Markdown, View, WrapMode};
 
 use super::markdown_blocks;
+use super::markdown_decor::Decor;
 use super::markdown_images;
 use super::syntax;
 
@@ -32,6 +33,8 @@ pub struct Styles {
     pub theme: Arc<SyntaxTheme>,
     pub matched: Style,
     pub current: Style,
+    /// The colours of the inline decoration (`ui/markdown_decor.rs`).
+    pub decor: Decor,
 }
 
 /// The search the marks follow: its query, and the occurrence the view is on, as its slot and its byte range in the
@@ -52,6 +55,11 @@ pub struct Paint {
 }
 
 impl Paint {
+    /// The decoration's colours, which a palette change sets with the styles; plain until the view is restyled.
+    pub fn decor(&self) -> Decor {
+        self.styles.borrow().as_ref().map_or(Decor::plain(), |styles| styles.decor)
+    }
+
     /// Starts a build's numbering; every build that marks counts from zero.
     pub fn restart(&self) {
         self.prose.set(0);

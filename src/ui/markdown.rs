@@ -22,6 +22,7 @@ use opentui::widget::{ColumnWidthMode, Markdown, MarkdownColors, MarkdownTableOp
 
 use super::image_box;
 use super::markdown_blocks;
+use super::markdown_decor::{Decor, decorate};
 use super::markdown_images;
 use super::markdown_pictures::{self, Draw, Pictures, Slot};
 use super::markdown_search::{
@@ -121,6 +122,7 @@ impl MarkdownView {
             theme,
             matched: Style::new().fg(color(p.match_fg)).bg(color(p.match_bg)).bold(),
             current: Style::new().fg(text).bg(color(p.target_bg)).bold(),
+            decor: Decor::new(p),
         });
         // An empty fence keeps the default code block; the renderer is registered again on each restyle, which replaces it.
         let diagram = Colors::new(p);
@@ -171,7 +173,7 @@ impl MarkdownView {
     fn apply(&self) {
         self.paint.restart();
         let paint = Rc::clone(&self.paint);
-        self.doc.inline_hook(move |spans, _| paint_prose(spans, &paint));
+        self.doc.inline_hook(move |spans, ctx| paint_prose(decorate(spans, ctx.source, &paint.decor()), &paint));
     }
 
     /// Shows `markdown` with no marks: the search re-applies its own (`search::sync`, at each paint), since the marks
@@ -355,7 +357,7 @@ fn table_options(p: &Palette) -> MarkdownTableOptions {
 /// Registers the offscreen index's hook and renderers: every language the shown view renders, the diagram, and the box.
 fn register_capture(offscreen: &Markdown, captured: &Rc<RefCell<Vec<Captured>>>) {
     let hook = Rc::clone(captured);
-    offscreen.inline_hook(move |spans, _| capture_prose(spans, &hook));
+    offscreen.inline_hook(move |spans, ctx| capture_prose(decorate(spans, ctx.source, &Decor::plain()), &hook));
     for language in std::iter::once("mermaid").chain(std::iter::once(images::FENCE)).chain(HIGHLIGHTED.iter().copied())
     {
         let captured = Rc::clone(captured);

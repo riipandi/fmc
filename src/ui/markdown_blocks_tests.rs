@@ -207,8 +207,12 @@ fn the_blocks_match_opentui_at_each_width() {
             for (index, (block, (_, screen))) in blocks.iter().zip(&drawn).enumerate() {
                 let text =
                     prepared.lines().skip(block.lines.start).take(block.lines.len()).collect::<Vec<_>>().join("\n");
-                // A box is drawn as its box, which its own tests check; a Mermaid diagram is drawn as its rows.
-                if text.starts_with("```mermaid") || text.starts_with("```fmc-image") {
+                // A box is drawn as its box, which its own tests check; a Mermaid diagram is drawn as its rows. A badge row is
+                // drawn as chips of its labels, not as its source.
+                if text.starts_with("```mermaid")
+                    || text.starts_with("```fmc-image")
+                    || fmc::reader::badges::of_paragraph(&text).is_some()
+                {
                     continue;
                 }
                 // A word longer than the row wraps mid-word, so the screen is compared without its spaces and breaks.
@@ -234,9 +238,9 @@ fn front_matter_is_a_fence_and_link_definitions_follow_opentui() {
         ("fenced_code_block", 0..3),
         ("atx_heading", 4..5),
         ("paragraph", 6..7),
-        ("html_block", 10..13),
+        // The `<details>` and `<summary>` lines are Markdown now (`reader/html.rs` `simplified`), so their blocks are paragraphs.
+        ("paragraph", 11..12),
         ("paragraph", 13..14),
-        ("html_block", 15..17),
         ("list", 17..21),
         ("paragraph", 21..22),
     ];

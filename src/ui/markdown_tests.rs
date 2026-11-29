@@ -100,3 +100,40 @@ fn a_table_is_as_wide_as_its_cells_with_light_borders() {
     assert_eq!(capture.cell(x, y).expect("a border cell").fg, color(DARK.border));
     assert!(capture.row(y + 1).contains("│ Spell │ Does  │"), "{}", app.text());
 }
+
+#[test]
+fn a_badge_row_draws_chips_on_the_shields_colour() {
+    let source = "[![Rust](https://img.shields.io/badge/Rust-1.92-orange)](https://hogwarts.test/rust) ![CI](https://img.shields.io/badge/CI-passing-green)\n";
+    let (app, _view) = rendered(80, source);
+    let capture = app.render();
+    let text = app.text();
+    assert!(text.contains("Rust") && text.contains("CI"), "{text}");
+    assert!(!text.contains("https://"), "the link suffixes are not drawn: {text}");
+    let (y, x) = find(&capture, "Rust").unwrap_or_else(|| panic!("{text}"));
+    assert_eq!(capture.cell(x, y).expect("a cell of the chip").bg, color(Hex::new("#fe7d37")));
+    let (y, x) = find(&capture, "CI").unwrap_or_else(|| panic!("{text}"));
+    assert_eq!(capture.cell(x, y).expect("a cell of the chip").bg, color(Hex::new("#97ca00")));
+}
+
+#[test]
+fn an_alert_label_takes_the_kind_colour_and_its_text_follows() {
+    let (app, _view) = rendered(80, "> [!WARNING]\n> Mind the stairs at Hogwarts.\n");
+    let capture = app.render();
+    let text = app.text();
+    assert!(text.contains("⚠ Warning") && text.contains("Mind the stairs at Hogwarts."), "{text}");
+    let (y, x) = find(&capture, "⚠ Warning").unwrap_or_else(|| panic!("{text}"));
+    assert_eq!(capture.cell(x + 2, y).expect("a cell of the label").fg, color(DARK.modified));
+}
+
+#[test]
+fn simple_html_draws_as_its_markdown_on_the_same_lines() {
+    let source = "Harry<br>Ron and <kbd>Ctrl</kbd>\n\n<details>\n<summary>Spells</summary>\n\nLumos.\n</details>\n";
+    let (app, _view) = rendered(80, source);
+    let capture = app.render();
+    let text = app.text();
+    assert!(text.contains("Harry Ron and Ctrl"), "{text}");
+    assert!(text.contains("▸ Spells") && text.contains("Lumos."), "{text}");
+    assert!(!text.contains("<br>") && !text.contains("<details>") && !text.contains("<kbd>"), "{text}");
+    let (y, x) = find(&capture, "Ctrl").unwrap_or_else(|| panic!("{text}"));
+    assert_eq!(capture.cell(x, y).expect("a cell of the key").bg, color(DARK.code_bg));
+}

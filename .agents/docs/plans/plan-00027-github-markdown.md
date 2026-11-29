@@ -6,12 +6,13 @@ phases:
     - id: 1
       title: Block styles - code panels, inline code, tables, quotes, links
       status: done
-      note: "Verify green (1036 tests, 4 new). Live run on README and the fixture, dark and light, 80 and 140 columns: code panels and chips on code_bg, tables content-sized, no underline. Deviations: bundled themes derive code_bg (bg mixed halfway toward sel) instead of an edited file; the table header is bold with no fill (the header scope is shared with the source view's table cells); five bundled themes list text/code-bg in SHORT (below 7:1, all above 4.5:1); the source view's inline code spans also take the chip fill. Docs landed with the phase: architecture records, rust.md, DESIGN.md token, configuration.md, CHANGELOG. Commit hash is recorded in phase 2's note."
+      note: "Verify green (1036 tests, 4 new). Live run on README and the fixture, dark and light, 80 and 140 columns: code panels and chips on code_bg, tables content-sized, no underline. Deviations: bundled themes derive code_bg (bg mixed halfway toward sel) instead of an edited file; the table header is bold with no fill (the header scope is shared with the source view's table cells); five bundled themes list text/code-bg in SHORT (below 7:1, all above 4.5:1); the source view's inline code spans also take the chip fill. Docs landed with the phase: architecture records, rust.md, DESIGN.md token, configuration.md, CHANGELOG. Commit ad65fba."
 
     - id: 2
       title: Source rewrites - HTML tags, badges, alerts
-      status: pending
-      note: —
+      status: done
+      note: "Verify green (1057 tests). Live run on the fixture and README, dark and light, 80 and 140 columns: badge rows are chips in their shields colours, the alert label takes the kind colour, <br> is a space, <kbd> a key, <details> a marker with its body, the comment is hidden, and the code panels hold. Checked: the engine emits a badge as alt text, a link, and the URL in brackets, and the hook sets a per-span background, so chips use the hook. Deviations: <sub>, <sup>, and <small> are not dimmed (a source rewrite cannot style text), the alert glyphs are not checked against wide-glyph terminals, and the alert colours are palette roles (accent, added, keyword, modified, error) rather than GitHub's. Commit is recorded in phase 3's note."
+
     - id: 3
       title: HTML image tables as cards, code labels
       status: pending
@@ -48,6 +49,7 @@ The owner's screenshot of fmc's README (2026-11-29) shows code blocks with no pa
 - **D1 (owner, 2026-11-29): GitHub-flavoured look.** Each element below follows GitHub's rendering where a terminal can draw it. Parity with Scouter no longer applies (plan-00026 D1).
 - **D2: a `code_bg` theme token** in every bundled theme and the theme file format (optional in user themes, falling back to the selection background mixed with the page). Code panels, inline code chips, and the front-matter panel use it.
 - **D3: tables** use `ColumnWidthMode::Content`, cell padding 1, borders in the theme's `border` colour, and a bold header on `code_bg`. Alignment and wrapping stay the engine's.
+- **Amendments (coordinator, 2026-11-29, within the owner's go-ahead).** D6: option (a), the label and icon in the alert's colour, the bar stays the quote colour. D8: `<br>` is a single space within its line (option (a)); the line count holds. The table header without a fill is accepted. D7: the engine's per-span background is available in the inline hook, so chips are drawn as planned, with no fetch. D10: decided in phase 3 (see its note).
 - **D4 (owner, 2026-11-29): headings are unchanged.** They keep their `#` marker (the 2026-11-27 record, `architecture.md:1326`, stands) and get no rule underneath. Rejected: hiding the markers; GitHub's rule under H1 and H2 (the owner declined both).
 - **D5: links lose the underline** and keep the link colour; the `(url)` suffix in terminals without OSC 8 stays (hiding it would lose the address).
 - **D6: GitHub alerts** (`> [!NOTE]`, `TIP`, `IMPORTANT`, `WARNING`, `CAUTION`) draw their label with GitHub's icon glyph and colour (blue, green, purple, amber, red) and the quote bar in that colour.
