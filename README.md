@@ -32,7 +32,7 @@ fmc reads first. It changes a file only when you ask, from the file list, and on
 - **Manage files.** Create, rename, copy, move, and delete from the file list, with marks for several rows. Deletes go to the Trash, and nothing is overwritten.
 - **Open in other apps.** Open a file in its default app or one you pick, open a folder in your editor, or show an item in Finder or File Manager.
 - **Hex view.** Binary files, and text that is not UTF-8, open in a hex view with offsets, coloured bytes, an ASCII column, and search.
-- **Settings and themes.** A Settings page (`Ctrl+,`, or `:settings` in any terminal) for eight settings. There are 16 bundled themes, nine dark and seven light, and you can add your own.
+- **Settings and themes.** A Settings page (`Ctrl+,`, or `:settings` in any terminal) for sixteen settings. There are 16 bundled themes, nine dark and seven light, and you can add your own.
 - **Remembers your layout.** Sidebar width, wrapping, dotfiles, and the find mode carry over to the next run.
 
 Every action has a key, and the mouse works too. Icons need a [Nerd Font](https://www.nerdfonts.com/) in your terminal.
