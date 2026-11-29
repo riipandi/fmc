@@ -65,10 +65,16 @@ fn say(out: &mut dyn Write, line: &str) -> Result<(), String> {
 fn report(method: Method, exe: &Path, running: &Version, found: &Newest, out: &mut dyn Write) -> Result<(), String> {
     let canary = found.canary.map_or_else(|| "none published".to_string(), |canary| canary.to_string());
     let mut rows = vec![
-        ("Running", format!("fmc {running}")),
-        ("Installed by", describe(method).to_string()),
-        ("Path", exe.display().to_string()),
-        ("Newest stable", found.stable.to_string()),
+        ("Installed", format!("fmc {running}")),
+        ("Installed via", describe(method).to_string()),
+        ("Installed path", exe.display().to_string()),
+        (
+            "Newest stable",
+            found
+                .stable_published
+                .as_ref()
+                .map_or_else(|| found.stable.to_string(), |at| format!("{} ({at})", found.stable)),
+        ),
         ("Newest canary", canary),
     ];
     if found.stable > *running {

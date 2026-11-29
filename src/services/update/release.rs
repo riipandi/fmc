@@ -20,6 +20,15 @@ pub fn latest(json: &str) -> Result<Version, String> {
     tag_version(&value).ok_or_else(|| "GitHub's latest release has no version tag.".to_string())
 }
 
+/// When the `/releases/latest` object was published, as `2026-11-30 05:12 UTC`; `None` when GitHub leaves it out.
+/// Since v0.19.0.
+pub fn published(json: &str) -> Option<String> {
+    let value: Value = serde_json::from_str(json).ok()?;
+    let at = value.get("published_at")?.as_str()?;
+    // GitHub writes `2026-11-30T05:12:34Z`: the date, then the hour and minute.
+    (at.len() >= 16 && at.is_char_boundary(16)).then(|| format!("{} {} UTC", &at[..10], &at[11..16]))
+}
+
 /// The newest canary, or `None` when the list has none. Since v0.17.0.
 pub fn newest_canary(versions: &[Version]) -> Option<Version> {
     versions.iter().copied().filter(|version| version.canary.is_some()).max()

@@ -53,3 +53,12 @@ fn an_archive_is_named_for_its_version_and_target() {
 fn an_apple_silicon_build_names_its_target() {
     assert_eq!(super::target(), Some("aarch64-apple-darwin"));
 }
+
+#[test]
+fn the_latest_release_names_when_it_was_published() {
+    assert_eq!(
+        super::published(r#"{"tag_name": "v0.18.0", "published_at": "2026-11-30T05:12:34Z"}"#),
+        Some("2026-11-30 05:12 UTC".to_string())
+    );
+    assert_eq!(super::published(r#"{"tag_name": "v0.18.0"}"#), None);
+}

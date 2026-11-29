@@ -25,14 +25,17 @@ pub enum Action {
 /// The newest stable release and the newest canary, as the two GitHub endpoints report them. Since v0.17.0.
 pub struct Newest {
     pub stable: Version,
+    /// When the stable release was published. Since v0.19.0.
+    pub stable_published: Option<String>,
     pub canary: Option<Version>,
 }
 
 /// Asks `feed` for the newest stable release, then the release list for the newest canary. Since v0.17.0.
 pub fn newest(feed: &dyn Fetch) -> Result<Newest, String> {
-    let stable = release::latest(&feed.text(http::LATEST)?)?;
+    let latest = feed.text(http::LATEST)?;
+    let stable = release::latest(&latest)?;
     let listed = release::versions(&feed.text(http::RELEASES)?)?;
-    Ok(Newest { stable, canary: release::newest_canary(&listed) })
+    Ok(Newest { stable, stable_published: release::published(&latest), canary: release::newest_canary(&listed) })
 }
 
 #[cfg(test)]
