@@ -52,11 +52,11 @@ Match the model to the work (owner, 2026-11-29):
 
 - **Haiku 5.5** for commits and light tasks: `committer` (stage, commit, push, PR and release chores, small doc or config edits) and `scout` (narrow read-only lookups).
 - **Sonnet 5.5** for medium tasks: `executor` runs approved plan phases and other implementation work, and `researcher` handles research (comparing crates, tools, or approaches; reading upstream source; small scratch experiments).
-- **Opus 5.5** in the main thread for thinking, design (graphic or system), brainstorming, heavy research or research that needs advanced reasoning, and heavy tasks.
+- **Opus 5.5** in the main thread for thinking, design (graphic or system), brainstorming, heavy research or research that needs advanced reasoning, and heavy tasks; `painter` runs on Opus for UI and graphic design work (screens, palettes, themes, components, logo, icons).
 
 Project agents live in `.claude/agents/`. Use them instead of a fork; a fork always runs on the main model. A commit's attribution trailer names the model that made it.
 
-Delegate by default. The main thread reads, decides, designs, and coordinates; each piece of execution goes to the matching agent without being asked: a lookup to `scout`, research to `researcher`, implementation or a plan phase to `executor`, and commits, pushes, PR merges, release and distribution chores, and small doc or config edits to `committer`. Independent pieces run in parallel. The main thread does the work itself only when it is a handful of tool calls that delegating would not save, or when no agent fits; it relays each agent's `Owner check` to the owner (owner, 2026-11-29).
+Delegate by default. The main thread reads, decides, designs, and coordinates; each piece of execution goes to the matching agent without being asked: a lookup to `scout`, research to `researcher`, UI or graphic design work to `painter`, implementation or a plan phase to `executor`, and commits, pushes, PR merges, release and distribution chores, and small doc or config edits to `committer`. Independent pieces run in parallel. The main thread does the work itself only when it is a handful of tool calls that delegating would not save, or when no agent fits; it relays each agent's `Owner check` to the owner (owner, 2026-11-29).
 
 ## Skills
 
