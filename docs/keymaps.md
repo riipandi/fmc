@@ -48,7 +48,7 @@ The folder table is the reader's pane while a folder is selected: `Tab` moves to
 | move the marked rows, or the row, to the Trash | `D` `delete` |
 | copy, cut, and paste the marked rows, or the row | `c` `x` `v` |
 | mark the row and move down; clear the marks | `s` `S` |
-| context menu for the row | `space` |
+| context menu: the row's, or the folder's on the `..` line | `space` |
 | open the row in its app, the editor, the file manager, or a picked app | `o` `e` `E` `O` |
 
 ## Files

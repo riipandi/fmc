@@ -2636,6 +2636,25 @@ Alternatives considered:
 
 Recorded 2026-11-30.
 
+### Decision: the folder menu is the context menu for a folder, opened where no row is
+
+Context: plan-00031 D17 (owner, 2026-11-30) asked for the folder table's empty area, its `..` line, and the sidebar's empty area to open a menu, as the rows do. A row's menu acts on the row, so a folder's acts need the folder they act on.
+
+Decision (owner, 2026-11-30; plan-00031 D17):
+
+- A right-click on a table row selects it and opens the row's menu at the pointer (`app/mouse.rs`). A right-click on the table's `..` line or on the empty area below the rows, and on the details and summary lines, opens the folder menu for the shown folder (`app/folder_menu.rs`). `Space` on the `..` line opens the same menu, since the `..` line is no row. `Space` on a row keeps the row's menu.
+- A right-click on a sidebar row opens its menu, as before. A right-click below the sidebar's last row opens the folder menu for the browsed root, which offers Show dotfiles in place of the table's sorts.
+- The folder menu's acts run on the folder in its task (`Task::Folder`), not on a row: New file and New folder name a file in that folder, Paste goes into it (`write::paste_into`), Copy Relative Path and Copy Full Path copy the folder's path (`.` for the root), Show in the file manager and Open Folder in Editor take the folder (`open::reveal_path`, `open::editor_at`).
+- Select all marks every row of the table, or every row of the sidebar's tree. Sort by is one row for each of name, size, modified time, and extension, as the table's `,` keys sort.
+- Menus open at the pointer, clamped to the screen by the menu's frame. Items that cannot apply are dimmed and skipped by the keys, as the existing menu does; Paste is dimmed with an empty clipboard.
+
+Consequences:
+
+- (positive) A folder's acts reach the folder the user pointed at, without a selection step.
+- (negative) Right-click and Space are two routes to the same menu; a change to one menu's rows must reach both, which `folder_menu::rows` does by construction.
+
+Recorded 2026-11-30.
+
 ### Decision: bookmarks and frequent folders are per root, and merge by folder
 
 Context: the owner asked (2026-11-30, plan-00031 D8 and D9) for folders to bookmark and to find again, and for the folders the table shows most often to be ranked, as yazi and zoxide do. The state file keeps one entry per browsed root, with scalar keys that merge by key: a later write replaces the value. A bookmark list or a visit count replaced as a whole would lose the other instance's changes, and the owner asked that two instances keep each other's bookmarks.

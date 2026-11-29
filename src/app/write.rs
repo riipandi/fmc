@@ -8,6 +8,7 @@ use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
+use fmc::explorer::folder::Sort;
 use fmc::explorer::relative;
 use fmc::explorer::{Entry, Kind};
 use fmc::keys::Action;
@@ -44,6 +45,12 @@ pub enum Act {
     Paste,
     Duplicate,
     Delete,
+    /// Selects every row of the table, or marks every visible row of the sidebar. Since v0.19.0.
+    SelectAll,
+    /// Orders the table by a column (`Sort`), as the table's `,` keys do. Since v0.19.0.
+    SortBy(Sort),
+    /// Shows or hides the dotfiles, as `.` does. Since v0.19.0.
+    ShowDotfiles,
 }
 
 impl Act {
@@ -64,6 +71,9 @@ impl Act {
             Act::Paste => "v",
             Act::Duplicate => "R",
             Act::Delete => "D",
+            Act::SelectAll => "^a",
+            Act::SortBy(_) => ",",
+            Act::ShowDotfiles => ".",
         }
     }
 
@@ -140,6 +150,11 @@ pub enum Task {
         source: PathBuf,
         dir: PathBuf,
     },
+    /// The folder menu: its rows' acts, and the folder they act on (`app/folder_menu.rs`). Since v0.19.0.
+    Folder {
+        acts: Vec<Act>,
+        folder: PathBuf,
+    },
     /// A number row of the Settings page: the dialog's text is the new value (`app/settings.rs`).
     Setting(fmc::settings::Row),
     /// The entries to trash, each with its device and inode when the dialog opened (an entry swapped since then is not
@@ -195,6 +210,10 @@ fn counted(label: &str, count: usize) -> String {
 
 /// `Space`: the context menu, anchored at the selected row's cell.
 pub fn open_menu(m: &mut Model) {
+    // The `..` line is no row, so Space opens the folder's menu there (`app/folder_menu.rs`).
+    if folder::on_parent_line(m) {
+        return super::folder_menu::open_at_cursor(m);
+    }
     open_menu_at(m, anchor(m));
 }
 
@@ -211,20 +230,35 @@ pub fn anchor(m: &Model) -> (u16, u16) {
 pub fn open_menu_at(m: &mut Model, cell: (u16, u16)) {
     let clipped = m.clipboard.as_ref().map_or(0, |clip| clip.paths.len());
     let rows = menu_rows(target(m).is_some(), clipped, acted_on(m).len());
+    show(m, cell, &rows, Task::Menu(rows.iter().map(|(act, ..)| *act).collect()));
+}
+
+/// Opens the context menu at `cell` with `rows`, which `task` acts on. A rule separates each group of rows. Since v0.19.0.
+pub(super) fn show(m: &mut Model, cell: (u16, u16), rows: &[(Act, String, bool)], task: Task) {
     let items = rows
         .iter()
         .enumerate()
-        .map(|(index, &(act, ref label, enabled))| Item {
+        .map(|(index, (act, label, enabled))| Item {
             label: label.clone(),
-            enabled,
+            enabled: *enabled,
             hint: act.hint(),
-            danger: act == Act::Delete,
+            danger: *act == Act::Delete,
             rule: index > 0 && rows[index - 1].0.group() != act.group(),
         })
         .collect();
     m.overlay_at = cell;
     m.overlay = Some(Overlay::Menu(Menu::scrolled(items, open::shown_rows(m.rows))));
-    m.overlay_task = Some(Task::Menu(rows.into_iter().map(|(act, ..)| act).collect()));
+    m.overlay_task = Some(task);
+}
+
+/// The dialog that names a new file or folder in `dir`. Since v0.19.0 (taken out of `start`).
+pub(super) fn name_dialog(m: &mut Model, ui: &Ui, folder: bool, dir: PathBuf) {
+    let dialog = if folder {
+        Dialog::new("New folder", "Name the folder.", true, &["Cancel", "OK"], 1)
+    } else {
+        Dialog::new("New file", "Name it. A name ending in / makes a folder.", true, &["Cancel", "OK"], 1)
+    };
+    ask(m, ui, Task::Name { folder, dir }, dialog, "");
 }
 
 /// `a`, `A`, `r`, `D`, and Delete on the tree.
@@ -246,14 +280,8 @@ pub fn start(app: &App, m: &mut Model, ui: &Ui, act: Act) {
     let entry = target(m);
     match act {
         Act::NewFile | Act::NewFolder => {
-            let folder = act == Act::NewFolder;
             let dir = target_folder(m, entry.as_ref());
-            let dialog = if folder {
-                Dialog::new("New folder", "Name the folder.", true, &["Cancel", "OK"], 1)
-            } else {
-                Dialog::new("New file", "Name it. A name ending in / makes a folder.", true, &["Cancel", "OK"], 1)
-            };
-            ask(m, ui, Task::Name { folder, dir }, dialog, "");
+            name_dialog(m, ui, act == Act::NewFolder, dir);
         }
         Act::Rename => {
             let Some(entry) = entry else { return };
@@ -270,6 +298,8 @@ pub fn start(app: &App, m: &mut Model, ui: &Ui, act: Act) {
             ask(m, ui, Task::Rename { path: entry.path }, dialog, &name);
             caret_before_extension(ui, &name);
         }
+        // Only the folder menu offers these, and it runs them on its folder (`app/folder_menu.rs`).
+        Act::SelectAll | Act::SortBy(_) | Act::ShowDotfiles => {}
         Act::Delete => {
             let paths = acted_paths(m);
             // The Trash names each entry by its path as text, as the write layer refuses.
@@ -417,14 +447,19 @@ pub fn take(m: &mut Model, cut: bool) {
 /// `v`, and the menu's Paste: the clipboard goes into the target folder, one item at a time on the worker.
 /// A cut entry already in that folder is skipped, and a cut with nothing left to move ends.
 pub fn paste(m: &mut Model) {
+    let entry = target(m);
+    let into = target_folder(m, entry.as_ref());
+    paste_into(m, into);
+}
+
+/// Pastes the clipboard into `into`: a copy, or a move when it was cut, as one run on the worker. Since v0.19.0.
+pub(super) fn paste_into(m: &mut Model, into: PathBuf) {
     let Some(clip) = m.clipboard.clone() else { return };
     if m.bulk.is_some() {
         m.message = Some(Message { text: BUSY.into(), error: false });
         return;
     }
     let root = m.browser.tree.root().to_path_buf();
-    let entry = target(m);
-    let into = target_folder(m, entry.as_ref());
     let items: Vec<(PathBuf, (u64, u64))> = clip
         .paths
         .iter()
@@ -587,6 +622,12 @@ pub fn pick(app: &App, m: &mut Model, ui: &Ui, index: usize) {
             overlay::close(app, m);
             open::run(m, &picker, index);
         }
+        Some(Task::Folder { acts, folder }) => {
+            overlay::close(app, m);
+            if let Some(act) = acts.get(index) {
+                super::folder_menu::start(app, m, ui, *act, &folder);
+            }
+        }
         Some(task) => submit(app, m, ui, task, index),
         None => overlay::close(app, m),
     }
@@ -621,7 +662,7 @@ fn submit(app: &App, m: &mut Model, ui: &Ui, task: Task, index: usize) {
         Task::Delete { items, next } => return delete(app, m, &root, items, next.clone()),
         Task::Duplicate { source, dir } => return duplicate(app, m, &root, &typed, source, dir),
         Task::Setting(row) => return settings::submit(app, m, *row, &typed),
-        Task::Menu(_) | Task::Open(_) => return overlay::close(app, m),
+        Task::Menu(_) | Task::Open(_) | Task::Folder { .. } => return overlay::close(app, m),
     };
     match done {
         Ok((folder, target)) => {
@@ -721,7 +762,7 @@ fn entry_identity(path: &Path) -> Option<(u64, u64)> {
 }
 
 /// Opens a dialog over the page with `task`, and its field set to `text`.
-fn ask(m: &mut Model, ui: &Ui, task: Task, dialog: Dialog, text: &str) {
+pub(super) fn ask(m: &mut Model, ui: &Ui, task: Task, dialog: Dialog, text: &str) {
     ui.overlay.dialog.field.set_value(text);
     m.overlay = Some(Overlay::Dialog(dialog));
     m.overlay_task = Some(task);

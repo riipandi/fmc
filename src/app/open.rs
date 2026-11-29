@@ -120,21 +120,32 @@ pub fn run(m: &Model, picker: &Picker, index: usize) {
 /// `E`, and the menu's Show row: the target is selected in its folder.
 pub fn reveal(m: &mut Model) {
     let Some(target) = target(m) else { return };
-    let done = format!("Showed {} in {FILE_MANAGER}.", write::label(&target));
-    spawn_open(m, &target, How::Reveal, done);
+    reveal_path(m, &target);
+}
+
+/// Shows `target` in the file manager, as `E` does for a row; the folder menu passes its folder. Since v0.19.0.
+pub fn reveal_path(m: &mut Model, target: &Path) {
+    let done = format!("Showed {} in {FILE_MANAGER}.", write::label(target));
+    spawn_open(m, target, How::Reveal, done);
 }
 
 /// `e`, and the menu's Open Folder in Editor row: the browsed folder goes to the editor the settings name, or to the
 /// file manager when none is set.
 pub fn editor(m: &mut Model) {
     let root = m.browser.tree.root().to_path_buf();
-    let label = write::label(&root);
+    editor_at(m, &root);
+}
+
+/// Opens `folder` in the editor the settings name, or in the file manager, as `e` does for the browsed folder. The folder
+/// menu passes the folder it was opened on. Since v0.19.0.
+pub fn editor_at(m: &mut Model, folder: &Path) {
+    let label = write::label(folder);
     let editor = m.settings.values.editor.clone();
     if editor.is_empty() {
-        spawn_open(m, &root, How::Default, format!("Opened {label}."));
+        spawn_open(m, folder, How::Default, format!("Opened {label}."));
     } else {
         let app = display_label(app_name(&editor));
-        spawn_open(m, &root, How::App(&editor), format!("Opened {label} in {app}."));
+        spawn_open(m, folder, How::App(&editor), format!("Opened {label} in {app}."));
     }
 }
 

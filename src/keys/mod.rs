@@ -204,7 +204,7 @@ pub const KEY_SECTIONS: &[(&str, &[KeyRow])] = &[
             ("D delete", "move the marked rows, or the row, to the Trash"),
             ("c x v", "copy, cut, and paste the marked rows, or the row"),
             ("s S", "mark the row and move down; clear the marks"),
-            ("space", "context menu for the row"),
+            ("space", "context menu: the row's, or the folder's on the `..` line"),
             ("o e E O", "open the row in its app, the editor, the file manager, or a picked app"),
         ],
     ),

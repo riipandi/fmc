@@ -8,6 +8,7 @@ mod changes;
 mod command;
 mod find;
 mod folder;
+mod folder_menu;
 mod gutter;
 mod hex;
 mod keys;

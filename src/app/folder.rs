@@ -580,6 +580,45 @@ pub fn cursor_entry(m: &Model) -> Option<Entry> {
     Some(Entry { name: row.name.clone(), path: folder.path.join(&row.name), kind: kind_of(row) })
 }
 
+/// What a press at screen row `y` took in the table: a row, the `..` line, or the empty area, which is the space below the
+/// rows and the details and summary lines. Since v0.19.0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hit {
+    Row,
+    Parent,
+    Blank,
+}
+
+/// What a press at screen row `y` took in the shown table. Since v0.19.0.
+pub fn hit(m: &Model, y: u16) -> Hit {
+    let Some(folder) = m.shown.folder() else { return Hit::Blank };
+    let Some(view) = usize::from(y).checked_sub(ROWS_TOP) else { return Hit::Blank };
+    let line = folder.top + view;
+    if line >= folder.items() {
+        Hit::Blank
+    } else if folder.is_parent(line) {
+        Hit::Parent
+    } else {
+        Hit::Row
+    }
+}
+
+/// Moves the cursor to the row a press at screen row `y` took, as a right press does; the click rules do not apply.
+/// Since v0.19.0.
+pub fn select_at(m: &mut Model, y: u16) {
+    let Some(view) = usize::from(y).checked_sub(ROWS_TOP) else { return };
+    if let Some(folder) = shown_mut(m) {
+        let line = folder.top + view;
+        folder.set_cursor(line);
+    }
+    remember(m);
+}
+
+/// Whether the table has the focus and its cursor is on the `..` line. Since v0.19.0.
+pub fn on_parent_line(m: &Model) -> bool {
+    m.table_focus() && m.shown.folder().is_some_and(|folder| folder.is_parent(folder.cursor))
+}
+
 /// The screen line of the cursor's line, or `None` when no table shows one. The menu opens there. Since v0.18.0.
 pub fn cursor_line(m: &Model) -> Option<u16> {
     let folder = m.shown.folder()?;
