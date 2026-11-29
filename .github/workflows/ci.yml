@@ -96,6 +96,9 @@ jobs:
           pr-comment: false
           # Bounds the store: every target's cache, CI and canary together, must fit the repository's 10 GB Actions limit.
           max-size: 4GiB
+          # A key that is already saved is never saved again, so the cap applies only to a new key family; the old
+          # family then expires unread.
+          cache-key-prefix: kache-ci
 
       # kache-action only warns when its download fails; fail here instead of building uncached.
       - name: Check kache
