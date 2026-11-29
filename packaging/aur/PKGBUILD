@@ -4,7 +4,7 @@
 pkgname=fmc-bin
 pkgver=@VERSION@
 pkgrel=1
-pkgdesc="A terminal file browser with Markdown, code, image, and git diff views"
+pkgdesc="Terminal file viewer and manager with Markdown, code, image, and git diff views"
 arch=('x86_64' 'aarch64')
 url="https://github.com/riipandi/fmc"
 license=('MIT' 'Apache-2.0')

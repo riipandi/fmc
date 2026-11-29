@@ -1,5 +1,5 @@
 {
-  description = "A terminal file browser with Markdown, code, image, and git diff views";
+  description = "Terminal file viewer and manager with Markdown, code, image, and git diff views";
 
   # The release archives are the package: each system fetches its archive and checks the hash. packaging/nix/update.sh
   # writes the version and the four hashes at each release.
@@ -51,7 +51,7 @@
               runHook postInstall
             '';
             meta = {
-              description = "A terminal file browser with Markdown, code, image, and git diff views";
+              description = "Terminal file viewer and manager with Markdown, code, image, and git diff views";
               homepage = "https://github.com/riipandi/fmc";
               license = with pkgs.lib.licenses; [
                 mit

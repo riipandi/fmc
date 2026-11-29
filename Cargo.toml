@@ -2,7 +2,7 @@
 name = "fmc"
 version = "0.12.0"
 edition = "2024"
-description = "A terminal file browser with Markdown, code, image, and git diff views"
+description = "Terminal file viewer and manager with Markdown, code, image, and git diff views"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/riipandi/fmc"
 readme = "README.md"
@@ -85,7 +85,7 @@ cc = "=1.11.3"
 maintainer = "Aris Ripandi"
 section = "utils"
 priority = "optional"
-extended-description = "A terminal file browser with Markdown, code, image, and git diff views."
+extended-description = "Terminal file viewer and manager with Markdown, code, image, and git diff views"
 assets = [
     ["target/release/fmc", "usr/bin/", "755"],
     ["README.md", "usr/share/doc/fmc/", "644"],
