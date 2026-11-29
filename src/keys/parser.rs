@@ -1,12 +1,12 @@
-//! Turns one key press into an action by walking the merged key table (`bindings.rs`, `keymap.rs`), in Scouter's
-//! dispatch order: quit, count digits, the rows of the state, then the focused pane. The search prompt reads keys before
+//! Turns one key press into an action by walking the merged key table (`bindings.rs`, `keymap.rs`), in dispatch order:
+//! quit, count digits, the rows of the state, then the focused pane. The search prompt reads keys before
 //! this parser does. Count digits and `z` are not rows, so they stay here.
 
 use super::bindings::{Binding, Context, Press};
 use super::keymap::Keymap;
 use super::{Action, Key};
 
-/// The largest count a run of digits can build (Scouter `MAX_COUNT`).
+/// The largest count a run of digits can build; the cap keeps a typed count from overflowing or running away.
 const MAX_COUNT: u32 = 99_999_999;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,7 +26,7 @@ pub enum Screen {
 pub struct State {
     pub screen: Screen,
     pub focus: Focus,
-    /// The reader has something open (Scouter `readerReady`); counts need it.
+    /// The reader has something open; counts need it.
     pub reader_ready: bool,
     /// The reader shows rendered Markdown, which refuses counts and line motions.
     pub previewing: bool,
@@ -110,7 +110,7 @@ impl Parser {
             Found::Nothing => {}
         }
 
-        // `z` and `zz` (Scouter's centre keys) are not rows: the reader keeps them, after the table has had its turn.
+        // `z` and `zz` (the centre keys) are not rows: the reader keeps them, after the table has had its turn.
         self.count = 0;
         if state.focus == Focus::Reader
             && state.screen == Screen::Browse

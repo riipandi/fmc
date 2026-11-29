@@ -1,7 +1,7 @@
-//! The reader's motions (Scouter `src/reader/reader-motion.ts`): paragraphs by blank lines, the line a count or `zz`
+//! The reader's motions: paragraphs by blank lines, the line a count or `zz`
 //! scrolls to, and the paging amounts. Lines are zero-based; the scroll position is in rows.
 
-/// A page is 0.9 of the viewport, a half page 0.5, as Scouter's `scrollBy(…, "viewport")` (`src/core/keys.ts:24-35`).
+/// A page is 0.9 of the viewport, a half page 0.5: a page keeps a tenth of the old view on screen.
 pub const PAGE: f64 = 0.9;
 pub const HALF_PAGE: f64 = 0.5;
 
@@ -27,8 +27,7 @@ pub fn paragraph_target(blanks: &[usize], top: usize, forward: bool) -> Option<u
     }
 }
 
-/// The scroll position that puts `line` at the top of a `viewport`-row view, after Scouter's `scrollToLine`, which
-/// leaves half the view above it: `line - floor(viewport / 2)`, never below 0.
+/// The scroll position that centres `line` in a `viewport`-row view: `line - floor(viewport / 2)`, never below 0.
 pub fn line_top(line: usize, viewport: usize) -> usize {
     line.saturating_sub(viewport / 2)
 }
@@ -45,7 +44,7 @@ mod tests {
     #[test]
     fn blank_lines_hold_only_spaces_tabs_and_returns() {
         assert_eq!(blank_lines("Hermione\n\n  \t\r\nGranger\n"), vec![1, 2, 4]);
-        // An empty text is one blank line, as Scouter counts it.
+        // An empty text is one blank line: the view always has a row to put the cursor on.
         assert_eq!(blank_lines(""), vec![0]);
     }
 

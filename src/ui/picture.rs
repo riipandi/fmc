@@ -1,5 +1,5 @@
-//! The image view (Scouter `src/reader/image-view.ts`): the picture scaled to fit the reader, drawn by OpenTUI in the
-//! best protocol the terminal supports (Kitty, Sixel, or blocks, as Scouter's `protocol: "auto"`).
+//! The image view: the picture scaled to fit the reader, drawn by OpenTUI in the best protocol the terminal supports
+//! (Kitty, Sixel, or blocks).
 
 use opentui::native::{ImageFit, ImageProtocol};
 use opentui::prelude::*;
@@ -19,12 +19,12 @@ impl Picture {
         self.view.clone()
     }
 
-    /// Decodes the picture for display. A decode failure leaves the area blank, as Scouter's does.
+    /// Decodes the picture for display. A decode failure is ignored: the area stays blank and the reader keeps going.
     pub fn show(&self, bytes: &[u8]) {
         let _ = self.view.load(bytes);
     }
 
-    /// The picture fills `rows` rows, the reader's viewport height (Scouter `image.height = viewport.height`).
+    /// The picture fills `rows` rows, the reader's viewport height.
     pub fn fill(&self, rows: u32) {
         self.view.height(rows);
     }

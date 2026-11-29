@@ -42,7 +42,7 @@ fn a_snippet_keeps_forty_units_before_the_match_and_three_hundred_in_all() {
 #[test]
 fn a_match_near_the_start_of_an_indented_line_starts_at_its_text() {
     let (found, _) = hits("    return audit;", "audit", 1);
-    // Scouter starts the snippet at the first non-blank column when the match is near the start (`snippetOf`).
+    // The snippet starts at the first non-blank column when the match is near the start.
     assert_eq!(found[0].snippet.before, "return ");
     assert_eq!(found[0].snippet.matched, "audit");
     assert_eq!(found[0].snippet.after, ";");
@@ -130,7 +130,7 @@ fn a_query_needs_two_utf16_units_to_search() {
     assert!(!wants_scan("a"));
     assert!(!wants_scan("é"));
     assert!(wants_scan("ab"));
-    // One astral character is two UTF-16 units, the length Scouter counts.
+    // One astral character is two UTF-16 units, the length JavaScript counts.
     assert!(wants_scan("😀"));
     assert_eq!((MIN_QUERY, SCAN_DELAY_MS), (2, 150));
 }

@@ -1,4 +1,4 @@
-//! Git change kinds, the change list, patch text, and the tree's marks (Scouter `src/diff/`). Pure: `services/git.rs`
+//! Git change kinds, the change list, patch text, and the tree's marks. Pure: `services/git.rs`
 //! runs git and hands the output here.
 
 mod change;

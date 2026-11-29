@@ -7,7 +7,7 @@ New to fmc? Read the pages in this order. Each page covers one job, so you can a
 3. [Keys](keymaps.md): every key and mouse action, grouped by screen, and how to change them.
 4. [Configuration](configuration.md): the settings file, themes, file associations, and the finder.
 5. [Command line](cli.md): the arguments, `--help` and `--version`, and the error messages.
-6. [Differences from Scouter](parity.md): where fmc behaves differently from the Scouter it was ported from.
+6. [Where fmc comes from](origins.md): the origin project, and what fmc has added since.
 7. [Development](development.md): building fmc, running the checks, and cutting a release.
 
 The purpose and principles are in `PRODUCT.md`. The palettes, layout, and components are in `DESIGN.md`. Both sit at the repository root.

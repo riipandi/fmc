@@ -1,8 +1,5 @@
-//! The changes screen on the UI thread (Scouter `src/app/app.ts` `toggleDiff`, `loadDiff`, `enterDiff`, `leaveDiff`,
-//! `handleDiffKey`, `handleChangesKey`, and `src/diff/diff-screen.ts` `load`, `select`, `loadAll`, `toggleScope`,
-//! `toggleContext`, `toggleCollapse`, `openChanged`, `layoutChanged`). The list and the stacked body are drawn from the
-//! core's state; the listing and the patches come back from workers as events, and a reply that no longer matches the
-//! screen is dropped.
+//! The changes screen on the UI thread. The list and the stacked body are drawn from the core's state; the listing
+//! and the patches come back from workers as events, and a reply that no longer matches the screen is dropped.
 
 use std::path::PathBuf;
 
@@ -28,7 +25,7 @@ use crate::ui::syntax::language_for;
 /// How many paints the body may take to lay out before a jump to a file is given up.
 const JUMP_TRIES: u8 = 8;
 
-/// Scouter's words for the footer (`src/app/app.ts`, `src/diff/diff-blocks.ts`).
+/// The messages the changes screen shows in the footer.
 const FIRST_HUNK: &str = "First hunk.";
 const LAST_HUNK: &str = "Last hunk.";
 const LOADING: &str = "Loading changes…";
@@ -36,8 +33,8 @@ const BUSY: &str = "Still loading. Try again when it finishes.";
 const NO_FILE_TO_OPEN: &str = "This file was deleted, so there is nothing to open.";
 const SPLIT_NEEDS_COLUMNS: &str = "Split needs 60+ columns.";
 
-/// The options of the stacked body, kept for the session: Scouter's `DiffScreen` keeps its scope, view, and context from
-/// one visit to the next.
+/// The options of the stacked body, kept for the session: scope, view, and context carry over from one visit to the
+/// next.
 #[derive(Debug)]
 pub struct Options {
     pub split: bool,
@@ -46,13 +43,13 @@ pub struct Options {
 }
 
 impl Default for Options {
-    /// One file, where Scouter starts with every changed file stacked (`scouter:src/diff/diff-screen.ts:82`); `a` shows them all.
+    /// One file, since a large change set is easier to read one file at a time; `a` shows them all.
     fn default() -> Self {
         Self { split: false, one_file: true, wide: false }
     }
 }
 
-/// The changes screen while it shows (Scouter `DiffScreen`): the listing's repository and the body's files.
+/// The changes screen while it shows: the listing's repository and the body's files.
 pub struct Changes {
     /// The listing this screen shows. A patch reply for another session is dropped.
     pub session: u64,
@@ -70,15 +67,15 @@ pub struct Changes {
     pub digits: usize,
     /// Bumped with each new `files`, so the body is built once for them.
     pub generation: u64,
-    /// The latest read. A patch reply for an older read is dropped (Scouter `request`).
+    /// The latest read. A patch reply for an older read is dropped.
     pub request: u64,
-    /// Whether the latest read scrolls the body to the selected file once it shows (Scouter `jumpAfterLayout`).
+    /// Whether the latest read scrolls the body to the selected file once it shows.
     pub jump_when_read: bool,
-    /// The files folded on this visit (Scouter `collapsed`): leaving the screen clears them.
+    /// The files folded on this visit: leaving the screen clears them.
     pub folds: Folds,
-    /// Enter was pressed before the patches arrived: the body takes focus when they do (Scouter `activateWhenReady`).
+    /// Enter was pressed before the patches arrived: the body takes focus when they do.
     pub focus_when_ready: bool,
-    /// The pane that had focus before the screen opened, which it returns to (Scouter `paneBeforeDiff`).
+    /// The pane that had focus before the screen opened, which it returns to.
     pub return_focus: Focus,
 }
 
@@ -87,7 +84,7 @@ pub fn body_shows(m: &Model) -> bool {
     m.changes.is_some() && !m.shown.shows_keys()
 }
 
-/// `d` (Scouter `toggleDiff`): hides the screen, cancels a listing in flight, or lists the changes.
+/// `d`: hides the screen, cancels a listing in flight, or lists the changes.
 pub fn toggle(m: &mut Model) {
     if m.changes.is_some() {
         return leave(m);
@@ -110,7 +107,7 @@ pub fn toggle(m: &mut Model) {
     services::spawn(&m.proxy, move || Event::ChangesListed { session, result: services::changes::list(&dir) });
 }
 
-/// `r` (Scouter `loadDiff` with `onDiffChange`): lists the changes again while the screen shows. The selection keeps its
+/// `r`: lists the changes again while the screen shows. The selection keeps its
 /// path, and the body reads its patches again.
 pub fn reload(m: &mut Model) {
     if m.changes.is_none() {
@@ -129,7 +126,7 @@ pub fn reload(m: &mut Model) {
     services::spawn(&m.proxy, move || Event::ChangesListed { session, result: services::changes::list(&dir) });
 }
 
-/// A reload's listing arrives (Scouter `load` resolves, then `apply`). The body keeps its folds; a listing that
+/// A reload's listing arrives. The body keeps its folds; a listing that
 /// leaves no changes shows the empty state.
 fn reloaded(m: &mut Model, result: Result<Listed, String>) {
     if m.message.as_ref().is_some_and(|message| message.text == LOADING) {
@@ -146,7 +143,7 @@ fn reloaded(m: &mut Model, result: Result<Listed, String>) {
 }
 
 /// Shows a listing of the open screen's repository: the selection keeps its path, and the body reads its patches again,
-/// or clears them when no change is left (Scouter `apply`).
+/// or clears them when no change is left.
 fn show_listing(m: &mut Model, set: ChangeSet) {
     let keep = m.change_list.selected().map(|change| change.path.clone());
     m.change_list.show(set.changes, set.truncated, keep.as_deref());
@@ -162,7 +159,7 @@ fn show_listing(m: &mut Model, set: ChangeSet) {
     }
 }
 
-/// A changes poll's answer (Scouter `refresh`, `src/diff/diff-screen.ts:352-377`). A listing that differs is shown; else
+/// A changes poll's answer. A listing that differs is shown; else
 /// the body reads its patches again when a file it shows has a new stamp. The next tick follows while the screen shows
 /// the same session.
 pub fn polled(m: &mut Model, session: u64, result: Result<(ChangeSet, String), String>) {
@@ -179,7 +176,7 @@ pub fn polled(m: &mut Model, session: u64, result: Result<(ChangeSet, String), S
     }
 }
 
-/// The listing arrives (Scouter `load` resolves, then `enterDiff`). A listing the user cancelled is dropped.
+/// The listing arrives. A listing the user cancelled is dropped.
 pub fn listed(m: &mut Model, session: u64, result: Result<Listed, String>) {
     if m.changes_reload == Some(session) {
         m.changes_reload = None;
@@ -225,8 +222,8 @@ fn enter(m: &mut Model, session: u64, listed: Listed) {
     }
 }
 
-/// Reads the patches the body shows: the selected file in one-file scope, else every listed file (Scouter `select` and
-/// `loadAll`). `jump` scrolls the body to the selected file once it shows. A reply for an older read is dropped.
+/// Reads the patches the body shows: the selected file in one-file scope, else every listed file. `jump` scrolls the
+/// body to the selected file once it shows. A reply for an older read is dropped.
 fn read(m: &mut Model, jump: bool) {
     let context = fmc::diff::context(m.diff_options.wide);
     let one_file = m.diff_options.one_file;
@@ -258,9 +255,9 @@ fn read(m: &mut Model, jump: bool) {
     }
 }
 
-/// The patches arrive. A reply for a read that is no longer the latest, or for a screen that has left, is dropped
-/// (Scouter `loadAll` and `select`). A file that the one-file body moves to scrolls to its top, as Scouter's `presentOne`
-/// does; the same file keeps its place.
+/// The patches arrive. A reply for a read that is no longer the latest, or for a screen that has left, is dropped.
+/// A one-file body that moves to another file starts at its top, since the old scroll position means nothing for the
+/// new file; the same file keeps its place.
 pub fn patched(m: &mut Model, session: u64, request: u64, stamp: String, result: Result<Vec<FilePatch>, String>) {
     let one_file = m.diff_options.one_file;
     let selected = m.change_list.selected().map(|change| change.path.clone());
@@ -271,7 +268,7 @@ pub fn patched(m: &mut Model, session: u64, request: u64, stamp: String, result:
     changes.patched = true;
     let focus_when_ready = std::mem::take(&mut changes.focus_when_ready);
     let jump = std::mem::take(&mut changes.jump_when_read);
-    // Scouter ignores a failed read of the patches: the list stays, and the body keeps what it showed.
+    // A failed read keeps what the body showed, so a read that fails does not blank the screen.
     let mut target = jump.then_some(selected).flatten();
     if let Ok(files) = result {
         let moved = files.first().map(|file| &file.change.path) != changes.files.first().map(|file| &file.change.path);
@@ -292,14 +289,14 @@ pub fn patched(m: &mut Model, session: u64, request: u64, stamp: String, result:
 }
 
 /// `d` again, `Esc` from the body, or `q` on the screen: back to browsing, with the focus where it was before
-/// (Scouter `leaveDiff`). The file's document, if any, is still open.
+/// The file's document, if any, is still open.
 pub fn leave(m: &mut Model) {
     let Some(changes) = m.changes.take() else { return };
     // A reload still in flight is dropped when it arrives: the screen it was for has gone.
     m.changes_reload = None;
     m.diff_jump = None;
     m.focus = if changes.return_focus == Focus::Reader && m.shown.has_document() { Focus::Reader } else { Focus::List };
-    // Scouter refreshes the tree and the marks as it leaves (`src/app/app.ts` `leaveDiff`); the timed chain goes on.
+    // The tree and the marks catch up with the disk as the screen closes; the timed chain goes on.
     poll::browse_now(m, false);
 }
 
@@ -310,7 +307,7 @@ fn show_error(m: &mut Model, text: &str) {
 }
 
 /// Enter, `l`, `→`, or a click on a change row: focuses the body when it has blocks; before the patches arrive, the
-/// body takes focus when they do (Scouter `openSelected`).
+/// body takes focus when they do.
 pub fn activate(m: &mut Model) {
     let Some(changes) = m.changes.as_mut() else { return };
     if !changes.patched {
@@ -320,15 +317,14 @@ pub fn activate(m: &mut Model) {
     }
 }
 
-/// `Tab` on the screen: the list goes to the body when it has blocks, and the body back to the list (Scouter
-/// `switchPane`).
+/// `Tab` on the screen: the list goes to the body when it has blocks, and the body back to the list.
 pub fn switch_pane(m: &mut Model) {
     let has_blocks = m.changes.as_ref().is_some_and(|changes| !changes.files.is_empty());
     m.focus = if m.focus == Focus::List && has_blocks { Focus::Reader } else { Focus::List };
 }
 
-/// A list key: `j` and `k`, `J` and `K`, the page keys, and `g` and `G` (Scouter `handleListKey`). A moved selection
-/// shows its file (Scouter `select`).
+/// A list key: `j` and `k`, `J` and `K`, the page keys, and `g` and `G`. A moved selection
+/// shows its file.
 pub fn move_list(m: &mut Model, action: Action) {
     let moved = match action {
         Action::Move(delta) => m.change_list.move_by(delta as isize),
@@ -343,8 +339,7 @@ pub fn move_list(m: &mut Model, action: Action) {
 }
 
 /// A click on a change row selects it and shows its file, and the focus stays on the list, as a click in the file tree
-/// does (owner request); Scouter's `ChangeList` `onMouseDown` also
-/// focuses the body. In compact the list and the body are separate pages, so a tap opens the body as Enter does.
+/// does (owner request). In compact the list and the body are separate pages, so a tap opens the body as Enter does.
 pub fn click_row(m: &mut Model, index: usize, columns: u16) {
     if m.change_list.select_index(index) {
         selection_moved(m);
@@ -354,7 +349,7 @@ pub fn click_row(m: &mut Model, index: usize, columns: u16) {
     }
 }
 
-/// The list's selection moved: the stacked body scrolls to the file, and the one-file body reads it (Scouter `select`).
+/// The list's selection moved: the stacked body scrolls to the file, and the one-file body reads it.
 fn selection_moved(m: &mut Model) {
     if m.diff_options.one_file {
         read(m, false);
@@ -369,7 +364,7 @@ fn focus_body(m: &mut Model) {
     }
 }
 
-/// Scrolls the body to the file the list selected (Scouter `jumpTo`). The body is laid out by a frame after its blocks
+/// Scrolls the body to the file the list selected. The body is laid out by a frame after its blocks
 /// are built, so the jump waits for it; a file with no block is not jumped to.
 pub fn jump(m: &mut Model, ui: &Ui) {
     let Some((path, tries)) = m.diff_jump.take() else { return };
@@ -382,7 +377,7 @@ pub fn jump(m: &mut Model, ui: &Ui) {
     }
 }
 
-/// While the body has focus, the file at its top is the selected one (Scouter `followScroll`). Only the list moves;
+/// While the body has focus, the file at its top is the selected one. Only the list moves;
 /// the body is not scrolled again. A one-file body has no other file to follow to.
 pub fn follow(m: &mut Model, ui: &Ui) {
     if m.focus != Focus::Reader || m.diff_jump.is_some() || m.diff_options.one_file {
@@ -399,7 +394,7 @@ pub fn follow(m: &mut Model, ui: &Ui) {
     m.change_list.select_path(&path);
 }
 
-/// `a`: all files (stacked) or the selected file alone (Scouter `toggleScope`). Going to all files scrolls to the
+/// `a`: all files (stacked) or the selected file alone. Going to all files scrolls to the
 /// selected file.
 pub fn toggle_scope(m: &mut Model) {
     if m.changes.is_none() {
@@ -410,7 +405,7 @@ pub fn toggle_scope(m: &mut Model) {
     read(m, stacked);
 }
 
-/// `x`: normal or wide context (Scouter `toggleContext`). The patches are read again; the stacked body keeps the selected
+/// `x`: normal or wide context. The patches are read again; the stacked body keeps the selected
 /// file at the top.
 pub fn toggle_context(m: &mut Model) {
     if m.changes.is_none() {
@@ -421,7 +416,7 @@ pub fn toggle_context(m: &mut Model) {
     read(m, stacked);
 }
 
-/// `s`: side by side or one column (Scouter `toggleSplit`). Side by side needs a body of 60 columns; going back to one
+/// `s`: side by side or one column. Side by side needs a body of 60 columns; going back to one
 /// column is always allowed.
 pub fn toggle_split(m: &mut Model, body_columns: u32) {
     if m.diff_options.split {
@@ -433,7 +428,7 @@ pub fn toggle_split(m: &mut Model, body_columns: u32) {
     }
 }
 
-/// `c`: folds or unfolds the selected file (Scouter `toggleCollapse`). The header keeps its chevron.
+/// `c`: folds or unfolds the selected file. The header keeps its chevron.
 pub fn toggle_fold(m: &mut Model) {
     let Some(path) = m.change_list.selected().map(|change| change.path.clone()) else { return };
     if let Some(changes) = m.changes.as_mut() {
@@ -441,7 +436,7 @@ pub fn toggle_fold(m: &mut Model) {
     }
 }
 
-/// A click on a file's header folds it (Scouter `createHeader`'s `onMouseDown`). The selection stays where it is.
+/// A click on a file's header folds it. The selection stays where it is.
 pub fn click_header(m: &mut Model, ui: &Ui, y: f64) {
     let Some(index) = ui.diff.header_at(y) else { return };
     let Some(changes) = m.changes.as_mut() else { return };
@@ -450,8 +445,8 @@ pub fn click_header(m: &mut Model, ui: &Ui, y: f64) {
     }
 }
 
-/// `n` and `]` (forward), `N`, `p`, and `[` (back): the next or previous hunk across the files (Scouter `jumpHunk`). The
-/// body scrolls to the hunk's row, as Scouter's `scrollTo` does; the edges say so in the footer.
+/// `n` and `]` (forward), `N`, `p`, and `[` (back): the next or previous hunk across the files. The
+/// body scrolls to the hunk's row; the edges say so in the footer.
 pub fn step_hunk(m: &mut Model, ui: &Ui, forward: bool) {
     let Some(changes) = m.changes.as_ref() else { return };
     let top = ui.diff.scroller.position().1.floor() as usize;
@@ -468,7 +463,7 @@ pub fn step_hunk(m: &mut Model, ui: &Ui, forward: bool) {
     m.message = Some(Message { text: message.into(), error: false });
 }
 
-/// `o`: opens the file at the hunk the body shows (Scouter `openChanged`). The screen is left, and the file opens in the
+/// `o`: opens the file at the hunk the body shows. The screen is left, and the file opens in the
 /// reader with its focus, at the hunk's new-file line. A deleted file has nothing to open.
 pub fn open_changed(m: &mut Model, ui: &Ui) {
     let opened = {
@@ -504,8 +499,7 @@ fn tree_path(changes: &Changes, path: &str) -> PathBuf {
     }
 }
 
-/// The line a file's first hunk starts at, which `o` opens a file without a hunk in the stack at (Scouter's fallback in
-/// `activeLineFor`).
+/// The line `o` opens a file at when the stack has no hunk for it: the first hunk's line, or line 1.
 fn first_line(file: &FilePatch) -> usize {
     match &file.patch {
         Patch::Text { text, .. } => hunk_starts(text).first().copied().unwrap_or(1),
@@ -513,13 +507,12 @@ fn first_line(file: &FilePatch) -> usize {
     }
 }
 
-/// The selected file, for the `y` key while the screen shows (Scouter `currentPath`).
+/// The selected file, for the `y` key while the screen shows.
 pub fn selected_path(m: &Model) -> Option<PathBuf> {
     m.change_list.selected().map(|change| PathBuf::from(&change.path))
 }
 
-/// The sidebar's header: the title and the count of listed changes, `+` when the list is cut (Scouter
-/// `sidebarHeaderFor`).
+/// The sidebar's header: the title and the count of listed changes, `+` when the list is cut.
 pub fn sidebar_header(m: &Model) -> HeaderState {
     let count = format!("{}{}", m.change_list.changes().len(), if m.change_list.truncated() { "+" } else { "" });
     HeaderState {
@@ -531,7 +524,7 @@ pub fn sidebar_header(m: &Model) -> HeaderState {
 }
 
 /// The viewer's title and parent folder, and its badges: the selected file's kind, the scope, the split and wide-context
-/// pills, and the wrap pill (Scouter `viewerHeaderFor`, `viewerBadgesFor`).
+/// pills, and the wrap pill.
 pub fn viewer_header(m: &Model) -> (String, Option<String>, Vec<Badge>) {
     let mut badges = Vec::new();
     let (title, parent) = match m.change_list.selected() {
@@ -556,7 +549,7 @@ pub fn viewer_header(m: &Model) -> (String, Option<String>, Vec<Badge>) {
     (title, parent, badges)
 }
 
-/// The footer's facts for the screen (Scouter `diffFooterFor`): the listed count, the totals, and the hunk at the top of
+/// The footer's facts for the screen: the listed count, the totals, and the hunk at the top of
 /// the body.
 pub fn footer(m: &Model, ui: &Ui) -> Option<DiffInfo> {
     let changes = m.changes.as_ref()?;
@@ -573,7 +566,7 @@ pub fn footer(m: &Model, ui: &Ui) -> Option<DiffInfo> {
     })
 }
 
-/// The empty state's text: the listing has no change (Scouter `showEmpty`).
+/// The empty state's text: the listing has no change.
 pub fn empty_state(m: &Model) -> Option<(&'static str, String)> {
     let changes = m.changes.as_ref()?;
     m.change_list.changes().is_empty().then(|| fmc::diff::empty_message(changes.repository.0.on_head()))
@@ -593,7 +586,7 @@ pub fn sync(app: &App, m: &Model, ui: &Ui, p: &Palette, tint: Hex) {
     ui.diff.sync(app, key, &changes.files, p, &|change| {
         language_for(&m.associations, &m.opened, &root.join(&change.path))
     });
-    // Scouter marks the active header only in the stacked body (`activeHeaderPath`).
+    // The one-file body has one header, which is the selection already, so only the stacked body marks one.
     let active =
         if m.diff_options.one_file { None } else { m.change_list.selected().map(|change| change.path.as_str()) };
     ui.diff.paint_headers(&changes.files, active, &changes.folds, tint, p);

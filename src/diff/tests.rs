@@ -81,7 +81,7 @@ fn split_z_drops_only_the_trailing_empty_token() {
 }
 
 #[test]
-fn the_list_sorts_by_utf16_units_as_scouter_does() {
+fn the_list_sorts_by_utf16_units() {
     // U+1F600 is a surrogate pair starting at 0xD83D, which sorts before U+E000 in UTF-16 but after it in UTF-8.
     let mut changes = vec![change("\u{e000}", ChangeKind::Modified), change("\u{1f600}", ChangeKind::Modified)];
     order(&mut changes);

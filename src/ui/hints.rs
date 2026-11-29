@@ -1,4 +1,4 @@
-//! Footer pills and key hints per context (Scouter `src/ui/footer-hints.ts`).
+//! Footer pills and key hints per context.
 
 use super::styled::{Measure, Seg};
 use fmc::theme::Palette;

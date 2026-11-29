@@ -1,12 +1,11 @@
-//! The viewer's scrollbar (Scouter `renderScrollbar`, `src/ui/styled.ts:28-51`): a column at the viewer's right edge,
-//! drawn only while the text is taller than the viewport. The thumb is the tree's (`ui/tree.rs` `thumb`), since
-//! Scouter draws both with the same routine. The columns it takes depend on what fills the pane: plain text leaves
-//! one blank before the thumb, filled content (wrapped text, a picture) leaves two, and the rendered view leaves none
-//! (its bar is the one-column bar of Scouter's scroll box, `app/mod.rs` paint).
+//! The viewer's scrollbar: a column at the viewer's right edge, drawn only while the text is taller than the viewport.
+//! The thumb is the tree's (`ui/tree.rs` `thumb`), since both bars draw it with the same routine. The columns it takes
+//! depend on what fills the pane: plain text leaves one blank before the thumb, filled content (wrapped text, a
+//! picture) leaves two, and the rendered view leaves none, because its scroll box draws a one-column bar of its own
+//! (`app/mod.rs` paint).
 //!
-//! A bar's drag, track click, and position come from a transparent `Slider` laid over the column, as Scouter's bar is
-//! a transparent slider under its painted thumb (`styled.ts:24-26`). The crate's slider does the pointer maths; the
-//! glyphs stay ours.
+//! A bar's drag, track click, and position come from a transparent `Slider` laid over the column, with the painted
+//! thumb drawn under it. The crate's slider does the pointer maths; the glyphs stay ours.
 
 use std::cell::RefCell;
 
@@ -17,7 +16,7 @@ use super::styled::{Seg, content};
 use super::tree::thumb;
 
 /// The drag over a bar's thumb column: the bar's last column, the height of the bar it is added to. The blank columns
-/// before the thumb are not the track: a press there does nothing in Scouter (`scouter:src/app/reader-pane.ts:31-48`).
+/// before the thumb are not the track, so a press there does nothing.
 pub fn track(app: &App) -> Slider {
     Slider::new(app)
         .vertical()
@@ -30,9 +29,8 @@ pub fn track(app: &App) -> Slider {
         .width(1)
         // Above the thumb's cells, which are added later: a press on a cell must reach the slider.
         .z_index(i32::MAX)
-        // A release leaves the thumb where the drag put it. The slider would apply the press's grab offset again, which
-        // is measured on the drawn thumb, and snap the value by up to a row; Scouter's slider skips a release at the
-        // press's own cell (`@opentui/core` `setupMouseHandling`, `onMouseUp`).
+        // A release leaves the thumb where the drag put it: the slider would apply the press's grab offset again,
+        // measured on the drawn thumb, and snap the value by up to a row. Preventing the release's default stops that.
         .on_mouse(|cx, event| {
             if event.kind == MouseEventKind::Up(MouseButton::Left) {
                 cx.prevent_default();
@@ -41,7 +39,7 @@ pub fn track(app: &App) -> Slider {
 }
 
 /// Sets the track to the frame's scroll state: `total` rows of which `viewport` show, from row `top`. The thumb is the
-/// viewport's share of the range, as Scouter's scroll box sets its bar.
+/// viewport's share of the range.
 pub fn sync(track: &Slider, total: usize, viewport: usize, top: usize) {
     track.range(0.0, total.saturating_sub(viewport) as f64).thumb_size(viewport.max(1) as f64).set_value(top as f64);
 }
@@ -86,7 +84,7 @@ impl ScrollBar {
             self.root.add(&cell);
             cells.push(cell);
         }
-        // The gap is blank, drawn in Scouter's default foreground so the captures agree cell for cell.
+        // The gap is blank; its foreground is a fixed white, so no theme color shows in it.
         let gap = Seg::new(" ".repeat(self.gap), Hex::new("#ffffff"));
         for (index, cell) in cells.iter().enumerate() {
             // Cells past `height` are left from a taller frame; shown, they would squeeze the column (`ui/tree.rs`).

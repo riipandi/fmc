@@ -1,16 +1,16 @@
 ---
 status: in-progress
 created: 2026-11-29T17:35:28+07:00
-updated: 2026-11-29T18:15:23+07:00
+updated: 2026-11-29T18:22:52+07:00
 phases:
     - id: 1
       title: Retire the parity rules
       status: done
-      note: "Agent docs, skills, DESIGN.md, PRODUCT.md: no Scouter outside the attribution; parity-audit removed; D1 record added. Commit hash recorded in phase 2's commit."
+      note: "Commit 3975748 (docs: fmc is its own reference; Scouter stays as attribution). Agent docs, skills, DESIGN.md, PRODUCT.md: no Scouter outside the attribution; parity-audit removed; D1 record added."
     - id: 2
       title: Comments, tests, and human docs speak for fmc
-      status: pending
-      note: —
+      status: done
+      note: "Comments rewritten in 88 files (about 440 lines, reasons in fmc's words), 18 tests renamed (test names; the palette labels in theme_tests.rs), docs/parity.md is docs/origins.md, the Scouter comparison section of development.md is removed (its command cloned the origin), shape.md updated. Deviation: the comparison section went although the plan named only its links. Suite unchanged: 996 passed, 1 skipped."
     - id: 3
       title: Remembered state per folder, locked and written key by key
       status: pending

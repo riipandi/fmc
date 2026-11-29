@@ -282,7 +282,7 @@ fn a_vim_help_file_is_highlighted_only_by_its_association() {
 #[test]
 fn typescript_names_a_property_as_core_does() {
     register();
-    // Core's query names an interface's property `variable.member` (plain text in Scouter); the crate's says `property`.
+    // Core's query names an interface's property `variable.member`, where the crate's query would say `property`.
     let source = "export interface Vault {\n  kind: string;\n}\n";
     let captures = highlights(source, "typescript").expect("typescript highlights");
     let property = source.find("kind").unwrap();
@@ -291,7 +291,7 @@ fn typescript_names_a_property_as_core_does() {
 }
 
 #[test]
-fn a_path_gets_the_filetype_scouter_names_or_none() {
+fn a_path_gets_its_filetype_or_none() {
     assert_eq!(language_for(&Associations::default(), Path::new(""), Path::new("hogwarts/Potter.rs")), Some("rust"));
     assert_eq!(
         language_for(&Associations::default(), Path::new(""), Path::new("Gringotts/vault.TSX")),

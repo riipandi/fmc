@@ -9,7 +9,7 @@ use tempfile::TempDir;
 
 use super::{Opened, Reread, describe, list, open, open_lossy, reread};
 
-/// A vault with the Harry Potter and Dan Brown names Scouter's fixtures use, plus the noise files it drops.
+/// A vault with Harry Potter and Dan Brown names, plus the noise files the tree drops.
 fn vault() -> TempDir {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
@@ -60,7 +60,7 @@ fn a_link_back_into_the_tree_is_a_loop() {
 
     let refused = list(&inner.join("loop"), &parents);
     assert_eq!(refused.unwrap_err(), "Cannot expand a symbolic-link loop.");
-    // Scouter only checks a link that is itself being expanded.
+    // Only a link that is itself being expanded is checked for a loop.
     assert!(list(&inner, &parents).is_ok());
 }
 

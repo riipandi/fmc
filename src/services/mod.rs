@@ -130,7 +130,7 @@ pub enum Event {
     /// The patches the body shows for the listing of `session`: all files, or the one selected. A `request` older than
     /// the latest one, or a listing no longer shown, is dropped.
     ChangesPatched { session: u64, request: u64, stamp: String, result: Result<Vec<FilePatch>, String> },
-    /// A browse poll's answer (Scouter `refreshBrowse`): the fresh listings of the expanded folders that could be
+    /// A browse poll's answer: the fresh listings of the expanded folders that could be
     /// listed, the marks, the branch (`None` outside a repository), and the check of the open document. `chain` is set
     /// for a timed poll, which schedules the next.
     BrowsePolled {
@@ -182,18 +182,18 @@ pub fn spawn(proxy: &AppProxy, work: impl FnOnce() -> Event + Send + 'static) {
 
 /// How often a running command is checked for its exit, for an overflow, and for the timeout.
 const POLL: Duration = Duration::from_millis(5);
-/// The status Bun reports for a process ended by SIGTERM, which is how Scouter's timeout ends git (`src/diff/git.ts:59`).
+/// The status a shell reports for a command ended by SIGTERM (128 plus 15), which is how a timed-out command ends.
 const TERMINATED: i32 = 143;
 const NO_OUTPUT: &str = "Command output could not be read.";
-/// What one git call printed: its text, and whether the cap cut it (`src/diff/git.ts:76`).
+/// What one git call printed: its text, and whether the cap cut it.
 struct Output {
     text: String,
     truncated: bool,
 }
 
 /// Runs `command` and collects its stdout up to `limit` bytes. The command is killed when it writes past the limit or
-/// runs past `timeout`. Past the limit, a `partial` run keeps the bytes it read; any other run is cut and has no text
-/// (`src/diff/git.ts:47-107`). An error names the program as it was spawned (`git`, `/usr/bin/open`).
+/// runs past `timeout`. Past the limit, a `partial` run keeps the bytes it read; any other run is cut and has no text.
+/// An error names the program as it was spawned (`git`, `/usr/bin/open`).
 fn capture(mut command: Command, limit: usize, partial: bool, timeout: Duration) -> Result<Output, String> {
     let program = command.get_program().to_string_lossy().into_owned();
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());

@@ -168,7 +168,7 @@ fn both_marks_show_when_a_change_is_staged_and_then_edited() {
 #[test]
 fn a_conflicted_file_is_listed_as_git_reports_it_against_the_base() {
     // `git diff <base> --name-status` reports a conflicted file as modified; the `U` letter does not come from this
-    // command, so Scouter's and fmc's lists show it as `M`.
+    // command, so the list shows it as `M`.
     let dir = conflicted();
     let set = Repository::open(dir.path()).unwrap().changes().unwrap();
     assert_eq!(kinds(&set.changes), [pair("Hogwarts.md", ChangeKind::Modified)]);
@@ -306,7 +306,7 @@ fn the_stacked_diff_stops_at_four_mebibytes_and_the_rest_is_not_shown() {
 }
 
 #[test]
-fn a_timed_out_command_ends_with_scouters_status() {
+fn a_timed_out_command_ends_with_status_143() {
     let mut sleep = Command::new("sleep");
     sleep.arg("5");
     let error = capture(sleep, LIST_LIMIT, false, Duration::from_millis(200)).err();

@@ -1,18 +1,18 @@
-//! Image files (Scouter `src/core/files.ts:7-15`, `readImage`, and `src/reader/image-view.ts`): the extensions that
+//! Image files: the extensions that
 //! open as images, the size cap, and the messages for a refused image.
 
 use std::path::Path;
 
-/// Scouter reads an image only by these extensions, case-insensitively (`src/core/files.ts:9`).
+/// An image is read only by these extensions, case-insensitively.
 const EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp"];
 
-/// Larger images are refused before they are read (`src/core/files.ts:7`).
+/// Larger images are refused before they are read.
 pub const MAX_BYTES: u64 = 10 * 1024 * 1024;
 
 pub const TOO_LARGE: &str = "Image is too large (limit: 10 MiB).";
 pub const UNREADABLE: &str = "This image could not be read.";
 
-/// The size and format of an image, from its header. The format names are the ones Scouter's decoder reports.
+/// The size and format of an image, from its header. The format names are the ones the image decoder reports.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Info {
     pub width: u32,

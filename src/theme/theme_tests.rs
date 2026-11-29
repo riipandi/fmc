@@ -71,9 +71,9 @@ fn design_md_lists_the_same_colors() {
     }
 }
 
-/// Every palette the app can show: Scouter's pair, and each bundled theme.
+/// Every palette the app can show: the built-in pair, and each bundled theme.
 fn shown_palettes() -> Vec<(String, Palette)> {
-    let mut palettes = vec![("scouter dark".to_string(), DARK), ("scouter light".to_string(), LIGHT)];
+    let mut palettes = vec![("default dark".to_string(), DARK), ("default light".to_string(), LIGHT)];
     palettes.extend(catalog::bundled().into_iter().map(|theme| (theme.id, theme.palette)));
     palettes
 }
@@ -166,7 +166,7 @@ fn shortfalls(palette: &Palette) -> Vec<&'static str> {
 }
 
 #[test]
-fn text_is_readable_in_the_scouter_pair_and_every_bundled_theme() {
+fn text_is_readable_in_the_default_pair_and_every_bundled_theme() {
     for (name, palette) in shown_palettes() {
         let expected: Vec<&str> = SHORT.iter().filter(|(id, _)| *id == name).map(|(_, pair)| *pair).collect();
         assert_eq!(shortfalls(&palette), expected, "{name}");
@@ -220,8 +220,8 @@ fn only_a_different_reading_is_reported() {
 }
 
 #[test]
-fn tint_matches_scouter_output() {
-    // Values printed by Scouter's tintedBackground for the same inputs.
+fn tint_of_a_dark_and_a_light_background_is_pinned() {
+    // Pinned so that a change to the tint's arithmetic shows here.
     assert_eq!(&*tinted_background("#1e1e2e"), "#242433");
     assert_eq!(&*tinted_background("#eff1f5"), "#e9ebef");
 }

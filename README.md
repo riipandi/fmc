@@ -14,7 +14,7 @@
 
 A fast file viewer and manager for the terminal. Browse a folder, read code with syntax highlighting, preview Markdown with its diagrams and images, find files and text, review what git reports as changed, and create, rename, copy, move, or delete files without leaving the keyboard.
 
-fmc was originally ported from [Scouter](https://github.com/indrazm/scouter). It adds file operations, a settings page and themes, more languages, pictures in the Markdown preview, opening files in other apps, and support for Linux. [Differences from Scouter](docs/parity.md) lists each change.
+fmc was originally ported from [Scouter](https://github.com/indrazm/scouter). It adds file operations, a settings page and themes, more languages, pictures in the Markdown preview, opening files in other apps, and support for Linux. [Where fmc comes from](docs/origins.md) tells the origin story.
 
 It runs on macOS (Apple silicon and Intel) and Linux (x86_64 and aarch64).
 
@@ -86,7 +86,7 @@ Quit with `Ctrl+q` or `:q`.
 
 ## Documentation
 
-[docs/index.md](docs/index.md) is the starting point: installing, everyday use, every key, configuration and themes, the command line, the differences from Scouter, and development.
+[docs/index.md](docs/index.md) is the starting point: installing, everyday use, every key, configuration and themes, the command line, where fmc comes from, and development.
 
 ## Contributions
 

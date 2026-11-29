@@ -1,4 +1,4 @@
-//! The browse poll (Scouter `refreshBrowse`, `src/app/app.ts:579-611`): one job on a worker re-lists the expanded
+//! The browse poll: one job on a worker re-lists the expanded
 //! folders, reads the git marks, and checks the open text document. The app applies its `Event::BrowsePolled`.
 
 use std::path::PathBuf;
@@ -17,7 +17,7 @@ pub fn browse(
     document: Option<(PathBuf, String)>,
 ) {
     spawn(proxy, move || {
-        // A folder that cannot be listed keeps its rows, as Scouter's `refresh` returns false for it.
+        // A folder that cannot be listed is left out of the answer, so the tree keeps the rows it already shows.
         let folders = folders
             .into_iter()
             .filter_map(|(path, parents)| fs::list(&path, &parents).ok().map(|entries| (path, entries)))

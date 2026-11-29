@@ -61,7 +61,7 @@ fn a_header_names_the_file_with_its_index_mark_and_folder() {
         text(&header_title(&change("README.md", ChangeKind::Untracked), false, false, &DARK)),
         "  ▾ ? README.md"
     );
-    // A folded file shows the closed chevron (Scouter `headerTitleContent`, `folded ? "▸ " : "▾ "`).
+    // A folded file shows the closed chevron.
     assert_eq!(text(&header_title(&change("README.md", ChangeKind::Untracked), false, true, &DARK)), "  ▸ ? README.md");
 }
 
@@ -87,7 +87,7 @@ fn a_list_row_has_the_selection_bar_the_letter_and_the_mark() {
 }
 
 #[test]
-fn the_empty_state_and_the_truncation_note_read_as_scouter_writes_them() {
+fn the_empty_state_and_the_truncation_note_read_as_written() {
     assert_eq!(empty_message(true), ("No changes", "The working tree matches HEAD.".into()));
     assert_eq!(empty_message(false), ("No changes", "The working tree matches an empty repository.".into()));
     assert_eq!(truncated_note(1000), "Only the first 1,000 changes are listed.");

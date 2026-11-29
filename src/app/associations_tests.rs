@@ -1,5 +1,5 @@
 //! `file_associations` in the reader: an association decides how a file is highlighted and whether
-//! `m` renders it as Markdown, and a file with no association keeps Scouter's lookup.
+//! `m` renders it as Markdown, and a file with no association keeps the default lookup.
 
 use std::cell::RefCell;
 use std::path::PathBuf;

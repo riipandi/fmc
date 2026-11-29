@@ -1,11 +1,11 @@
-//! The stacked diff's facts (Scouter `src/diff/diff-blocks.ts`): the line-number width every block shares, the totals
+//! The stacked diff's facts: the line-number width every block shares, the totals
 //! the footer shows, the hunk at a scroll row, and the block at one. Pure: the view measures the rows and passes them in.
 
 use unicode_width::UnicodeWidthStr;
 
 use super::{FilePatch, Patch};
 
-/// The width of the line numbers every block shares (Scouter `maxGutterDigits`, `src/diff/diff-blocks.ts:55-70`): the
+/// The width of the line numbers every block shares: the
 /// digits of the highest line a hunk header reaches, and at least two. One width for all blocks keeps their code aligned.
 pub fn gutter_digits(files: &[FilePatch]) -> usize {
     let mut highest = 1;
@@ -20,7 +20,7 @@ pub fn gutter_digits(files: &[FilePatch]) -> usize {
     highest.to_string().len().max(2)
 }
 
-/// The lines added and removed and the hunks, over the text patches (Scouter `totals`, `src/diff/diff-blocks.ts:182-205`).
+/// The lines added and removed and the hunks, over the text patches.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Totals {
     pub added: usize,
@@ -28,7 +28,7 @@ pub struct Totals {
     pub hunks: usize,
 }
 
-/// `None` when no file has text to count, as Scouter's footer shows no counts then.
+/// `None` when no file has text to count, since the footer shows no counts then.
 pub fn totals(files: &[FilePatch]) -> Option<Totals> {
     let mut totals = Totals::default();
     let mut any_text = false;
@@ -43,7 +43,7 @@ pub fn totals(files: &[FilePatch]) -> Option<Totals> {
     any_text.then_some(totals)
 }
 
-/// The hunk at scroll row `top` (Scouter `currentHunkIndex`, `src/diff/diff-blocks.ts:572-591`): one more than the index
+/// The hunk at scroll row `top`: one more than the index
 /// of the last hunk that starts at or above `top`, or the first while the view is above them all. `rows` are the
 /// hunks' rows in the stack, in order; `None` when there are no hunks.
 pub fn active_hunk(rows: &[usize], top: usize) -> Option<usize> {
@@ -53,7 +53,7 @@ pub fn active_hunk(rows: &[usize], top: usize) -> Option<usize> {
     Some(rows.iter().rposition(|&row| row <= top).unwrap_or(0) + 1)
 }
 
-/// The block at scroll row `top` (Scouter `followScroll`, `src/diff/diff-blocks.ts:382-386`): the last block whose top is
+/// The block at scroll row `top`: the last block whose top is
 /// at or above the row, or the first block. `tops` are the blocks' rows in the stack, in order.
 pub fn block_at(tops: &[usize], top: usize) -> Option<usize> {
     if tops.is_empty() {
@@ -62,14 +62,13 @@ pub fn block_at(tops: &[usize], top: usize) -> Option<usize> {
     Some(tops.iter().rposition(|&block_top| block_top <= top).unwrap_or(0))
 }
 
-/// The new-file line each hunk of `text` starts at, in order, and at least line 1 (Scouter `hunkStartLines`,
-/// `src/diff/diff-blocks.ts`, the `@@ -a[,b] +c` regex).
+/// The new-file line each hunk of `text` starts at, in order, and at least line 1.
 pub fn hunk_starts(text: &str) -> Vec<usize> {
     text.lines().filter_map(|line| hunk_header(line).map(|(_, _, new_start, _)| new_start.max(1) as usize)).collect()
 }
 
-/// The line numbers a hunk header's ranges reach: the first line past the old range and past the new one (Scouter's
-/// `maxGutterDigits` regex, `@@ -a[,b] +c[,d] @@`, with a missing count as 1).
+/// The line numbers a hunk header's ranges reach: the first line past the old range and past the new one. A missing
+/// count is 1.
 fn hunk_ends(line: &str) -> Option<(u64, u64)> {
     let (old_start, old_count, new_start, new_count) = hunk_header(line)?;
     Some((old_start + old_count, new_start + new_count))

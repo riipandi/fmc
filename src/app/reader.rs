@@ -1,5 +1,4 @@
-//! The reader on the UI thread: what is shown, the file open that shows it, and the header and footer facts (Scouter
-//! `src/app/app.ts` `showDocument`, `src/app/chrome.ts` `viewerHeaderFor`, `viewerBadgesFor`).
+//! The reader on the UI thread: what is shown, the file open that shows it, and the header and footer facts.
 
 use std::path::{Path, PathBuf};
 
@@ -81,7 +80,7 @@ impl Shown {
         matches!(self, Self::Keys { .. })
     }
 
-    /// Whether the reader holds a document the keys can reach (Scouter `hasDocument`): text, the key page, or an image.
+    /// Whether the reader holds a document the keys can reach: text, the key page, or an image.
     pub fn has_document(&self) -> bool {
         matches!(self, Self::Text { .. } | Self::Keys { .. } | Self::Image { .. } | Self::Hex(_))
     }
@@ -104,15 +103,15 @@ impl Shown {
         }
     }
 
-    /// Whether the rendered Markdown view shows (Scouter `previewing`).
+    /// Whether the rendered Markdown view shows.
     pub fn previewing(&self) -> bool {
         matches!(self.text(), Some((_, _, Some(view))) if view.is_rendered())
     }
 }
 
 /// Reveals a file the worker read: it is selected. A file that left the tree while the read ran is dropped.
-/// The reader takes focus only for the startup file, which Scouter opens with the reader focused; a binary keeps
-/// the list, as Scouter's `showBinary` does.
+/// The reader takes focus only for the startup file, which opens with the reader focused; a binary keeps the list,
+/// since the reader has no text to show.
 fn reveal(m: &mut Model, path: &Path, focus_reader: bool) -> bool {
     let startup = std::mem::take(&mut m.focus_reader_on_open);
     if m.browser.tree.entry(path).is_none() {
@@ -179,7 +178,7 @@ fn show_document(m: &mut Model, ui: &Ui, path: &Path, document: Document, stamp:
     super::find::arrive(m, path);
 }
 
-/// A poll's answer for the open text document at `path` (Scouter `refreshDocument`): a changed file replaces the text
+/// A poll's answer for the open text document at `path`: a changed file replaces the text
 /// in place and keeps the scroll; a missing one keeps its text and says so, and is not polled again.
 pub fn reread(m: &mut Model, ui: &Ui, path: &Path, result: Reread) {
     let Shown::Text { path: shown, document, stamp, .. } = &mut m.shown else { return };
@@ -207,7 +206,7 @@ pub fn reread(m: &mut Model, ui: &Ui, path: &Path, result: Reread) {
     }
 }
 
-/// A shown file starts at its top, as Scouter's `revealViewer` does; a jump opens at the row it was left at. The row is
+/// A shown file starts at its top; a jump opens at the row it was left at. The row is
 /// set from the paint too: a view that is still laid out for the last document takes no scroll, so a scroll set now
 /// would clamp to the rows drawn before.
 fn reset_scroll(m: &mut Model, ui: &Ui, path: &Path) {
@@ -235,7 +234,7 @@ pub fn show_picture(m: &mut Model, ui: &Ui, path: &Path, info: image::Info, byte
     reset_scroll(m, ui, path);
 }
 
-/// Shows a binary file's notice. Focus stays on the list, as in Scouter; the compact tier opens the reader page for the
+/// Shows a binary file's notice. Focus stays on the list; the compact tier opens the reader page for the
 /// notice instead, since a list tap there would otherwise show nothing.
 pub fn show_binary(m: &mut Model, path: &Path, size: u64, refusal: Refusal) {
     if !reveal(m, path, false) {
@@ -262,7 +261,7 @@ pub fn open_as_text(m: &mut Model) {
     });
 }
 
-/// The place the reader is at, for the jump history (Scouter `here`): a text's row, and the top of an image or binary.
+/// The place the reader is at, for the jump history: a text's row, and the top of an image or binary.
 /// The key page is not a place.
 pub fn here(m: &Model) -> Option<Jump> {
     match &m.shown {
@@ -273,8 +272,7 @@ pub fn here(m: &Model) -> Option<Jump> {
     }
 }
 
-/// `m`: switches a Markdown document, or the key page, between its rendered view and its source (Scouter
-/// `toggleMarkdownSource`).
+/// `m`: switches a Markdown document, or the key page, between its rendered view and its source.
 pub fn toggle_markdown(m: &mut Model) {
     match &mut m.shown {
         Shown::Text { markdown: Some(view), .. } | Shown::Keys { markdown: view, .. } => *view = view.toggled(),
@@ -305,7 +303,7 @@ pub fn toggle_keys(m: &mut Model, ui: &Ui) {
 }
 
 /// `q`: closes the document, so the welcome screen returns and focus goes to the tree; the file's row stays selected
-/// (Scouter's `q` quits; here `Ctrl+q` quits). On the key page it puts back what the page replaced, as `?` does.
+/// (`q` closes here; quitting is `Ctrl+q`.) On the key page it puts back what the page replaced, as `?` does.
 pub fn close(m: &mut Model, ui: &Ui) {
     if m.shown.shows_keys() {
         return close_keys(m, ui);
@@ -334,12 +332,12 @@ pub fn close_keys(m: &mut Model, ui: &Ui) {
     ui.viewer.scroll_to(left, top);
 }
 
-/// A key the rendered view refuses: the footer says which key shows the source (Scouter `showMessage`, not an error).
+/// A key the rendered view refuses: the footer says which key shows the source, as a notice and not an error.
 pub fn refuse(m: &mut Model, text: &str) {
     m.message = Some(Message { text: text.into(), error: false });
 }
 
-/// The title and the dim parent folder of a path under `root` (Scouter `titleParts`).
+/// The title and the dim parent folder of a path under `root`.
 pub fn title_parts(root: &Path, path: &Path) -> (String, Option<String>) {
     let title = display_label(&path.file_name().unwrap_or_default().to_string_lossy());
     let Ok(rest) = path.strip_prefix(root) else { return (title, None) };
@@ -347,7 +345,7 @@ pub fn title_parts(root: &Path, path: &Path) -> (String, Option<String>) {
     (title, folder.map(|folder| format!("{}/", display_label(&folder.to_string_lossy()))))
 }
 
-/// The viewer header's badges for what is shown (Scouter `viewerBadgesFor`): the read-only mark, the rendered view,
+/// The viewer header's badges for what is shown: the read-only mark, the rendered view,
 /// the image or binary kind, then the cap.
 pub fn badges(shown: &Shown, wrap: bool) -> Vec<Badge> {
     let mut badges = vec![Badge::quiet("read-only")];
@@ -366,7 +364,7 @@ pub fn badges(shown: &Shown, wrap: bool) -> Vec<Badge> {
     {
         badges.push(Badge { text: "first 1 MiB".into(), kind: BadgeKind::Pill });
     }
-    // Wrapping has no effect on the rendered view, and the image and binary have no text (Scouter `viewerBadgesFor`).
+    // Wrapping has no effect on the rendered view, and the image and binary have no text.
     if wrap && shown.text().is_some() && !shown.previewing() {
         badges.push(Badge { text: "wrap".into(), kind: BadgeKind::Pill });
     }
@@ -385,8 +383,8 @@ pub fn content_rows(shown: &Shown, rendered_rows: usize, text_rows: usize) -> us
     }
 }
 
-/// The footer's facts for what is shown (Scouter `documentInfo`, `setDocument`), and its scroll position in a
-/// viewport of `viewport` rows. A binary has no position: Scouter's stale `All` is not copied.
+/// The footer's facts for what is shown, and its scroll position in a viewport of `viewport` rows. A binary has no
+/// position, so the footer shows none.
 pub fn footer_facts(
     shown: &Shown,
     viewport: usize,

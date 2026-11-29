@@ -1,5 +1,5 @@
-//! Keys: the parser that turns presses into actions, and the key list shown by `--help` and the `?` key page (Scouter
-//! `src/core/keymap.ts`). Tests check that every key the list documents is one the parser binds.
+//! Keys: the parser that turns presses into actions, and the key list shown by `--help` and the `?` key page. Tests
+//! check that every key the list documents is one the parser binds.
 
 mod bindings;
 pub mod keymap;
@@ -24,7 +24,7 @@ pub struct Key<'a> {
 }
 
 impl Key<'_> {
-    /// No Ctrl and no Alt (Scouter `isPlain`); Shift may be set. Cmd does not count, so a Cmd key takes the path of
+    /// No Ctrl and no Alt; Shift may be set. Cmd does not count, so a Cmd key takes the path of
     /// the same key without it unless a rule names `cmd`.
     pub fn plain(&self) -> bool {
         !self.ctrl && !self.alt

@@ -1,4 +1,4 @@
-//! In-file search (Scouter `src/reader/document-search.ts`, `src/reader/match-style.ts`): a query matches the whole lines
+//! In-file search: a query matches the whole lines
 //! that contain it, ignoring case; `n` and `N` step through those lines and wrap; every occurrence is marked, up to
 //! 2000. Lines are zero-based.
 
@@ -7,7 +7,7 @@ use std::ops::Range;
 use super::rendered_search::Hit;
 use crate::line_edit::Line;
 
-/// Scouter marks at most this many occurrences in a file (`src/reader/match-style.ts:11`).
+/// The most occurrences a file marks; the cap bounds the marks drawn for a huge file.
 pub const MAX_MARKS: usize = 2000;
 
 /// The search in progress: the query and its caret, the hits it has in the view, the hit the view is on, and whether
@@ -25,7 +25,7 @@ pub struct Search {
 }
 
 impl Search {
-    /// A search that opens its prompt with an empty query (Scouter `start`).
+    /// A search that opens its prompt with an empty query.
     pub fn start() -> Self {
         Self { editing: true, ..Self::default() }
     }
@@ -64,7 +64,7 @@ impl Search {
         self.at = self.at.min(self.marks.len().saturating_sub(1));
     }
 
-    /// The footer's text for the search (Scouter `show`): the query and the hit count.
+    /// The footer's text for the search: the query and the hit count.
     pub fn message(&self) -> String {
         format!("/{}{}", self.query.text(), self.count_text())
     }
@@ -78,7 +78,7 @@ impl Search {
         }
     }
 
-    /// Finds the hits of the query again, and moves to the first hit at or below `top` (Scouter `type`). The caller has
+    /// Finds the hits of the query again, and moves to the first hit at or below `top`. The caller has
     /// edited the query. Returns the line to show.
     pub fn retype(&mut self, text: &str, top: usize) -> Option<usize> {
         self.lines = matching_lines(text, self.query.text());
@@ -86,7 +86,7 @@ impl Search {
         self.current_line()
     }
 
-    /// Steps to the next or previous hit, wrapping (Scouter `step`). Returns the line to show.
+    /// Steps to the next or previous hit, wrapping. Returns the line to show.
     pub fn step(&mut self, forward: bool) -> Option<usize> {
         let count = self.hit_count();
         if count > 0 {
@@ -95,14 +95,14 @@ impl Search {
         self.current_line()
     }
 
-    /// The search a kept hit starts with (Scouter `seed`): the query's hits in `text`, with the view on the hit at `line`.
+    /// The search a kept hit starts with: the query's hits in `text`, with the view on the hit at `line`.
     pub fn seed(text: &str, query: &str, line: usize) -> Self {
         let lines = matching_lines(text, query);
         let at = lines.iter().position(|&hit| hit == line).unwrap_or(0);
         Self { query: Line::with_text(query), lines, at, ..Self::default() }
     }
 
-    /// Recomputes the hits for a text that changed or was shown (Scouter `refresh`), keeping the hit in range.
+    /// Recomputes the hits for a text that changed or was shown, keeping the hit in range.
     pub fn refresh(&mut self, text: &str) {
         self.lines = matching_lines(text, self.query.text());
         self.at = self.at.min(self.lines.len().saturating_sub(1));
@@ -123,7 +123,7 @@ pub fn matching_lines(text: &str, query: &str) -> Vec<usize> {
 }
 
 /// The byte ranges of every occurrence of `query` in `text`, ignoring case, up to [`MAX_MARKS`]. Lowercasing that
-/// changes the text's length marks nothing, as Scouter's does.
+/// changes the text's length marks nothing, since the offsets would no longer match the original.
 pub fn match_ranges(text: &str, query: &str) -> Vec<Range<usize>> {
     let lower = text.to_lowercase();
     let needle = query.to_lowercase();

@@ -1,4 +1,4 @@
-//! Turns an OpenTUI key event into the core's `Key`, named the way OpenTUI Core names keys (Scouter reads those).
+//! Turns an OpenTUI key event into the core's `Key`, named the way OpenTUI Core names keys.
 
 use opentui::input::KeyEventKind;
 use opentui::prelude::*;

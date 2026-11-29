@@ -1,4 +1,4 @@
-//! The file tree's rows and scrollbar (Scouter `src/explorer/explorer.ts` `paintRow`, `src/ui/styled.ts` scrollbar).
+//! The file tree's rows and scrollbar.
 //! The row text comes from `row_segments` and the thumb from `thumb`; both are pure, so tests run without a terminal.
 
 use std::path::{Path, PathBuf};
@@ -17,7 +17,7 @@ use super::styled::{Seg, color, content};
 /// The screen row the list starts on, in every tier: the panel's top border and the two header rows.
 pub const LIST_TOP: u16 = 3;
 
-/// One row's text: the selection bar, depth guides, folder marker, icon, and name (Scouter `paintRow`). A cut row is
+/// One row's text: the selection bar, depth guides, folder marker, icon, and name. A cut row is
 /// muted until its paste or Esc, even when it is selected, so the cut stays visible. A marked row
 /// takes a `✓` in the bar's cell; its background still shows the selection.
 pub fn row_segments(
@@ -114,8 +114,7 @@ fn run_seg(text: &str, marked: bool, fg: Hex, p: &Palette) -> Seg {
     if marked { Seg::new(display_label(text), p.accent_soft).bold() } else { Seg::new(display_label(text), fg) }
 }
 
-/// A text hit's row: the file's name and line, the snippet with the match in accent, and the folder dimmed at the end
-/// (Scouter `matchContent`).
+/// A text hit's row: the file's name and line, the snippet with the match in accent, and the folder dimmed at the end.
 fn hit_segments(entry: &Entry, line: usize, snippet: &Snippet, selected: bool, p: &Palette) -> Vec<Seg> {
     let (folder, name) = match entry.name.rsplit_once('/') {
         Some((folder, name)) => (Some(folder), name),
@@ -135,7 +134,7 @@ fn hit_segments(entry: &Entry, line: usize, snippet: &Snippet, selected: bool, p
     segments
 }
 
-/// The Nerd Font glyph for a row (Scouter `src/explorer/explorer.ts:32-54`, `:264-270`).
+/// The Nerd Font glyph for a row: a folder's open or closed icon, a link's, or one by the file's extension.
 fn icon(entry: &Entry, folder: bool, expanded: bool) -> &'static str {
     if folder {
         return if expanded { "\u{f07c}" } else { "\u{f07b}" };
@@ -161,7 +160,7 @@ fn icon(entry: &Entry, folder: bool, expanded: bool) -> &'static str {
     }
 }
 
-/// The icon's color (Scouter `iconColor`, `src/explorer/explorer.ts:56-91`).
+/// The icon's color: a folder's, a link's, or one by the file's extension.
 fn icon_color(entry: &Entry, folder: bool, p: &Palette) -> Hex {
     if folder {
         return p.folder;
@@ -184,8 +183,7 @@ fn extension(entry: &Entry) -> String {
     entry.path.extension().map_or_else(String::new, |ext| ext.to_string_lossy().to_lowercase())
 }
 
-/// The scrollbar thumb for each of `height` rows, in half-block glyphs (Scouter `renderScrollbar`,
-/// `src/ui/styled.ts:28-51`). Nothing is drawn when the list fits.
+/// The scrollbar thumb for each of `height` rows, in half-block glyphs. Nothing is drawn when the list fits.
 pub fn thumb(total: usize, viewport: usize, top: usize, height: usize) -> Vec<Option<&'static str>> {
     if height == 0 || total <= viewport {
         return vec![None; height];
@@ -282,13 +280,13 @@ impl TreeView {
         root: &Path,
         cut: Option<&[PathBuf]>,
     ) {
-        // The finder's rows need no listed root; the tree does (Scouter draws nothing before the root lists).
+        // The finder's rows come from a flat search and need no listed root; the tree draws nothing until it lists.
         let lines = if browser.is_flat() || browser.tree.is_listed(root) {
             self.lines(browser, marks, p, root, tier(app.size().0) != Tier::Wide, cut)
         } else {
             Vec::new()
         };
-        // The thumb column exists only while the list scrolls; a hidden widget takes no space (Scouter's scrollbar).
+        // The thumb column exists only while the list scrolls; a hidden widget takes no space.
         self.bar.visible(browser.row_count() > browser.height());
         scrollbar::sync(&self.track, browser.row_count(), browser.height(), browser.top());
         while self.views.len() < lines.len() {

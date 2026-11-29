@@ -1,4 +1,4 @@
-//! The fixed noise list and the tree's sort order (Scouter `src/core/files.ts:34`, `:50-56`).
+//! The fixed noise list and the tree's sort order.
 
 use std::sync::OnceLock;
 
@@ -7,7 +7,7 @@ use icu_collator::{CollatorBorrowed, CollatorPreferences};
 
 use super::{Entry, Kind};
 
-/// Entries the tree never lists. Not configurable in Scouter.
+/// Entries the tree never lists. The list is fixed, not configurable.
 const NOISE: [&str; 7] = [".git", ".hg", ".svn", ".DS_Store", ".AppleDouble", "Thumbs.db", "desktop.ini"];
 
 pub fn is_noise(name: &str) -> bool {
@@ -25,7 +25,7 @@ fn collator() -> &'static CollatorBorrowed<'static> {
     })
 }
 
-/// Folders first, then names in collation order (Scouter `readDirectory`).
+/// Folders first, then names in collation order.
 pub fn sort_entries(entries: &mut [Entry]) {
     entries.sort_by(|left, right| {
         let folders = (right.kind == Kind::Directory).cmp(&(left.kind == Kind::Directory));

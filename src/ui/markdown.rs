@@ -1,7 +1,7 @@
-//! The rendered Markdown view (Scouter `src/reader/code-view.ts`, the `MarkdownRenderable` of `preview`): OpenTUI's
-//! Markdown widget with the syntax styles of the palette, the text colour, and two cells of padding on each side.
-//! Mermaid fences are drawn as diagrams (`ui/mermaid.rs`); Scouter draws them as code. Search marks (`ui/markdown_search.rs`)
-//! go through the inline hook and the code renderers, which the view registers once and rebuilds for each change.
+//! The rendered Markdown view: OpenTUI's Markdown widget with the syntax styles of the palette, the text colour, and
+//! two cells of padding on each side. Mermaid fences are drawn as diagrams (`ui/mermaid.rs`), not as code. Search marks
+//! (`ui/markdown_search.rs`) go through the inline hook and the code renderers, which the view registers once and
+//! rebuilds for each change.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -92,8 +92,8 @@ impl MarkdownView {
         self.doc.clone()
     }
 
-    /// Scouter's prose takes the syntax styles (`scopeStyles`); the colours are the fallbacks for scopes the theme
-    /// leaves out, which Core draws in the text colour. Inline and block code have no background there.
+    /// The prose takes the syntax styles; the colours are the fallbacks for scopes the theme leaves out, which Core
+    /// draws in the text colour. Inline and block code have no background there.
     pub fn restyle(&self, p: &Palette, dark: bool) {
         self.dark.set(dark);
         let text = color(p.text);

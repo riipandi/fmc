@@ -1,5 +1,4 @@
-//! Filesystem reads for the tree and the reader (Scouter `src/core/files.ts` `readDirectory` and `readDocument`,
-//! `src/explorer/file-tree.ts` `rejectLinkLoop`). Pure in shape: a path in, values out.
+//! Filesystem reads for the tree and the reader. Pure in shape: a path in, values out.
 
 use std::fs::{self, File};
 use std::io::{self, Read};
@@ -37,9 +36,9 @@ pub enum Opened {
     },
 }
 
-/// Opens an entry as Scouter's `openPath` does: it follows a link and asks whether the target is a folder
-/// (`src/app/app.ts:317-318`). A link to a folder lists it; an image extension reads an image; any other regular
-/// file is read as text, and one the reader refuses (binary, or not UTF-8) is reported by its size and why.
+/// Opens an entry. It follows a link and asks whether the target is a folder. A link to a folder lists it; an image
+/// extension reads an image; any other regular file is read as text, and one the reader refuses (binary, or not UTF-8)
+/// is reported by its size and why.
 pub fn open(path: &Path, loop_parents: &[PathBuf]) -> Result<Opened, String> {
     let metadata = fs::metadata(path).map_err(|error| describe(&error, "stat", Some(path)))?;
     if metadata.is_dir() {
@@ -55,13 +54,13 @@ pub fn open(path: &Path, loop_parents: &[PathBuf]) -> Result<Opened, String> {
     read(path, &metadata)
 }
 
-/// A file's stamp: its modification time and size, which change when its text does (Scouter `formatFileStamp`).
+/// A file's stamp: its modification time and size, which change when its text does.
 pub fn stamp(metadata: &fs::Metadata) -> String {
     let modified = metadata.modified().ok().and_then(|time| time.duration_since(SystemTime::UNIX_EPOCH).ok());
     format!("{}:{}", modified.map_or(0, |time| time.as_nanos()), metadata.len())
 }
 
-/// What a poll found of an open text document (Scouter `refreshDocument`).
+/// What a poll found of an open text document.
 #[derive(Clone, Debug)]
 pub enum Reread {
     /// The file is gone (or cannot be stat'ed): the reader keeps its content and says so.
@@ -72,8 +71,7 @@ pub enum Reread {
     Unchanged,
 }
 
-/// Checks the open text document shown with `shown` as its stamp: a changed file is read again (Scouter
-/// `refreshDocument`, `src/app/reader-pane.ts:173-201`).
+/// Checks the open text document shown with `shown` as its stamp: a changed file is read again.
 pub fn reread(path: &Path, shown: &str) -> Reread {
     let Ok(metadata) = fs::metadata(path) else { return Reread::Missing };
     if stamp(&metadata) == shown {
@@ -85,7 +83,7 @@ pub fn reread(path: &Path, shown: &str) -> Reread {
     }
 }
 
-/// Reads a text document. Like Scouter, it reads one byte past the cap, so the cut can be told from a file that
+/// Reads a text document. It reads one byte past the cap, so the cut can be told from a file that
 /// ends at it.
 fn read(path: &Path, metadata: &fs::Metadata) -> Result<Opened, String> {
     match document::decode(&read_capped(path)?) {
@@ -114,7 +112,7 @@ pub fn open_lossy(path: &Path) -> Result<Opened, String> {
 }
 
 /// Reads an image up to the cap and reads its header. A format the decoder does not report, or a header it cannot
-/// parse, is unreadable (`src/reader/image-view.ts:5-12`).
+/// parse, is unreadable.
 fn read_image(path: &Path, metadata: &fs::Metadata) -> Result<Opened, String> {
     if !metadata.is_file() {
         return Err("Only regular files can be viewed.".into());
@@ -185,9 +183,8 @@ fn reject_loop(path: &Path, loop_parents: &[PathBuf]) -> Result<(), String> {
     Ok(())
 }
 
-/// The I/O error as Node words it, which Scouter shows as is (`src/core/files.ts:describeError`):
-/// `ENOENT: no such file or directory, scandir '<path>'`. A read has no path, as in Node. One place for the
-/// wording, so every view that reports a file error reads the same.
+/// The I/O error in Node's wording (`ENOENT: no such file or directory, scandir '<path>'`). A read has no path, as
+/// Node's read errors have none. One place for the wording, so every view that reports a file error reads the same.
 pub fn describe(error: &io::Error, syscall: &str, path: Option<&Path>) -> String {
     let (code, message) = match error.kind() {
         io::ErrorKind::NotFound => ("ENOENT", "no such file or directory"),

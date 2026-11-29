@@ -1,5 +1,4 @@
-//! The file tree's keys and worker events, on the UI thread (Scouter `src/app/app.ts`: `openSelected`,
-//! `collapseSelected`, `goUp`, `reveal`, `openDirectory`, `onExplorerActivate`).
+//! The file tree's keys and worker events, on the UI thread.
 
 use std::path::{Path, PathBuf};
 
@@ -36,8 +35,8 @@ pub fn act(m: &mut Model, action: Action) {
     }
 }
 
-/// Enter: collapse an expanded folder, or open the entry (Scouter `openSelected("toggle")`). A file opens with the
-/// reader focused, as Scouter's `finishShowing` does; a binary keeps the list (`reader::show_binary`).
+/// Enter: collapse an expanded folder, or open the entry. A file opens with the reader focused, since it was opened
+/// to be read; a binary keeps the list (`reader::show_binary`).
 pub fn activate(m: &mut Model) {
     let path = m.browser.selected().to_path_buf();
     if m.browser.tree.is_expanded(&path) {
@@ -130,8 +129,8 @@ fn go_up(m: &mut Model) {
 }
 
 /// Opens an entry: a folder expands, and a file is read; both off the UI thread when they are not in memory. One
-/// open runs at a time: another is refused until it finishes (Scouter `runLoading`).
-/// Opens an entry from the tree, as Scouter's `open`: the place left is recorded for the jump history first.
+/// open runs at a time: another is refused until it finishes.
+/// Opens an entry from the tree; the place left is recorded for the jump history first.
 pub fn open(m: &mut Model, path: PathBuf) {
     m.jumps.leave(reader::here(m));
     open_entry(m, path);
@@ -158,13 +157,13 @@ pub fn open_entry(m: &mut Model, path: PathBuf) {
     }
 }
 
-/// The list takes the focus for a folder just opened, as Scouter `openDirectory` does with no document open.
+/// A folder just opened takes the focus to the list when no document is open, since there is nothing to read.
 fn folder_opened(m: &mut Model) {
     m.focus = Focus::List;
     m.message = None;
 }
 
-/// An error goes to the footer and to the reader's header notice (Scouter `showError`).
+/// An error goes to the footer and to the reader's header notice.
 pub fn show_error(m: &mut Model, text: &str) {
     let text = display_label(text);
     m.message = Some(Message { text: text.clone(), error: true });
@@ -280,8 +279,8 @@ pub fn apply(m: &mut Model, ui: &Ui, event: &Event) {
     }
 }
 
-/// Reveals `target` as Scouter's `reveal` and `revealFolder` do: the folders above it are listed and expanded, the
-/// folder itself too when `expand`, then `target` is selected and opened when `open`.
+/// Reveals `target`: the folders above it are listed and expanded, the folder itself too when `expand`, then `target`
+/// is selected and opened when `open`.
 pub fn reveal(m: &mut Model, target: PathBuf, expand: bool, open: bool) {
     m.pending = Some(Pending { target, expand, open });
     advance(m);

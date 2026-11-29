@@ -152,7 +152,7 @@ fn samples() -> Vec<(String, String)> {
         "docs/configuration.md",
         "docs/development.md",
         "docs/keymaps.md",
-        "docs/parity.md",
+        "docs/origins.md",
     ] {
         out.push((path.to_owned(), std::fs::read_to_string(format!("{root}/{path}")).expect("a sample file")));
     }

@@ -1,6 +1,6 @@
-//! The polls (Scouter `BrowseWatcher` and `DiffScreen.watch`): the browse poll runs for the life of the app, and the
-//! changes poll runs while the changes screen shows its session. A tick starts one job on a worker; the job's answer
-//! schedules the next tick, after a back-off of three times the job's duration (`src/explorer/browse-watcher.ts`).
+//! The polls: the browse poll runs for the life of the app, and the changes poll runs while the changes screen shows
+//! its session. A tick starts one job on a worker; the job's answer schedules the next tick, after a back-off of three
+//! times the job's duration.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -11,7 +11,7 @@ use opentui::prelude::App;
 use super::{Model, Ui, gutter, reader};
 use crate::services;
 
-/// Scouter's poll interval (`src/app/app.ts:43-44`), and its longest wait (`MAX_POLL_MS`).
+/// The shortest wait between polls, and the floor of the back-off.
 pub const POLL: Duration = Duration::from_secs(2);
 const MAX_POLL: Duration = Duration::from_secs(30);
 
@@ -57,7 +57,7 @@ fn fire(app: &App, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>, chain: Chai
 }
 
 fn browse_tick(m: &mut Model) {
-    // Scouter's refresh does nothing on the changes screen or while a file opens; the chain still goes on.
+    // Nothing to refresh on the changes screen or while a file opens; the chain still goes on so polling resumes.
     if m.changes.is_some() || m.loading {
         m.ticks.push(Tick { chain: Chain::Browse, delay: POLL });
         return;
@@ -66,7 +66,7 @@ fn browse_tick(m: &mut Model) {
     browse_now(m, true);
 }
 
-/// Starts a browse poll now: the expanded folders, the marks, and the open text document (Scouter `refreshBrowse`).
+/// Starts a browse poll now: the expanded folders, the marks, and the open text document.
 /// `chain` says whether its answer schedules the next timed poll.
 pub fn browse_now(m: &Model, chain: bool) {
     let root = m.browser.tree.root().to_path_buf();

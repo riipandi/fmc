@@ -14,7 +14,7 @@ fn row<'a>(entry: &'a Entry, depth: usize, folder: bool, expanded: bool) -> Row<
     Row { entry, depth, folder, expanded, hit: None, matched: &[] }
 }
 
-/// A text hit's row on Scouter's line: the name and line, the snippet, and the folder dimmed at the end.
+/// A text hit's row: the name and line, the snippet, and the folder dimmed at the end.
 fn hit_row<'a>(entry: &'a Entry, line: usize, snippet: &'a Snippet) -> Row<'a> {
     Row { entry, depth: 0, folder: false, expanded: false, hit: Some((line, snippet)), matched: &[] }
 }
@@ -24,7 +24,7 @@ fn text(segments: &[Seg]) -> String {
 }
 
 #[test]
-fn a_selected_folder_row_reads_like_scouter() {
+fn a_selected_folder_row_shows_bar_chevron_icon_and_accent_name() {
     let hogwarts = entry("hogwarts", Kind::Directory);
     let segments = row_segments(&row(&hogwarts, 1, true, true), true, false, false, false, false, &DARK);
     assert_eq!(text(&segments), "▎│ ▾ \u{f07c} hogwarts/");
@@ -103,8 +103,8 @@ fn a_click_maps_a_screen_row_to_a_list_line() {
 }
 
 #[test]
-fn a_text_hit_row_reads_name_line_snippet_and_folder_like_scouter() {
-    // The finder's rows carry the path relative to the folder, as Scouter's `relative` does.
+fn a_text_hit_row_reads_name_line_snippet_and_folder() {
+    // The finder's rows carry the path relative to the folder.
     let chapters =
         Entry { name: "notes/chapters.txt".into(), path: "/vault/notes/chapters.txt".into(), kind: Kind::File };
     let snippet = Snippet { before: "Line ".into(), matched: "043".into(), after: ": Teabing".into() };

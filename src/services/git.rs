@@ -1,6 +1,5 @@
-//! Git reads for the changes screen and the tree's marks (Scouter `src/diff/git.ts` and `src/diff/patch.ts`). Git never
-//! reads the repository's own index: a `Repository` keeps a copy and runs every command against it, because `git diff`
-//! rewrites the index it reads. The parsing
+//! Git reads for the changes screen and the tree's marks. Git never reads the repository's own index: a `Repository`
+//! keeps a copy and runs every command against it, because `git diff` rewrites the index it reads. The parsing
 //! and the patch text are in `fmc::diff`.
 
 use std::collections::HashMap;
@@ -22,19 +21,18 @@ use fmc::reader::document::{self, Document};
 use super::fs::describe;
 use super::{Output, capture};
 
-/// Scouter's cap on a git call's output (`src/diff/git.ts:8`).
+/// Caps a git call's output, so one huge listing cannot fill memory.
 const LIST_LIMIT: usize = 8 * 1024 * 1024;
-/// Scouter's time limit for a git call (`src/diff/git.ts:9`).
+/// A git call that runs longer is killed, so a stuck repository cannot hold the changes screen.
 const TIMEOUT: Duration = Duration::from_secs(15);
-/// An index written this recently can hide a same-second change from git's stat check, so its copy is never reused
-/// (`src/diff/git.ts:10`).
+/// An index written this recently can hide a same-second change from git's stat check, so its copy is never reused.
 const RACY_WINDOW: Duration = Duration::from_secs(2);
-/// Scouter's diff options (`src/diff/git.ts:32`).
+/// Plain-text output that fmc parses: no external diff, no textconv filters, no colour, and renames detected.
 const DIFF_OPTIONS: [&str; 4] = ["--no-ext-diff", "--no-textconv", "--no-color", "-M"];
 const NOT_A_REPOSITORY: &str = "Not a git repository.";
 
-/// A repository a worker reads. Each git call holds its queue, so calls on one repository never overlap
-/// (`src/diff/git.ts:141-148`). Dropping it removes the copy of the index.
+/// A repository a worker reads. Each git call holds its queue, so calls on one repository never overlap.
+/// Dropping it removes the copy of the index.
 pub struct Repository {
     root: PathBuf,
     /// The repository's own index, which only the copy in `copy_dir` stands in for.
@@ -66,7 +64,7 @@ fn key(metadata: &fs::Metadata) -> Key {
 
 impl Repository {
     /// The repository that holds `dir`, with a copy directory for its index. Outside one, the error is
-    /// `Not a git repository.` (`src/diff/git.ts:109-127`).
+    /// `Not a git repository.`.
     pub fn open(dir: &Path) -> Result<Self, String> {
         let root = match run(dir, None, &["rev-parse", "--show-toplevel"]) {
             Ok(output) => output.text.trim().to_string(),
@@ -88,17 +86,17 @@ impl Repository {
         })
     }
 
-    /// The repository's root folder, which Scouter names in the empty state's footer.
+    /// The repository's root folder, which the empty state's footer names.
     pub fn root(&self) -> &Path {
         &self.root
     }
 
-    /// Whether the base is `HEAD`, not the empty tree of a repository without commits (Scouter's `base`).
+    /// Whether the base is `HEAD`, not the empty tree of a repository without commits.
     pub fn on_head(&self) -> bool {
         self.queue().base == "HEAD"
     }
 
-    /// The change list against the base of this call (`src/diff/git.ts:204-236`).
+    /// The change list against the base of this call.
     pub fn changes(&self) -> Result<ChangeSet, String> {
         let mut queue = self.queue();
         queue.base = resolve_base(&self.root)?;
@@ -113,7 +111,7 @@ impl Repository {
         Ok(change_set(&statuses.text, &numstat.text, &untracked.text, &staged.text, &unstaged.text, cut))
     }
 
-    /// The marks of the repository, with paths relative to `within` (`src/diff/git.ts:238-260`).
+    /// The marks of the repository, with paths relative to `within`.
     fn listing(&self, within: String) -> Result<Listing, String> {
         let mut queue = self.queue();
         queue.base = resolve_base(&self.root)?;
@@ -131,9 +129,9 @@ impl Repository {
         Ok(Listing { within, changes, ignored })
     }
 
-    /// What the listing shows, as a stamp (Scouter `changesStamp`, `src/diff/git.ts:271-289`): the base, the index's stat,
-    /// and each listed file's stat. An edit to any of them changes the stamp. A deleted file has no stat; an untracked
-    /// file's stat follows a link, as Scouter's does.
+    /// What the listing shows, as a stamp: the base, the index's stat, and each listed file's stat. An edit to any of
+    /// them changes the stamp. A deleted file has no stat; an untracked file's stat follows a link, because the reader
+    /// shows the link's target.
     pub fn stamp(&self, changes: &[Change]) -> String {
         let mut parts = vec![self.queue().base.clone(), stat_of(&self.index, true)];
         for change in changes {
@@ -171,8 +169,8 @@ impl Repository {
         Ok(fmc::diff::signs(&self.patch(&change, 0)?))
     }
 
-    /// One change's patch against the base of the last listing (`src/diff/patch.ts:13-20`). The copy is the one that
-    /// listing made; a patch does not refresh it.
+    /// One change's patch against the base of the last listing. The copy is the one that listing made; a patch does not
+    /// refresh it.
     pub fn patch(&self, change: &Change, context: usize) -> Result<Patch, String> {
         if change.binary {
             return Ok(binary());
@@ -192,7 +190,7 @@ impl Repository {
         Ok(if output.truncated { too_large() } else { from_diff(change, &output.text) })
     }
 
-    /// Every change's patch (`src/diff/patch.ts:22-73`). One whole-tree diff of at most 4 MiB is split by file; the
+    /// Every change's patch. One whole-tree diff of at most 4 MiB is split by file; the
     /// untracked files share a budget of the same size. A file past the budget, or past the cut, is `not_shown`.
     pub fn patches(&self, changes: &[Change], context: usize) -> Result<Vec<FilePatch>, String> {
         let whole = if changes.iter().any(|change| change.kind != ChangeKind::Untracked && !change.binary) {
@@ -241,8 +239,8 @@ impl Repository {
         from_file(&change.path, read_new_file(&self.root.join(&change.path)))
     }
 
-    /// Scouter's `syncIndex` (`src/diff/git.ts:156-198`). A failure leaves no copy, which git reads as an empty index,
-    /// as in Scouter.
+    /// Refreshes the copy of the index. A failure removes the copy, so a stale one is never read; git then reads an
+    /// empty index.
     fn sync(&self, queue: &mut Queue) {
         if refresh_copy(&self.index, &self.copy_index(), &mut queue.stamp).is_err() {
             queue.stamp = None;
@@ -250,7 +248,7 @@ impl Repository {
         }
     }
 
-    /// Runs a command against this repository's copy of the index (Scouter's `runGit` with `indexFile`).
+    /// Runs a command against this repository's copy of the index, never the index git itself uses.
     fn copy_git(&self, args: &[&str]) -> Result<Output, String> {
         run(&self.root, Some(&self.copy_index()), args)
     }
@@ -274,7 +272,7 @@ impl Drop for Repository {
 }
 
 /// The copy directories that stand now. A quit can leave one behind, when a git call is still running on a worker
-/// thread and its `Repository` never drops (Scouter's `process.once("exit")`, `src/diff/git.ts:372-375`).
+/// thread and its `Repository` never drops.
 static COPIES: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
 fn copies() -> MutexGuard<'static, Vec<PathBuf>> {
@@ -290,7 +288,7 @@ pub fn remove_copies() {
 }
 
 /// Git's marks for the repository that holds `dir`, relative to `dir`. `None` when `dir` is outside a repository or the
-/// repository cannot be opened (Scouter's `openRepository(root).catch`, `src/diff/marks.ts:38`).
+/// repository cannot be opened, so a folder git cannot open shows no marks rather than an error.
 pub fn marks(dir: &Path) -> Result<Option<Listing>, String> {
     let Ok(repository) = Repository::open(dir) else { return Ok(None) };
     let root = fs::canonicalize(&repository.root).map_err(|error| error.to_string())?;
@@ -325,7 +323,7 @@ pub fn signs(path: &Path) -> Result<Vec<(u32, Sign)>, String> {
 }
 
 /// `HEAD` when the repository has a commit, else the empty tree, so a repository with no commits lists everything as
-/// added (`src/diff/git.ts:129-139`).
+/// added.
 fn resolve_base(root: &Path) -> Result<String, String> {
     let head =
         run(root, None, &["rev-parse", "--verify", "--quiet", "HEAD"]).map(|output| output.text.trim().to_string());
@@ -373,13 +371,13 @@ fn stat_of(path: &Path, follow: bool) -> String {
     }
 }
 
-/// The arguments followed by Scouter's diff options.
+/// The arguments followed by the plain-text diff options.
 fn diff_args<'a>(head: &[&'a str]) -> Vec<&'a str> {
     head.iter().copied().chain(DIFF_OPTIONS).collect()
 }
 
 /// Copies `source` to `copy` unless the last copy still stands: the index and the copy are unchanged since it was made,
-/// and the index is past the racy window (Scouter `syncIndex`, `src/diff/git.ts:162-179`).
+/// and the index is past the racy window.
 fn refresh_copy(source: &Path, copy: &Path, stamp: &mut Option<Stamp>) -> io::Result<()> {
     let metadata = fs::metadata(source)?;
     let source_key = key(&metadata);
@@ -389,7 +387,7 @@ fn refresh_copy(source: &Path, copy: &Path, stamp: &mut Option<Stamp>) -> io::Re
         return Ok(());
     }
     fs::copy(source, copy)?;
-    // The copy keeps the index's mtime, which git's stat check compares (`src/diff/git.ts:183`). Opened read-only, so an
+    // The copy keeps the index's mtime, which git's stat check compares. Opened read-only, so an
     // index that is itself read-only still gets its time.
     File::open(copy)?.set_modified(modified)?;
     *stamp = Some(Stamp { source: source_key, copy: key(&fs::metadata(copy)?) });
@@ -402,8 +400,7 @@ fn reusable(stamp: Option<Stamp>, source: Key, modified: SystemTime, copy: Optio
     stamp.source == source && settled && copy == Some(stamp.copy)
 }
 
-/// An untracked file as Scouter's `readDocument` reads it: a regular file, at most 1 MiB, and text only
-/// (`src/core/files.ts:90-113`).
+/// An untracked file, read with the reader's rules (a regular file, at most 1 MiB, and text only), so both views agree.
 fn read_new_file(path: &Path) -> Result<Document, String> {
     let metadata = fs::metadata(path).map_err(|error| describe(&error, "open", Some(path)))?;
     if !metadata.is_file() {
@@ -417,7 +414,7 @@ fn read_new_file(path: &Path) -> Result<Document, String> {
     document::decode(&bytes).map_err(|refusal| refusal.message().to_string())
 }
 
-/// Runs git with Scouter's listing cap, and returns its text.
+/// Runs git with the listing cap, and returns its text.
 fn run(dir: &Path, index: Option<&Path>, args: &[&str]) -> Result<Output, String> {
     run_limited(dir, index, args, LIST_LIMIT, false)
 }
@@ -426,8 +423,8 @@ fn run_limited(dir: &Path, index: Option<&Path>, args: &[&str], limit: usize, pa
     capture(command(dir, index, args), limit, partial, TIMEOUT)
 }
 
-/// Scouter's read-only options and environment (`src/diff/git.ts:24-45`). `--no-optional-locks` keeps a poll from
-/// taking the repository's index lock; the environment variable stays for git's subprocesses.
+/// Read-only options and environment. `--no-optional-locks` keeps a poll from taking the repository's index lock;
+/// the environment variable stays for git's subprocesses.
 fn command(dir: &Path, index: Option<&Path>, args: &[&str]) -> Command {
     let mut command = Command::new("git");
     command

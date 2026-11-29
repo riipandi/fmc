@@ -1,5 +1,4 @@
-//! Changed files and git's listings of them (Scouter `src/diff/git.ts` `splitZ`, `parseNameStatus`, `parseNumstat`,
-//! `readChanges`, and `src/diff/types.ts` `Change`). Pure: `services/git.rs` runs git and hands the output here.
+//! Changed files and git's listings of them. Pure: `services/git.rs` runs git and hands the output here.
 
 use std::collections::{HashMap, HashSet};
 
@@ -29,7 +28,7 @@ impl ChangeKind {
         }
     }
 
-    /// The kind's name as the header's badge shows it (Scouter `ChangeKind`, `src/diff/types.ts`).
+    /// The kind's name as the header's badge shows it.
     pub fn name(self) -> &'static str {
         match self {
             Self::Modified => "modified",
@@ -65,7 +64,7 @@ impl ChangeKind {
     }
 }
 
-/// Scouter lists at most this many changes, sorted by path, and marks only those (`src/diff/git.ts:12`).
+/// Lists at most this many changes, sorted by path, and marks only those, so a huge tree stays bounded.
 pub const MAX_CHANGES: usize = 1000;
 
 /// One changed path. The counts and `binary` come from `--numstat`; an untracked file has neither counts nor marks.
@@ -99,7 +98,7 @@ impl Change {
     }
 }
 
-/// One path's `--numstat` line. A binary file has no counts (`src/diff/git.ts:350-370`).
+/// One path's `--numstat` line. A binary file has no counts.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LineCounts {
     pub added: Option<u64>,
@@ -114,7 +113,7 @@ pub struct ChangeSet {
     pub truncated: bool,
 }
 
-/// Splits git's `-z` output on NUL and drops the empty token after the last NUL (Scouter `splitZ`).
+/// Splits git's `-z` output on NUL and drops the empty token after the last NUL.
 pub fn split_z(text: &str) -> Vec<&str> {
     let mut tokens: Vec<&str> = text.split('\0').collect();
     if tokens.last() == Some(&"") {
@@ -175,7 +174,7 @@ pub fn parse_numstat(text: &str) -> HashMap<String, LineCounts> {
     result
 }
 
-/// `added<TAB>removed<TAB>path`, where each count is digits or `-` (Scouter's `parseNumstat` pattern).
+/// `added<TAB>removed<TAB>path`, where each count is digits or `-`.
 fn numstat_fields(token: &str) -> Option<(&str, &str, &str)> {
     let mut parts = token.splitn(3, '\t');
     let (added, removed, rest) = (parts.next()?, parts.next()?, parts.next()?);
@@ -183,12 +182,12 @@ fn numstat_fields(token: &str) -> Option<(&str, &str, &str)> {
     (count(added) && count(removed)).then_some((added, removed, rest))
 }
 
-/// Sorts by path in UTF-16 code units, as Scouter's `<` on strings does (`src/diff/git.ts:233`).
+/// Sorts by path in UTF-16 code units, as JavaScript's `<` on strings does.
 pub fn order(changes: &mut [Change]) {
     changes.sort_by(|left, right| left.path.encode_utf16().cmp(right.path.encode_utf16()));
 }
 
-/// Scouter's `readChanges` (`src/diff/git.ts:204-236`) from git's output: the tracked changes with their counts and
+/// Builds the change set from git's output: the tracked changes with their counts and
 /// marks, then the untracked files, sorted and capped. `cut` says that a command's output hit its limit; the service
 /// then passes that output as empty text.
 pub fn change_set(

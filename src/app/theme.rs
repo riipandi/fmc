@@ -1,5 +1,5 @@
-//! Follows the terminal's background (Scouter `src/ui/system-theme.ts`): read at start, every 3 s while the terminal
-//! answers and has not announced a change, and again on each announcement. The decisions live in `fmc::theme`.
+//! Follows the terminal's background: read at start, every 3 s while the terminal answers and has not announced a
+//! change, and again on each announcement. The decisions live in `fmc::theme`.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -9,7 +9,7 @@ use fmc::theme::{Mode, POLL_SECONDS, SystemTheme, ThemeWatch};
 use opentui::prelude::*;
 use opentui::term::TerminalPalette;
 
-/// Palette entries to ask for: one, as Scouter's `getPalette({ size: 1 })`; only the background is read.
+/// Palette entries to ask for: one, since only the background is read.
 pub const PALETTE_SIZE: u16 = 1;
 
 fn background_hex(palette: Option<&TerminalPalette>) -> Option<String> {

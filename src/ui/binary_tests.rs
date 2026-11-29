@@ -4,7 +4,7 @@ use opentui::testing::TestApp;
 use super::*;
 
 #[test]
-fn the_binary_notice_on_screen_names_fmc_and_never_scouter() {
+fn the_binary_notice_on_screen_names_fmc_and_no_other_project() {
     let app = TestApp::new(80, 24);
     let view = BinaryView::new(app.app());
     app.app().root().add(&view.root());

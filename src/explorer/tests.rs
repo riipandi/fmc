@@ -23,7 +23,7 @@ fn sorted_names(names: &[&str]) -> Vec<String> {
 
 #[test]
 fn sort_follows_intl_collator_order() {
-    // Expected order from Bun's `Intl.Collator()` (en-US), the collator Scouter sorts with.
+    // Expected order from Bun's `Intl.Collator()` (en-US), the collator the tree's sort order follows.
     let names = [
         "README.md",
         "app.log",

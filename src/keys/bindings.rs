@@ -116,7 +116,7 @@ impl Chord {
         let (ctrl, alt, shift) = if any {
             (None, None, None)
         } else if plain {
-            // `.` is the one symbol whose arm checks Shift (Scouter's plain-key rule): a Shift+`.` is not dotfiles.
+            // `.` is the one symbol whose arm checks Shift: Shift+`.` types `>`, which is not the dotfiles key.
             let shift = if shift_prefix || upper {
                 Some(true)
             } else if letter || rest == "." {
@@ -279,7 +279,7 @@ const NO_PROMPT: Option<bool> = Some(false);
 const PROMPT: Option<bool> = Some(true);
 
 /// The default keys, in dispatch order: a row is tried before the rows after it, and a user binding comes before all of
-/// them (`keymap.rs`). Every row copies a match arm of Scouter's keys, as `keys/tests.rs` pins them.
+/// them (`keymap.rs`). Every row must match how its key behaves in the screens; `keys/tests.rs` pins each one.
 pub const DEFAULTS: &[(Context, &str, Option<bool>, Action)] = &[
     (Context::Everywhere, "ctrl-q", ANY, Quit),
     (Context::Everywhere, "ctrl-c", ANY, Quit),

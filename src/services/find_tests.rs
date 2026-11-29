@@ -7,7 +7,7 @@ use tempfile::TempDir;
 
 use super::index;
 
-/// Harry Potter names in a folder tree, with the noise Scouter drops and one link that must not be followed.
+/// Harry Potter names in a folder tree, with the noise the index drops and one link that must not be followed.
 fn tree() -> TempDir {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();

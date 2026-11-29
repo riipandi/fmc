@@ -122,7 +122,7 @@ fn fuzzy_positions_are_the_character_positions_of_the_match() {
 }
 
 #[test]
-fn fuzzy_ranks_by_score_then_by_scouters_order_on_ties() {
+fn fuzzy_ranks_by_score_then_by_length_then_by_name() {
     let index = vec![file("b/owl.md"), file("a/owl.md"), file("hogwarts/owls-and-other-owls.md"), file("owl.md")];
     let found = fuzzy(&index, "owl");
     let config = Config::default().casing(CaseMatching::Ignore);

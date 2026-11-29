@@ -1,9 +1,9 @@
-//! A text document from its bytes (Scouter `readDocument`, `src/core/files.ts:90-189`): the 1 MiB cap, the NUL and
+//! A text document from its bytes: the 1 MiB cap, the NUL and
 //! UTF-8 checks, and the display text. The bytes come from a worker (`services/fs.rs`).
 
 use crate::text::display_text;
 
-/// Scouter reads at most this many bytes (`src/core/files.ts:6`).
+/// A file is read for at most this many bytes.
 pub const MAX_BYTES: usize = 1024 * 1024;
 
 /// What a reader keeps of a file: its display text, its logical lines, and whether the cap cut it.
@@ -23,7 +23,7 @@ impl Document {
     }
 }
 
-/// Why the bytes are not a text document. The message is Scouter's.
+/// Why the bytes are not a text document.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
     Binary,
@@ -97,7 +97,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn counts_lines_as_scouter_does() {
+    fn counts_lines_by_newlines() {
         assert_eq!(decode(b"").unwrap().lines, 0);
         assert_eq!(decode(b"\n").unwrap().lines, 1);
         assert_eq!(decode(b"Hogwarts\n").unwrap().lines, 1);

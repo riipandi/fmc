@@ -1,4 +1,4 @@
-//! The finder's prompt bar (Scouter `src/find/file-finder.ts`, `promptLine` and `bar`): `/ <query>▎  <status>` over a
+//! The finder's prompt bar: `/ <query>▎  <status>` over a
 //! hairline, in the place of the sidebar's header while the finder is open.
 
 use fmc::line_edit::Line;

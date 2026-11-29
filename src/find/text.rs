@@ -1,4 +1,4 @@
-//! Text search for the finder (Scouter `src/find/search.ts`, `hitsIn`, `searchText`, `snippetOf`): a case-insensitive
+//! Text search for the finder: a case-insensitive
 //! substring per line, with the limits that stop a scan, and the snippet each hit shows. Pure: the caller reads the
 //! files and feeds their text in.
 
@@ -6,18 +6,18 @@ use std::path::{Path, PathBuf};
 
 use super::grouped;
 
-/// Hits a scan keeps (Scouter `MAX_TEXT_HITS`).
+/// Hits a scan keeps before it stops, so a common word cannot fill memory.
 pub const MAX_TEXT_HITS: usize = 200;
-/// Hits one file adds (Scouter `MAX_HITS_PER_FILE`).
+/// Hits one file adds, so one large file cannot take the whole result list.
 pub const MAX_HITS_PER_FILE: usize = 10;
-/// UTF-16 units a scan reads before it stops (Scouter `MAX_SCANNED_CHARS`, 64 MiB).
+/// UTF-16 units a scan reads before it stops (64 MiB), so a scan of a huge tree ends.
 pub const MAX_SCANNED_UNITS: usize = 64 * 1024 * 1024;
-/// Characters a text search needs before it starts (Scouter `MIN_TEXT_QUERY`), counted in UTF-16 units as JavaScript
-/// counts `query.length`.
+/// Characters a text search needs before it starts, so a one-letter query does not scan every file. Counted in UTF-16
+/// units, as JavaScript counts `query.length`.
 pub const MIN_QUERY: usize = 2;
-/// The wait after the last key before a text search starts (Scouter `SCAN_DELAY_MS`).
+/// The wait after the last key before a text search starts, so a query being typed does not start a scan per key.
 pub const SCAN_DELAY_MS: u64 = 150;
-/// Units before the match a snippet keeps, and the snippet's whole length (Scouter `SNIPPET_LEAD`, `SNIPPET_LENGTH`).
+/// Units before the match a snippet keeps, and the snippet's whole length.
 const SNIPPET_LEAD: usize = 40;
 const SNIPPET_LENGTH: usize = 300;
 
@@ -26,8 +26,8 @@ pub fn wants_scan(query: &str) -> bool {
     query.encode_utf16().count() >= MIN_QUERY
 }
 
-/// The number of the latest search. A search or a debounce whose number is no longer the latest is dropped, as Scouter
-/// drops a scan when the query changes (`restartScan`).
+/// The number of the latest search. A search or a debounce whose number is no longer the latest is dropped, so a
+/// query that changed does not show stale hits.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Generation(u64);
 
@@ -137,7 +137,7 @@ impl Scan {
     }
 }
 
-/// The footer's text for a scan (Scouter `textStatus`): the progress while it runs, then the count, `N+` when hits
+/// The footer's text for a scan: the progress while it runs, then the count, `N+` when hits
 /// were left out, or `first 200 matches` at the limit.
 pub fn text_status(progress: &Progress) -> String {
     if !progress.done {
@@ -157,7 +157,7 @@ pub fn text_status(progress: &Progress) -> String {
     }
 }
 
-/// The hits in one text, at most `limit`, and whether more lines matched (Scouter `hitsIn`): one hit per line.
+/// The hits in one text, at most `limit`, and whether more lines matched: one hit per line.
 pub fn hits_in(path: &Path, relative: &str, text: &str, needle: &str, limit: usize) -> (Vec<Hit>, bool) {
     let mut hits = Vec::new();
     if needle.is_empty() {
@@ -173,8 +173,8 @@ pub fn hits_in(path: &Path, relative: &str, text: &str, needle: &str, limit: usi
     (hits, false)
 }
 
-/// The first match in one line, found in lowercase and cut from the line itself. Offsets are UTF-16 units, as
-/// Scouter's are, and a lowercase letter that grows (`İ`) maps back to the character it came from.
+/// The first match in one line, found in lowercase and cut from the line itself. Offsets are UTF-16 units, the
+/// unit JavaScript counts, and a lowercase letter that grows (`İ`) maps back to the character it came from.
 fn find_in_line(line: &str, needle: &str) -> Option<Snippet> {
     let raw: Vec<u16> = line.encode_utf16().collect();
     let mut lower: Vec<u16> = Vec::with_capacity(raw.len());
@@ -200,7 +200,7 @@ fn find_in_line(line: &str, needle: &str) -> Option<Snippet> {
     Some(snippet(&raw, start, end - start))
 }
 
-/// The snippet around the match at `start` (Scouter `snippetOf`): up to 40 units before it, from the first non-blank
+/// The snippet around the match at `start`: up to 40 units before it, from the first non-blank
 /// unit when the match is nearer the start, and 300 units in all.
 fn snippet(raw: &[u16], start: usize, length: usize) -> Snippet {
     let indent: usize = char::decode_utf16(raw.iter().copied())

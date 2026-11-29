@@ -1,4 +1,4 @@
-//! The tree of folders and their children (Scouter `src/explorer/file-tree.ts`). Every rule here is pure: a folder's
+//! The tree of folders and their children. Every rule here is pure: a folder's
 //! listing arrives as values, so a test builds the tree without a disk.
 
 use std::collections::HashMap;
@@ -16,7 +16,7 @@ struct Node {
     children: Option<Vec<PathBuf>>,
 }
 
-/// One visible row. `folder` is true for a directory and for any entry that has been listed (Scouter `paintRow`).
+/// One visible row. `folder` is true for a directory and for any entry that has been listed.
 /// `hit` is a text hit's line and snippet, which only the finder's rows carry; `matched` is a fuzzy name match's
 /// character positions in the path (empty for the tree and for a substring match).
 pub struct Row<'a> {
@@ -85,7 +85,7 @@ impl Tree {
         }
     }
 
-    /// Stores a folder's sorted listing and expands it. Scouter's `load` and `expand` both end here. A folder that is
+    /// Stores a folder's sorted listing and expands it; loading and expanding both end here. A folder that is
     /// listed again (a write in it, `app/write.rs`) keeps the children that stay, with their expansion.
     pub fn listed(&mut self, path: &Path, entries: Vec<Entry>) -> bool {
         if !self.nodes.contains_key(path) {
@@ -98,7 +98,7 @@ impl Tree {
         true
     }
 
-    /// A fresh listing of an expanded folder (Scouter `FileTree.refresh`): a child that stays keeps its expansion and
+    /// A fresh listing of an expanded folder: a child that stays keeps its expansion and
     /// its own children, a child that is gone is forgotten, and a new one starts collapsed. Returns whether the rows
     /// changed; a folder that is not expanded and listed is left alone.
     pub fn refreshed(&mut self, path: &Path, entries: Vec<Entry>) -> bool {
@@ -144,7 +144,7 @@ impl Tree {
         }
     }
 
-    /// The folders that are expanded, root included (Scouter `expandedPaths`).
+    /// The folders that are expanded, root included.
     pub fn expanded(&self) -> Vec<PathBuf> {
         self.nodes
             .values()
@@ -221,7 +221,7 @@ impl Tree {
         self.nodes.get(path)?.parent.clone().filter(|parent| *parent != self.root)
     }
 
-    /// The folders above `path` in the tree, nearest first, up to the root (Scouter's `rejectLinkLoop` walk).
+    /// The folders above `path` in the tree, nearest first, up to the root.
     pub fn ancestors(&self, path: &Path) -> Vec<PathBuf> {
         let mut out = Vec::new();
         let mut at = self.nodes.get(path).and_then(|node| node.parent.clone());
@@ -233,8 +233,7 @@ impl Tree {
     }
 
     /// One step toward showing `path`: the first folder above it that is not listed yet, or `Done` once every
-    /// folder above it is expanded. Scouter's `expandTo` (`file-tree.ts:76-81`) stops one level short and leaves
-    /// the file's own parent collapsed; this expands that parent too, so the file has a row to select.
+    /// folder above it is expanded. The file's own parent is expanded too, so the file has a row to select.
     pub fn reveal(&mut self, path: &Path) -> Reveal {
         let Ok(rest) = path.strip_prefix(&self.root) else { return Reveal::Outside };
         let parts: Vec<&OsStr> = rest.iter().collect();

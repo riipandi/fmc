@@ -48,7 +48,7 @@ pub struct Settings {
     pub open_with: OpenWith,
     pub find_mode: Matching,
     pub theme_mode: ModeChoice,
-    /// A catalog id for the dark slot; `default` is Scouter's pair (`theme::catalog`). Checked there, not here.
+    /// A catalog id for the dark slot; `default` is the built-in pair (`theme::catalog`). Checked there, not here.
     pub dark_theme: String,
     pub light_theme: String,
 }
@@ -332,7 +332,7 @@ fn open_with(object: &Map<String, Value>, notices: &mut Vec<String>) -> OpenWith
     table
 }
 
-/// `find_mode`: the name matching the finder starts with. Any other value keeps Scouter's substring match and says so,
+/// `find_mode`: the name matching the finder starts with. Any other value keeps the substring match and says so,
 /// as the other keys do.
 fn finding(object: &Map<String, Value>, notices: &mut Vec<String>) -> Matching {
     match field(object, "find_mode") {
