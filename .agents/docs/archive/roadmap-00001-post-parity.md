@@ -1,18 +1,18 @@
 ---
-status: living
+status: closed
 created: 2026-11-26T04:09:25+07:00
-updated: 2026-11-30T01:10:00+07:00
+updated: 2026-11-30T03:03:28+07:00
 
 references: plan-00001-scouter-parity.md, research/dependency-survey.md, research/editor-study.md, research/sqltui-study.md, research/opentui-binding-risk.md
 ---
 
 # Roadmap — after Scouter parity
 
-Parked work that the owner named during the planning of `plan-00001`. None of it runs before parity closes. When an unlock fires, the entry becomes a plan.
+Parked work that the owner named during the planning of `plan-00001`. Closed by the owner on 2026-11-30: RI-7 is cancelled, RI-5 moved to `roadmap-00002-database-viewer.md`, RI-22 moved to `roadmap-00003-windows.md`, and every other entry landed. This file is history; live entries are in those two roadmaps.
 
 ## Status
 
-One row per entry; the entry's own `status` line carries the evidence. Statuses: `landed` (done, with its commits or plan), `landed in part` (what is left names the follow-up entry), `planned` (a plan exists, waiting for the owner's approval or running), `next` (the owner picked it to start next, no plan yet), `parked` (waiting on its unlock). A change to an entry's status line changes its row here in the same edit.
+One row per entry; the entry's own `status` line carries the evidence. Statuses: `landed` (done, with its commits or plan), `landed in part` (what is left names the follow-up entry), `planned` (a plan exists, waiting for the owner's approval or running), `next` (the owner picked it to start next, no plan yet), `parked` (waiting on its unlock), `cancelled` (the owner dropped it), `moved` (continued in another roadmap). A change to an entry's status line changes its row here in the same edit.
 
 | ID | Entry | Status | Where | Updated |
 | --- | --- | --- | --- | --- |
@@ -20,9 +20,9 @@ One row per entry; the entry's own `status` line carries the evidence. Statuses:
 | RI-2 | The owner's Neovim grammar set | landed | plan-00006 phases 3 and 4, plan-00018, and plan-00020 phase 3 (`522fc83`): `.eex` and `.leex` read as heex | 2026-11-28 |
 | RI-3 | Fuzzy file finding | landed | plan-00006 phase 5 | 2026-11-27 |
 | RI-4 | Write operations | landed | plan-00012 phases 1 to 5 and the fix `872fd21` | 2026-11-27 |
-| RI-5 | SQLite and DuckDB viewer | parked | owner-deferred | 2026-11-26 |
+| RI-5 | SQLite and DuckDB viewer | moved | `roadmap-00002-database-viewer.md` | 2026-11-30 |
 | RI-6 | Platforms: macOS Intel, Linux x86_64 and aarch64 | landed | plan-00025 phases 1 to 8 (four targets, archives, Homebrew, .deb, .rpm, Nix, AUR, canary builds, install script); Windows is RI-22 | 2026-11-28 |
-| RI-7 | An alternate Vim-style keymap | parked | owner-deferred | 2026-11-26 |
+| RI-7 | An alternate Vim-style keymap | cancelled | owner, 2026-11-30 | 2026-11-30 |
 | RI-8 | Event-based file watching | landed | plan-00028 phases 1 to 4 (`92157fc`, `cd76180`, `b6cee5e`, `d5543c4`, `3f30cc8`, `4051bda`, `6c0188d`, and the docs commit); shipped in 0.16.0 (tag `v0.16.0`) | 2026-11-29 |
 | RI-9 | Persistent settings | landed | plan-00015 phases 1 to 4 (`3f5673c`, `64c7aea`, `d68af26`): the Settings page writes `settings.json`; plan-00020 phases 1 and 2 (`c95faf0`, `676d439`): the UI state is kept in `meta/state.json`, and the sidebar's visibility is not | 2026-11-28 |
 | RI-10 | Theme catalog | landed | plan-00015 phase 2 (`64c7aea`): 16 bundled themes, the theme mode, `dark_theme`, `light_theme`, and the `themes/` folder | 2026-11-27 |
@@ -37,7 +37,7 @@ One row per entry; the entry's own `status` line carries the evidence. Statuses:
 | RI-19 | Multi-select and bulk operations | landed | plan-00014 phases 1 to 4 (`19d119d`, `b669168`, `4c7eac9`, `df88716`); the link refusal (plan-00014 D16) waits for the owner | 2026-11-27 |
 | RI-20 | The Settings page on `Ctrl+,` | landed | plan-00015 phase 3 (`d68af26`), the grouped layout `883577d`; owner checks: `Ctrl+,` in Ghostty and Terminal.app | 2026-11-27 |
 | RI-21 | The heavier and rarer common grammars | landed | plan-00029 phase 4 (`c4ad77f`): Scala, Haskell, OCaml, Objective-C, R, PowerShell, and Groovy; shipped in 0.17.0 (tag `v0.17.0`) | 2026-11-30 |
-| RI-22 | Windows | parked | unlock: an owner request, and a Windows native library that links (upstream only compile-checks it) | 2026-11-28 |
+| RI-22 | Windows | moved | `roadmap-00003-windows.md` | 2026-11-30 |
 
 ## Rendering
 
@@ -87,7 +87,7 @@ plan-00012 acted on one row at a time. plan-00014 gives the browser a set of mar
 
 ### RI-5 — SQLite and DuckDB viewer
 
-- status: parked (owner-deferred 2026-11-26; unlock: plan-00001 done and the owner opens it) · updated 2026-11-26
+- status: moved (to `roadmap-00002-database-viewer.md`, 2026-11-30) · updated 2026-11-30
 
 A read-only database view for `.sqlite`/`.db` and DuckDB files. sqltui (GPL-3.0: ideas only, `rules.md`) offers a table sidebar, schema tab, paged grid with preview, multi-statement runner, autocomplete, and export (`research/sqltui-study.md`). Crates: `rusqlite` 0.43 with `bundled`, opened with `SQLITE_OPEN_READ_ONLY`; `duckdb` 1.20001 with `bundled` (a long C++ build, 103 crates) opened with `AccessMode::ReadOnly`. A cell grid needs a custom widget.
 
@@ -103,7 +103,7 @@ fmc builds and tests on `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-u
 
 ### RI-22 — Windows
 
-- status: parked (owner-deferred 2026-11-28, split from RI-6; unlock: an owner request) · updated 2026-11-28
+- status: moved (to `roadmap-00003-windows.md`, 2026-11-30) · updated 2026-11-30
 
 Upstream only compile-checks the Windows native library (`research/opentui-binding-risk.md` §5), and the launch, the Trash, and the clipboard need Windows code of their own. The first move is building `x86_64-windows-gnu` with zig and linking fmc against it.
 
@@ -111,7 +111,7 @@ Upstream only compile-checks the Windows native library (`research/opentui-bindi
 
 ### RI-7 — An alternate Vim-style keymap
 
-- status: parked (owner-deferred 2026-11-26; unlock: plan-00001 done) · updated 2026-11-26
+- status: cancelled (the owner dropped the alternate Vim-style keymap on 2026-11-30; `keymap.json` covers custom keys) · updated 2026-11-30
 
 The key table and pending-key parser (`architecture.md`) can carry a second keymap with operators, motions, and text objects (`research/editor-study.md` §4). Scouter's keys stay the default; `Tab`, `?`, `q`, `w`, `d`, `y`, `m` conflict with Vim's meanings.
 
