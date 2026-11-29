@@ -28,7 +28,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: canary
+  group: canary-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -36,6 +36,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
@@ -64,6 +65,7 @@ jobs:
         with:
           name: release-notes
           path: ${{ runner.temp }}/notes.md
+          retention-days: 1
           if-no-files-found: error
 
   build:
@@ -82,6 +84,7 @@ jobs:
     env:
       VERSION: ${{ needs.version.outputs.version }}
       GH_TOKEN: ${{ github.token }}
+    timeout-minutes: 15
     steps:
       - uses: actions/download-artifact@v8
         with:

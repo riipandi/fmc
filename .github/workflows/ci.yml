@@ -9,9 +9,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request supersedes its run. A push to main never cancels a run, so every commit that lands on
+# main is checked.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -28,6 +30,8 @@ jobs:
     outputs:
       rust: ${{ steps.filter.outputs.rust }}
       markdown: ${{ steps.filter.outputs.markdown }}
+      packaging: ${{ steps.filter.outputs.packaging }}
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
         with:
@@ -40,18 +44,20 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD: ${{ github.sha }}
           # The Rust job's inputs: the code, the vendored grammar sources, the build script, the build and toolchain
-          # files, the just tasks, and the Markdown files the tests read (palettes, key list). This file runs both jobs.
-          RUST: '^(src/|tests/|vendor/|\.cargo/|scripts/|packaging/|build\.rs$|flake\.nix$|Cargo\.(toml|lock)$|rust-toolchain\.toml$|rustfmt\.toml$|justfile$|deny\.toml$|about\.(toml|hbs)$|DESIGN\.md$|docs/keymaps\.md$|\.github/workflows/)'
+          # files, the just tasks, and the Markdown files the tests read (palettes, key list). A change to this file or to any workflow runs the Rust job.
+          RUST: '^(src/|tests/|vendor/|\.cargo/|scripts/|build\.rs$|Cargo\.(toml|lock)$|rust-toolchain\.toml$|rustfmt\.toml$|justfile$|deny\.toml$|about\.(toml|hbs)$|DESIGN\.md$|docs/keymaps\.md$|\.github/workflows/)'
           MARKDOWN: '(\.md$|^\.github/workflows/ci\.yml$)'
+          # The packaging checks' inputs: the Homebrew, AUR, and Nix templates, and the workflows that fill them.
+          PACKAGING: '^(packaging/|flake\.nix$|\.github/workflows/)'
         run: |
           if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-            printf 'rust=true\nmarkdown=true\n' >> "$GITHUB_OUTPUT"
+            printf 'rust=true\nmarkdown=true\npackaging=true\n' >> "$GITHUB_OUTPUT"
             echo "No base to compare; every check runs."
             exit 0
           fi
           files=$(git diff --name-only "$BASE" "$HEAD")
           printf '%s\n' "$files"
-          for area in rust markdown; do
+          for area in rust markdown packaging; do
             pattern=$(printenv "$(echo "$area" | tr '[:lower:]' '[:upper:]')")
             if printf '%s\n' "$files" | grep -qE "$pattern"; then hit=true; else hit=false; fi
             echo "$area=$hit" | tee -a "$GITHUB_OUTPUT"
@@ -74,6 +80,7 @@ jobs:
             runner: ubuntu-24.04-arm
     name: rust (${{ matrix.target }})
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
@@ -138,6 +145,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.markdown == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
@@ -150,8 +158,9 @@ jobs:
   # The Homebrew formula template renders and parses, with placeholder sums.
   homebrew:
     needs: changes
-    if: needs.changes.outputs.rust == 'true'
+    if: needs.changes.outputs.packaging == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
@@ -166,9 +175,10 @@ jobs:
   # The PKGBUILD template is checked in an Arch container the way the release checks it before the AUR push.
   aur:
     needs: changes
-    if: needs.changes.outputs.rust == 'true'
+    if: needs.changes.outputs.packaging == 'true'
     runs-on: ubuntu-24.04
     container: archlinux:latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
@@ -185,8 +195,9 @@ jobs:
   # The flake evaluates. Its package is built once a release has the archive for the flake's version.
   nix:
     needs: changes
-    if: needs.changes.outputs.rust == 'true'
+    if: needs.changes.outputs.packaging == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
@@ -213,6 +224,7 @@ jobs:
     needs: [changes, rust, markdown, homebrew, aur, nix]
     if: always()
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       - name: Check the results
         env:
