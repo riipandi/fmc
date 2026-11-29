@@ -4,6 +4,7 @@
 //! race; a save that fails takes its changes back. The rows and their steps are `fmc::settings`; the drawing is
 //! `ui/settings.rs`.
 
+use std::ops::Range;
 use std::path::PathBuf;
 
 use fmc::keys::Key;
@@ -14,6 +15,7 @@ use serde_json::Value;
 
 use super::*;
 use crate::services;
+use crate::ui::settings::{line_of, list_height, window_top};
 
 /// The page's state: the settings as the file has them, the user's themes, the page while it is open, and the saves.
 #[derive(Default)]
@@ -31,10 +33,20 @@ pub struct Store {
     queued: Vec<Change>,
 }
 
-/// The open page: its selected row, and the focus it replaced.
+/// The open page: its selected row, the list's window (its first line and its height, set at each paint), and the
+/// focus it replaced.
 pub struct Page {
     pub selected: usize,
+    top: usize,
+    height: usize,
     restore: Focus,
+}
+
+impl Page {
+    /// The list's lines on screen.
+    pub fn window(&self) -> Range<usize> {
+        self.top..self.top + self.height
+    }
 }
 
 /// One applied change: its row, the settings before it (a failed save takes it back), and the value the file gets.
@@ -48,8 +60,16 @@ struct Change {
 pub fn open(m: &mut Model) {
     if m.settings.page.is_none() {
         let restore = std::mem::replace(&mut m.focus, Focus::Reader);
-        m.settings.page = Some(Page { selected: 0, restore });
+        m.settings.page = Some(Page { selected: 0, top: 0, height: 0, restore });
     }
+}
+
+/// Sets the list's window for a content area `viewport` rows tall, and keeps the selected row in it. Each paint calls
+/// it, so a change of size brings the selection into view.
+pub fn fit(m: &mut Model, viewport: usize) {
+    let Some(page) = m.settings.page.as_mut() else { return };
+    page.height = list_height(viewport);
+    page.top = window_top(page.top, line_of(page.selected), page.height);
 }
 
 /// Closes the page and gives back the focus it replaced.

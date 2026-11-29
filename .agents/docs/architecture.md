@@ -2020,7 +2020,7 @@ Consequences:
 
 - (positive) Each behaviour the owner asked to change has a key, and the defaults keep every screen as it was.
 - (positive) The schema lists each key, and the settings tests check each key against it.
-- (negative) The page has fifteen rows. At 80x24 it clips after the Reading group, so Icons and the theme rows are out of view (plan-00026, phase 4 open question in the handover).
+- (negative) The page has fifteen rows. At 80x24 the list is taller than the content area, so it scrolls: the record "The Settings page's list scrolls to the selection" below.
 - (negative) `mouse` and `hidden_names` are not on the page, and `mouse` needs a restart.
 
 Alternatives considered:
@@ -2028,3 +2028,21 @@ Alternatives considered:
 - Keeping the constants — rejected by the owner (plan-00026, D10).
 - Exposing the Trash confirmation or the protective caps — rejected: the confirmation is the one guard before a delete, and the caps stop a runaway read or subprocess.
 - A Settings-page editor for `hidden_names` — rejected: a list needs an editor the page does not have, and that is out of scope.
+
+### The Settings page's list scrolls to the selection
+
+Context: The page's fifteen rows, with their headings and blank lines, are 20 lines, and a content area at 80x24 holds 14 of them beside the key line, the help line, and the padding above the list. The page clipped after the Reading group, so Icons and the theme rows could not be seen or reached. The owner chose a scrolling list (2026-11-29).
+
+Decision: the list is a window of its lines. `ui/settings.rs` `lines` lists each blank line, heading, and row in order, and each one is a view that the paint hides when it is outside the window (a hidden view takes no space). The window's height is the content area's rows less the four under the list (the padding, the key line with its blank line, and the help line), so the key and the help keep their place. `app/settings.rs` `fit` sets the height at each paint from the same viewport the tree uses (`app/mod.rs` `paint`), and `window_top` moves the window the least distance that keeps the selected row in it: a move down stops with the row last, a move up with it first, and a page that fits never moves. The first paint starts at the top, as before. The page has no wheel input and no click selection, and none is added.
+
+Consequences:
+
+- (positive) Every row can be reached at 80x24, and the key and help are on screen with any selection.
+- (positive) A page that fits (120x40) draws as before.
+- (negative) A group heading scrolls out of view with its rows, so a selection at the top of a group shows the heading only while the window still holds it.
+
+Alternatives considered:
+
+- An OpenTUI `ScrollBox` around the list — rejected: it brings its own wheel scroll, which the page does not have, and its offset is set in cells from a laid-out position that the paint does not measure.
+- Dropping the blank lines between groups, or shrinking the rows — rejected: the page keeps its current form, and the rows would still not fit at 24 rows.
+- Taking the window's height from the layout's measure — rejected: the first paint has no measure, and the tree's list takes its height from the viewport too.

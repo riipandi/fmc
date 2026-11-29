@@ -804,8 +804,9 @@ fn paint(app: &App, m: &mut Model, ui: &mut Ui) {
     let hexing = matches!(m.shown, reader::Shown::Hex(_));
     ui.hex.visible(hexing && !shows_preview && !body && !on_settings);
     ui.settings.root.visible(on_settings);
+    settings::fit(m, viewport);
     if let Some(page) = &m.settings.page {
-        ui.settings.paint(&m.settings.values, page.selected, p);
+        ui.settings.paint(&m.settings.values, page.selected, page.window(), p);
     }
     // The reader's pane takes no space beside the preview, which is the pane the stack shows then. With no document it
     // takes none either: an empty viewer would halve the stack and push the welcome out of its half.
