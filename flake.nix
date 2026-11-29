@@ -9,23 +9,23 @@
     { self, nixpkgs }:
     let
       inherit (nixpkgs) lib;
-      version = "0.18.0";
+      version = "0.19.0";
       archives = {
         aarch64-darwin = {
           triple = "aarch64-apple-darwin";
-          sha256 = "9707987b372e28f15180baeaf620cf99b0e5e319641b9fe107c9543a4a3c845d";
+          sha256 = "5060d3c8af345030af056ffc0431a980bfa32df82cdf9a01d2b44e86b3074449";
         };
         x86_64-darwin = {
           triple = "x86_64-apple-darwin";
-          sha256 = "c9820b5b2f0a62e04d38d72ce305c5b328e48a4694e98f0fb95c39b348c2d386";
+          sha256 = "5e09be729c08475646edc0ef5db2f08d51a7c8e956f057e542eea1192fc5f691";
         };
         x86_64-linux = {
           triple = "x86_64-unknown-linux-gnu";
-          sha256 = "5bc9c29deff3552fc33fd34061c42dba2f44b470cd7b6de9445636783188c28c";
+          sha256 = "9e13f35d39aadaa79aeb9783c27189237760cce510a60f2ef2c7aa180132d704";
         };
         aarch64-linux = {
           triple = "aarch64-unknown-linux-gnu";
-          sha256 = "3bdd8f4a20fde1828de98c46e491a3fa884949c86703a1c86db3e1c1a5eb6e28";
+          sha256 = "e8b8169a3474d2fe22216ef5225e0a92a5830ab61df861ea7b9e69dce92c3ce0";
         };
       };
       forSystems = f: lib.genAttrs (builtins.attrNames archives) (system: f system nixpkgs.legacyPackages.${system});
