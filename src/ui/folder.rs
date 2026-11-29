@@ -27,8 +27,9 @@ impl Piece {
 
 /// The table's lines for the rows in view: the header first, then one line per row, and a note when the folder holds
 /// nothing. `columns` are the columns that fit `width` cells, and `widths` their widths (`explorer::folder::fitted`).
-/// The name takes the cells the columns leave, cut at its start with `…`. `mark` gives a row's git mark for the git
-/// column, and a column's text is `explorer::folder::cell`. Since v0.16.0.
+/// The name takes the cells the columns leave, cut at its end with `…` so its start, which tells names apart, stays in
+/// view. `mark` gives a row's git mark for the git column, and a column's text is `explorer::folder::cell`. Since
+/// v0.16.0.
 pub fn lines(
     rows: &[Row],
     columns: &[Column],
