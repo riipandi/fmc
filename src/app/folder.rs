@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use fmc::explorer::folder::{Column, Row, Sort, column_widths, fit, items_text, sort_rows, summary};
 use fmc::explorer::relative;
+use fmc::explorer::{Entry, Kind};
 use fmc::keys::{Action, Focus};
 use fmc::reader::motion::{HALF_PAGE, PAGE};
 use fmc::theme::Palette;
@@ -152,6 +153,7 @@ pub fn show(m: &mut Model, path: &Path, generation: u64, listing: fs::Listing) {
     m.notice = None;
     m.search = None;
     m.restore = None;
+    m.browser.keep_marks_in(path.to_path_buf());
     let columns = m.settings.values.folder_columns.clone();
     let (top, visual) = match m.shown.folder().filter(|folder| folder.path == path) {
         Some(folder) => (folder.top, folder.visual.clone()),
@@ -325,6 +327,61 @@ pub fn enter(m: &mut Model) {
     let Some(row) = folder.rows.get(folder.cursor) else { return };
     let (path, folder_row) = (folder.path.join(&row.name), row.is_folder());
     tree::reveal(m, path, folder_row, true);
+}
+
+/// The cursor's row as an entry, the target of a file action on the table. Since v0.18.0.
+pub fn cursor_entry(m: &Model) -> Option<Entry> {
+    let folder = m.shown.folder()?;
+    let row = folder.rows.get(folder.cursor)?;
+    let kind = if row.is_folder() {
+        Kind::Directory
+    } else if row.is_link() {
+        Kind::Link
+    } else if row.mode & 0o170000 == 0o100000 {
+        Kind::File
+    } else {
+        Kind::Other
+    };
+    Some(Entry { name: row.name.clone(), path: folder.path.join(&row.name), kind })
+}
+
+/// The screen line of the cursor's row, or `None` when no table shows a row. The menu opens there. Since v0.18.0.
+pub fn cursor_line(m: &Model) -> Option<u16> {
+    let folder = m.shown.folder()?;
+    let line = ROWS_TOP + folder.cursor.checked_sub(folder.top)?;
+    u16::try_from(line).ok()
+}
+
+/// The cursor's path, or `None` when no table shows a row. Since v0.18.0.
+pub fn cursor_path(m: &Model) -> Option<PathBuf> {
+    cursor_entry(m).map(|entry| entry.path)
+}
+
+/// The path the row after the cursor takes, or the one before it when the cursor is on the last row: where the cursor
+/// goes once its row is gone. Since v0.18.0.
+pub fn successor(m: &Model) -> Option<PathBuf> {
+    let folder = m.shown.folder()?;
+    let next =
+        folder.rows.get(folder.cursor + 1).or_else(|| folder.cursor.checked_sub(1).and_then(|at| folder.rows.get(at)));
+    next.map(|row| folder.path.join(&row.name))
+}
+
+/// `s` on the table: marks the cursor's row and moves the cursor down one row, as `s` does in the sidebar. Since v0.18.0.
+pub fn toggle_mark(m: &mut Model) {
+    let Some(path) = cursor_path(m) else { return };
+    m.browser.toggle_mark(&path);
+    if let Shown::Folder(folder) = &mut m.shown {
+        let at = folder.cursor + 1;
+        folder.set_cursor(at);
+    }
+    remember(m);
+}
+
+/// Lists the folder again when the table shows it: a file action changed its entries. Since v0.18.0.
+pub fn relist_if_shown(m: &mut Model, folder: &Path) {
+    if m.shown.folder().is_some_and(|shown| shown.path == folder) {
+        list(m, folder.to_path_buf());
+    }
 }
 
 /// `h` on the table: shows the folder above it. The browsed folder has none here, so the table stays. Since v0.18.0.

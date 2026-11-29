@@ -218,18 +218,20 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
         Action::InvertMarks if table => folder::invert_marks(&mut m),
         Action::Sort(sort) if table => folder::sort(&mut m, sort),
         Action::Find if m.focus == Focus::List => find::start(&mut m),
-        Action::ContextMenu if m.focus == Focus::List && m.changes.is_none() => write::open_menu(&mut m),
+        // The file actions act on the sidebar's row, or on the table's cursor row while the table has focus.
+        Action::ContextMenu if (m.focus == Focus::List || table) && m.changes.is_none() => write::open_menu(&mut m),
         Action::NewFile | Action::NewFolder | Action::Rename | Action::Duplicate | Action::Delete
-            if m.focus == Focus::List && m.changes.is_none() =>
+            if (m.focus == Focus::List || table) && m.changes.is_none() =>
         {
-            write::key(&mut m, &ui.borrow(), action)
+            write::key(cx.app(), &mut m, &ui.borrow(), action)
         }
-        Action::CopyFile | Action::CutFile if m.focus == Focus::List && m.changes.is_none() => {
+        Action::CopyFile | Action::CutFile if (m.focus == Focus::List || table) && m.changes.is_none() => {
             write::take(&mut m, action == Action::CutFile)
         }
-        Action::PasteFile if m.focus == Focus::List && m.changes.is_none() => write::paste(&mut m),
+        Action::PasteFile if (m.focus == Focus::List || table) && m.changes.is_none() => write::paste(&mut m),
+        Action::ToggleMark if table => folder::toggle_mark(&mut m),
         Action::ToggleMark if m.focus == Focus::List && m.changes.is_none() => tree::toggle_mark(&mut m),
-        Action::ClearMarks if m.focus == Focus::List && m.changes.is_none() => m.browser.clear_marks(),
+        Action::ClearMarks if (m.focus == Focus::List || table) && m.changes.is_none() => m.browser.clear_marks(),
         Action::NextMatch | Action::PreviousMatch if m.focus == Focus::Reader => {
             search::step(&mut m, &ui.borrow(), action == Action::NextMatch)
         }

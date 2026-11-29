@@ -1,7 +1,7 @@
 ---
 status: in-progress
 created: 2026-11-29T22:30:00+07:00
-updated: 2026-11-30T00:20:00+07:00
+updated: 2026-11-30T01:10:00+07:00
 phases:
     - id: 1
       title: The folder table's look - spacing, icons, colours, summary - and the file size in the footer
@@ -17,8 +17,9 @@ phases:
       note: "Commit: this phase's commit (its hash is recorded with phase 4). Release budgets pass (`cargo test --release`): the 10 000-row sort, and the 10 000-entry listing with a name sort. Live runs: dark at 140 (`,s` ascending, then `,S` on Louvre, where the remembered order applied) and dark at 80 (the arrow beside git). Light is not checked: the light tab cannot be resized (see phase 1)." 
     - id: 4
       title: File-manager actions on the table's rows
-      status: pending
-      note: —
+      status: done
+      note: "Commit: this phase's commit (its hash is recorded with phase 5). Live run, dark at 140 columns in a scratch folder under /tmp: rename from the table (the caret before the extension, the table and the sidebar show the new name), copy and paste into the shown folder (the copy lands and the cursor moves to it), and Trash through the confirm (the file leaves the folder and the cursor moves on). Dark at 80 columns checked for the table. Light is not checked: the light tab cannot be resized. The Space menu's two copy-path rows are covered by app tests, and the live run did not open the menu. Tests: 1171 pass in verify. Rex sends a bare capital as lowercase, so `shift+d` is the Delete key in a live run."
+
     - id: 5
       title: Docs sync, agent docs sync, ledger close, handover
       status: pending
@@ -42,6 +43,7 @@ Recorded before the phase that uses each one.
 - **A5 (phase 4, owner via coordinator, 2026-11-29).** The rename caret sits before the extension. `y` copies the table row's path when the table has focus (yazi's P2). Marks made on table rows survive a listing or a poll while their folder is collapsed in the sidebar (yazi's P3), with a test.
 - **A6 (D9, owner via coordinator, 2026-11-29).** Key help (`?`) lists `V`, `Ctrl+a`, `Ctrl+r`, and the `,` sort keys in the table's context, and the footer's hints follow the table's focus.
 - **A7 (D1 amendment, owner, 2026-11-30; phase 1 follow-up).** The rule under the folder table's header spans the table's whole width, from the left inset to the right padding edge. The table area is the pane between its borders, less the bar column at its right edge, which the scrollbar takes when a table overflows. The rule ends at the padding's edge, as the rows' last cells do. The live layout at 80 and 140 columns already did this; the test `the_header_rule_spans_the_table_from_the_inset_to_the_padding_edge` pins it.
+- **A8 (D7 amendment, owner, 2026-11-30; phase 4).** The context menu gains two items after "Show in Finder" (the Space menu in the sidebar, and the same menu on a table row): "Copy Relative Path" (relative to the browsed root, `/`-separated, a folder without a trailing slash) and "Copy Full Path" (the absolute path as shown, not canonicalised through symlinks). Both copy through the clipboard path `y` uses and show the same footer confirmation. With marks, they copy one path per line in the tree's order. No existing copy-path item was in the menu, so none is replaced. Key help and `docs/usage.md` follow.
 - **Out of scope (owner, 2026-11-29):** a table filter (`f`), `n` and `N` in the table, bulk rename or create, bookmarks, zoxide-style jumps, and tabs.
 
 ### Objective

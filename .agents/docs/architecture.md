@@ -2509,3 +2509,34 @@ Alternatives considered:
 - `s` and `S` for the sort — rejected by the coordinator: `s` marks rows in the sidebar, and the table shares that key.
 
 Recorded 2026-11-30.
+
+### Decision: the folder table's rows take the file actions, through one target
+
+Context: the folder table showed its rows and moved a cursor over them, but the file actions (create, rename, copy, cut, paste, mark, Trash, open) worked on the sidebar's row only. The owner asked (plan-00030, D7) for the same keys on the table's row, reusing the existing write and open paths, and two copy-path rows in the context menu (plan-00030, D7 amendment of 2026-11-30).
+
+Decision (owner, 2026-11-29 and 2026-11-30; plan-00030 D7, A5, the D7 amendment):
+
+- One target: `app/write.rs` `target` is the table's cursor row while the table has focus, and the sidebar's selected row otherwise. Every file action reads it, as `app/open.rs` and `app/scroll.rs` (`y`) read the table's cursor for `o` and `y`. No new write kind: the actions run the code paths they run in the sidebar.
+- The keys are `Context::Table` rows: `a`, `A`, `r`, `R`, `D`, `delete`, `c`, `x`, `v`, `s`, `S`, and `space` (the context menu). The reader's open keys (`o`, `e`, `E`, `O`) already reach the table, since `Context::Reader` stays active under it.
+- `s` marks the cursor's row and moves down, as the sidebar's `s` does. Marks are the browser's one set, so the sidebar and the table show the same marks.
+- A write relists the table's folder when the table shows it (`app/write.rs` `relist_to`, `relist_shown`), and the entry a write made becomes the table's cursor (`Model::folder_cursors`). A table that shows its folder takes its own listing whatever the sidebar selects, because a write moves the sidebar to the new entry first (`app/preview.rs` `folder_read`).
+- Trash keeps its confirm, and the cursor moves to the row after the trashed one (`folder::successor`).
+- A rename puts the caret before the extension (`app/write.rs` `caret_before_extension`): backspace takes the stem, and the typed name keeps `.ext`. A name with no extension, or a dot-file, keeps the caret at the end.
+- A folder's marks survive a listing while the sidebar does not expand the folder: the browser keeps the marks of the folder the table shows (`explorer/browser.rs` `keep_marks_in`). Before this, the sidebar's listing dropped marks on children it had no row for.
+- Copy Relative Path and Copy Full Path (the context menu's two rows, after Show in the file manager) copy the path of the target, or of every marked entry in the tree's order, one per line. The relative path is from the browsed folder, `/`-separated, with no trailing slash for a folder; the full path is the path fmc shows, not resolved through links. They use the clipboard `y` uses and show the same kind of notice (`app/write.rs` `path_text`, `copy_paths`).
+
+Consequences:
+
+- (positive) The table is a file manager for its rows: the same keys, dialogs, and confirms, with one target.
+- (positive) The marks are one set, so a mark made in either view is seen in both.
+- (negative) A table folder's marks stay in the browser until the browser is rebuilt (`-` or a restart); a mark on a file that a write removed is dropped by the existence check of a later action, not by the listing.
+- (negative) Space on a table row opens the menu at the row's line, at the left edge of the screen, rather than beside the pane's name column (the menu's anchor is the row's line only).
+- (negative) The table's Space no longer pages; the page keys are `b`, `Ctrl+d`, `Ctrl+u`, and `PageDown`.
+
+Alternatives considered:
+
+- A second set of write functions for the table — rejected: the same checks (names, the root, links, races) would need a copy in each.
+- The sidebar's selection follows the table's cursor — rejected: the table shows a folder the sidebar may not have expanded, and the sidebar would move on every table key.
+- `Space` pages the table — rejected: the owner's D7 names the Space menu for the table's rows.
+
+Recorded 2026-11-30.

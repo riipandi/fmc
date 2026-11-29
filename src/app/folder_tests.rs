@@ -493,3 +493,157 @@ fn a_sort_marks_a_pending_visual_range() {
     b.app.press("n");
     assert_eq!(b.model.borrow().browser.marked().len(), 2, "Gringotts and Honeydukes are marked");
 }
+
+/// The title of the dialog the table opened, if one is open.
+fn dialog_title(b: &Browsing) -> Option<String> {
+    match &b.model.borrow().overlay {
+        Some(fmc::overlay::Overlay::Dialog(dialog)) => Some(dialog.title.clone()),
+        _ => None,
+    }
+}
+
+/// Renaming from the table puts the caret before the extension: four backspaces take `owls`, and `hedwig` types in its
+/// place. The renamed row is the cursor's, and the table lists it. Since v0.18.0.
+#[test]
+fn rename_from_the_table_keeps_the_extension_and_the_cursor_on_the_row() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.press("j");
+    b.app.press("j");
+    assert_eq!(cursor_name(&b), "owls.txt");
+    b.app.press("r");
+    for _ in 0..4 {
+        b.app.press("backspace");
+    }
+    b.app.type_text("hedwig");
+    b.app.press("return");
+    let renamed = b.hogsmeade.join("hedwig.txt");
+    assert!(b.app.wait_until(Duration::from_secs(5), || renamed.exists()), "the file is renamed");
+    assert!(b.app.wait_until(Duration::from_secs(5), || row_names(&b).contains(&"hedwig.txt".to_string())));
+    assert_eq!(cursor_name(&b), "hedwig.txt", "the cursor is on the renamed row");
+}
+
+/// `D` on a table row asks first, and Delete moves the row to the Trash and out of the table. Since v0.18.0.
+#[test]
+fn trash_from_the_table_asks_first_and_removes_the_row_once_confirmed() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.press("j");
+    assert_eq!(cursor_name(&b), "Honeydukes.md");
+    b.app.press("D");
+    assert_eq!(dialog_title(&b).as_deref(), Some("Move to Trash?"));
+    b.app.press("tab");
+    b.app.press("return");
+    let gone = b.hogsmeade.join("Honeydukes.md");
+    assert!(b.app.wait_until(Duration::from_secs(5), || !gone.exists()), "the file is trashed");
+    assert!(b.app.wait_until(Duration::from_secs(5), || !row_names(&b).contains(&"Honeydukes.md".to_string())));
+}
+
+/// `c` on a table row and `v` on another paste into the shown folder, not into the row's file. Since v0.18.0.
+#[test]
+fn paste_from_the_table_goes_into_the_shown_folder() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.press("j");
+    b.app.press("j");
+    b.app.press("c");
+    b.app.press("k");
+    assert_eq!(cursor_name(&b), "Honeydukes.md");
+    b.app.press("v");
+    let copy = b.hogsmeade.join("owls copy.txt");
+    assert!(b.app.wait_until(Duration::from_secs(5), || copy.exists()), "the copy lands in Hogsmeade");
+    assert!(b.app.wait_until(Duration::from_secs(5), || row_names(&b).contains(&"owls copy.txt".to_string())));
+}
+
+/// A mark made on a table row is the sidebar's mark, and a listing keeps it while its folder is collapsed in the
+/// sidebar: the sidebar has no rows for the folder's children then. Since v0.18.0.
+#[test]
+fn a_mark_on_a_table_row_survives_a_listing_while_its_folder_is_collapsed() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.press("j");
+    b.app.press("j");
+    b.app.press("s");
+    let owls = b.hogsmeade.join("owls.txt");
+    assert!(b.model.borrow().browser.marked().contains(&owls), "the table's `s` marks the row");
+    let root = b.hogsmeade.parent().unwrap().to_path_buf();
+    let entries = crate::services::fs::list(&root, &[], &Settings::default()).unwrap();
+    b.model.borrow_mut().browser.listed(&root, entries);
+    assert!(b.model.borrow().browser.marked().contains(&owls), "the listing keeps the mark");
+}
+
+/// `y` on a table row copies its path, and the footer says so. Since v0.18.0.
+#[test]
+fn y_on_a_table_row_copies_its_path() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.press("j");
+    b.app.press("j");
+    b.app.press("y");
+    // The test run has no system clipboard, so the notice is the copy's, or the refusal the clipboard gives.
+    let message = b.model.borrow().message.clone().expect("a notice names the copy");
+    assert!(
+        (message.text.as_str(), message.error) == ("Copied path.", false)
+            || (message.text.as_str(), message.error) == (crate::app::scroll::COPY_FAILED, true),
+        "{message:?}"
+    );
+}
+
+/// The copy-path rows copy the relative path (`/`-separated, from the browsed folder) or the full path fmc shows, for a
+/// file, a folder without a trailing slash, a nested entry, and the marks in the tree's order. Since v0.18.0.
+#[test]
+fn the_copy_path_rows_name_a_file_a_folder_a_nested_entry_and_the_marks() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    // The first row is the folder Gringotts.
+    {
+        let m = b.model.borrow();
+        assert_eq!(crate::app::write::path_text(&m, true), Some(("Hogsmeade/Gringotts".into(), 1)));
+    }
+    // A file: owls.txt.
+    b.app.press("j");
+    b.app.press("j");
+    {
+        let m = b.model.borrow();
+        assert_eq!(crate::app::write::path_text(&m, true), Some(("Hogsmeade/owls.txt".into(), 1)));
+        let full = b.hogsmeade.join("owls.txt").to_string_lossy().into_owned();
+        assert_eq!(crate::app::write::path_text(&m, false), Some((full, 1)));
+    }
+    // A nested entry: Gringotts' key.txt, in the table Gringotts shows.
+    b.app.press("k");
+    b.app.press("k");
+    b.app.press("return");
+    assert!(b.app.wait_until(Duration::from_secs(5), || b.shown_folder_is(&b.hogsmeade.join("Gringotts"))));
+    b.app.press("j");
+    assert_eq!(cursor_name(&b), "key.txt");
+    {
+        let m = b.model.borrow();
+        assert_eq!(crate::app::write::path_text(&m, true), Some(("Hogsmeade/Gringotts/key.txt".into(), 1)));
+    }
+    // Marks: two rows of Gringotts, one per line, in the tree's order.
+    b.app.press("s");
+    b.app.press("k");
+    b.app.press("s");
+    let m = b.model.borrow();
+    assert_eq!(
+        crate::app::write::path_text(&m, true),
+        Some(("Hogsmeade/Gringotts/galleon.txt\nHogsmeade/Gringotts/key.txt".into(), 2)),
+        "the marks, one per line"
+    );
+}
+
+/// Space on a table row opens the context menu, with the copy-path rows. Since v0.18.0.
+#[test]
+fn space_on_a_table_row_opens_the_menu() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.press("space");
+    assert!(matches!(b.model.borrow().overlay, Some(fmc::overlay::Overlay::Menu(_))));
+}
