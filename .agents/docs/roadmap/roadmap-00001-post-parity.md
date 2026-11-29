@@ -1,7 +1,7 @@
 ---
 status: living
 created: 2026-11-26T04:09:25+07:00
-updated: 2026-11-28T23:30:00+07:00
+updated: 2026-11-29T17:35:28+07:00
 
 references: plan-00001-scouter-parity.md, research/dependency-survey.md, research/editor-study.md, research/sqltui-study.md, research/opentui-binding-risk.md
 ---
@@ -23,7 +23,7 @@ One row per entry; the entry's own `status` line carries the evidence. Statuses:
 | RI-5 | SQLite and DuckDB viewer | parked | owner-deferred | 2026-11-26 |
 | RI-6 | Platforms: macOS Intel, Linux x86_64 and aarch64 | landed | plan-00025 phases 1 to 8 (four targets, archives, Homebrew, .deb, .rpm, Nix, AUR, canary builds, install script); Windows is RI-22 | 2026-11-28 |
 | RI-7 | An alternate Vim-style keymap | parked | owner-deferred | 2026-11-26 |
-| RI-8 | Event-based file watching | parked | unlock: a measured polling cost and MSRV 1.91 | 2026-11-26 |
+| RI-8 | Event-based file watching | taken (plan-00028) | plan-00028 phase 3 | 2026-11-29 |
 | RI-9 | Persistent settings | landed | plan-00015 phases 1 to 4 (`3f5673c`, `64c7aea`, `d68af26`): the Settings page writes `settings.json`; plan-00020 phases 1 and 2 (`c95faf0`, `676d439`): the UI state is kept in `meta/state.json`, and the sidebar's visibility is not | 2026-11-28 |
 | RI-10 | Theme catalog | landed | plan-00015 phase 2 (`64c7aea`): 16 bundled themes, the theme mode, `dark_theme`, `light_theme`, and the `themes/` folder | 2026-11-27 |
 | RI-11 | Adaptive layout and a collapsible sidebar | landed | `55f9b45`, plan-00002 | 2026-11-27 |
@@ -36,7 +36,7 @@ One row per entry; the entry's own `status` line carries the evidence. Statuses:
 | RI-18 | Injected highlighting | landed | `1c3857e`, `d619868`, `d68a7e7`; plan-00013 | 2026-11-27 |
 | RI-19 | Multi-select and bulk operations | landed | plan-00014 phases 1 to 4 (`19d119d`, `b669168`, `4c7eac9`, `df88716`); the link refusal (plan-00014 D16) waits for the owner | 2026-11-27 |
 | RI-20 | The Settings page on `Ctrl+,` | landed | plan-00015 phase 3 (`d68af26`), the grouped layout `883577d`; owner checks: `Ctrl+,` in Ghostty and Terminal.app | 2026-11-27 |
-| RI-21 | The heavier and rarer common grammars | parked (unlock: an owner request) | plan-00024 wave 3 and its dropped set; `research/common-grammars.md` | 2026-11-28 |
+| RI-21 | The heavier and rarer common grammars | taken (plan-00029) | plan-00029 phase 4 | 2026-11-29 |
 | RI-22 | Windows | parked | unlock: an owner request, and a Windows native library that links (upstream only compile-checks it) | 2026-11-28 |
 
 ## Rendering
@@ -119,7 +119,7 @@ The key table and pending-key parser (`architecture.md`) can carry a second keym
 
 ### RI-8 — Event-based file watching
 
-- status: parked (unlock: polling cost measured as a problem, and MSRV at or above 1.91) · updated 2026-11-26
+- status: taken (plan-00028 phase 3; the owner asked on 2026-11-29, the toolchain is 1.100, and a 30 s idle run on a 20 000-file git tree cost about 10 % of a core) · updated 2026-11-29
 
 Scouter polls (`research/scouter-inventory.md` §12) and fmc copies it. `notify` 9 would cut idle work but raises the MSRV to 1.91.
 
@@ -234,7 +234,7 @@ The owner's grammars highlight their own tokens, but not the code they hold: hee
 
 ### RI-21 — The heavier and rarer common grammars
 
-- status: parked (unlock: an owner request naming the languages) · updated 2026-11-28
+- status: taken (plan-00029 phase 4; the owner named all seven on 2026-11-29) · updated 2026-11-29
 
 plan-00024 highlighted Dockerfiles, build and config files, the git family, and C++, C#, Ruby, PHP, Kotlin, Swift, and Dart. Its research loaded the rest on the locked `tree-sitter` 0.27.2 and measured them (`research/common-grammars.md`, sections 3 and 6): Scala (`tree-sitter-scala` 0.26.14), Haskell (`tree-sitter-haskell` 0.24.1), OCaml (`tree-sitter-ocaml` 0.26.0), Objective-C (`tree-sitter-objc` 3.0.2), R (`tree-sitter-r` 1.3.0), PowerShell (`tree-sitter-powershell` 0.26.6), and Groovy (`dekobon-tree-sitter-groovy` 0.6.0) all load, and together add about 21 MiB to the release binary. Scala, PowerShell, and Objective-C want nvim-treesitter's query (the crates' are thin or use unstyled names).
 
