@@ -167,7 +167,7 @@ The Option keys need the terminal to send Option as Alt. The Cmd keys need the t
 | context menu for the row | `Right` `click` |
 | select a context-menu row; highlight a dialog button | `Hover` |
 | resize the list | `Drag` `edge` |
-| show / hide the sidebar, from its mark | `Click` `«»` |
+| show / hide the sidebar, from the status bar | `Click` `icon` |
 
 `Ctrl+,` opens the [Settings page](usage.md#settings-page). Only a terminal that supports the kitty keyboard protocol can send `Ctrl+,`, and a terminal without it cannot open the page; the other keys still work. There is no other key for the page.
 
@@ -184,7 +184,7 @@ The Option keys need the terminal to send Option as Alt. The Cmd keys need the t
 | context menu for the row | `Right` `click` |
 | select a context-menu row; highlight a dialog button | `Hover` |
 | resize the list | `Drag` `edge` |
-| show / hide the sidebar, from its mark | `Click` `«»` |
+| show / hide the sidebar, from the status bar | `Click` `icon` |
 
 Clicks and taps in the narrow layouts, the header chevrons, and the bottom bar's words are described in [Usage](usage.md#layouts-by-width). A click on a diff file's header folds it, and a row in the file list, the finder, or the changes list acts when the button is released, so a drag over a row does nothing. Dragging a scrollbar's thumb scrolls its pane, a click on the track jumps there, and the wheel over a bar scrolls one row.
 

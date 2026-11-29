@@ -70,6 +70,29 @@ fn listing_at(columns: u16, rows: u16) -> (TestApp, Rc<RefCell<Model>>) {
     (app, model)
 }
 
+/// A pointer over a sidebar row shades it; the selected row keeps its own surface, and a pointer that leaves the list
+/// clears the shade. Since v0.19.1.
+#[test]
+fn a_pointer_over_a_sidebar_row_shades_it_and_the_selected_row_keeps_its_own() {
+    let (app, model) = listing();
+    let (hover, selected_surface) = {
+        let m = model.borrow();
+        (crate::ui::styled::color(m.palette().hover_bg), crate::ui::styled::color(m.palette().row_active_bg))
+    };
+    app.hover(3, LIST_TOP + 1);
+    assert_eq!(model.borrow().hover, Some(Hover::Tree(1)), "the second row is under the pointer");
+    assert_eq!(app.render().cell(3, u32::from(LIST_TOP) + 1).map(|cell| cell.bg), Some(hover), "the row is shaded");
+    assert_eq!(selected(&model), PathBuf::from("/hogwarts/owls.txt"), "a motion selects nothing");
+    app.hover(3, LIST_TOP);
+    assert_eq!(
+        app.render().cell(3, u32::from(LIST_TOP)).map(|cell| cell.bg),
+        Some(selected_surface),
+        "the selected row keeps its surface"
+    );
+    app.hover(70, 20);
+    assert_eq!(model.borrow().hover, None, "a pointer that leaves the list clears the shade");
+}
+
 fn selected(model: &Rc<RefCell<Model>>) -> PathBuf {
     model.borrow().browser.selected().to_path_buf()
 }

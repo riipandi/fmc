@@ -94,9 +94,13 @@ fn alt_a_creates_files_and_folders_from_one_editor_and_names_the_taken_ones() {
     b.app.press("return");
     type_text(&b, "owls.txt");
     b.app.press("ctrl+s");
-    let done = b
-        .app
-        .wait_until(Duration::from_secs(5), || b.root.join("vault.md").exists() && b.root.join("Gringotts").is_dir());
+    // The wait covers every state the asserts below read: the files, the closed editor, and the message the run leaves.
+    let done = b.app.wait_until(Duration::from_secs(5), || {
+        b.root.join("vault.md").exists()
+            && b.root.join("Gringotts").is_dir()
+            && b.model.borrow().overlay.is_none()
+            && b.model.borrow().message.as_ref().is_some_and(|m| m.text.contains("Created 2 entries"))
+    });
     assert!(done, "the editor's names are created:\n{}", screen(&b));
     assert!(b.model.borrow().overlay.is_none(), "the editor closes once it has run");
     assert_eq!(fs::read_to_string(b.root.join("owls.txt")).unwrap(), "Hedwig\n", "the taken name is kept");

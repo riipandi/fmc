@@ -24,8 +24,10 @@ fn prompt_takes(key: fmc::keys::Key<'_>) -> bool {
 /// keys through here, so it runs the same Action as the key.
 pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>, named: &keys::Named) {
     let mut m = model.borrow_mut();
-    // Every key clears the reader's error notice, so the notice lasts until the next key.
+    // Every key clears the reader's error notice, so the notice lasts until the next key. A key also clears the pointer's
+    // shade: the keyboard's cursor is the one that shows until the pointer moves again.
     m.notice = None;
+    m.hover = None;
     let state = m.key_state();
     // An open menu or dialog takes every key, so the page under it does not act; Ctrl+q and Ctrl+c still quit.
     let key = named.key();

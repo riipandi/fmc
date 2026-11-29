@@ -1,24 +1,24 @@
 ---
-status: awaiting-approval
+status: in-progress
 created: 2026-11-30T03:17:18+07:00
-updated: 2026-11-30T03:40:00+07:00
+updated: 2026-11-30T04:37:35+07:00
 phases:
     - id: 1
       title: The header rule, the details block, the menu separator, and the sidebar toggle in the status bar
-      status: pending
-      note: —
+      status: done
+      note: "Verify 1315 passed (baseline 1301). Live at 80 (table, row menu, icon click), 140 (details), 60 (table), 40 (compact sheet), light 80 (colours, icon click both ways). The folder table has no page below 60 columns (`app/pages.rs` `reading` counts documents only), which predates this plan, so 40 checks the menu and the footer. Decisions taken: the rule runs one cell past the table to the inner edge (the bar's column; a thumb cuts it); the thin grouping is U+2009; the `hover` palette role, which nothing drew, becomes `hover_bg` in phase 2; the mark widget is removed, not hidden. Commit 94d5d27."
     - id: 2
       title: Hover on the folder table's rows and the sidebar's rows
-      status: pending
-      note: —
+      status: done
+      note: "Verify 1327 passed. Live at 80, 140, and light 80 (dark and light shade, header underline on size and modified, not on permissions at 140, blank rows and the separator shade, the summary and details do not, the shade clears on leave and on a key); mouse false: the tracking modes 1000, 1002, and 1003 stay unset, so no motion arrives (checked with the mode read, not by injected bytes). The shade repaints the whole frame on a change of row (the menu's hover does the same); it lists nothing. Decisions taken: the palette's unused `hover` role becomes `hover_bg` (derived `bg` mixed 30% toward `sel`, optional `hover_bg` role in a theme file); five bundled themes fall below 7:1 text on it (catppuccin-latte, everforest, one-dark, rose-pine-dawn, tokyo-night-day), and the shortfall list names them, as it does their row tint. Commit d00cc7d."
     - id: 3
       title: Docs sync, agent docs sync, ledger close, handover
-      status: pending
-      note: —
+      status: done
+      note: "Docs of both phases (DESIGN.md, usage, configuration, keymaps, CHANGELOG `[Unreleased]`), architecture records D1 to D8 and a known gap, rust.md contracts (hover, the table's chrome), shape.md, index.md, handover-00032. Commit 9fc8620."
     - id: 4
       title: Final validation and the 0.19.1 release
-      status: pending
-      note: —
+      status: in-progress
+      note: "Validation: `just verify` green at 1327 passed on the merged tree; the Linux check (`cargo zigbuild --tests --target x86_64-unknown-linux-gnu.2.17`) has no compiler error, only the link errors from the missing Linux OpenTUI library; the live runs are in the phase notes; mouse off checked by the tracking modes (1000, 1002, 1003 unset). The seven README shots re-shot with their 0.19.0 scenes (`22c6b1f`, the hero's path is under /tmp and the search has 117 matches, one fewer than 0.19.0); the README credit `8430a8e`; origin/main merged (`8694166`). The push and the PR follow. The release is not run: it waits for the owner's go-ahead after the PR."
 ---
 
 ## Polish the folder table and add hover — release 0.19.1

@@ -45,7 +45,7 @@ use fmc::reader::rendered_signs::block_marks;
 use fmc::settings::Parsed;
 use fmc::theme::SystemTheme;
 use fmc::theme::catalog::{self, Chosen};
-use model::{Model, Pending, new_model};
+use model::{Hover, Model, Pending, new_model};
 use mouse::wire_mouse;
 use opentui::prelude::*;
 use views::{Ui, build, restyle};
@@ -238,7 +238,7 @@ fn paint(app: &App, m: &mut Model, ui: &mut Ui) {
     let tint = m.tint();
 
     layout::sync(m, columns);
-    let width = layout::lay_out(ui, m, columns, p);
+    let width = layout::lay_out(ui, m, columns);
     ui.welcome.fit(columns, width, p);
     let focused = |pane: Focus| color(if m.focus == pane { p.accent } else { p.border });
     ui.browser_panel.border_color(focused(Focus::List));
@@ -277,6 +277,10 @@ fn paint(app: &App, m: &mut Model, ui: &mut Ui) {
     } else {
         let cut = m.clipboard.as_ref().filter(|clip| clip.cut).map(|clip| clip.paths.as_slice());
         ui.tree.set_icons(m.settings.values.icons);
+        ui.tree.set_hover(match m.hover {
+            Some(Hover::Tree(line)) => Some(line),
+            _ => None,
+        });
         ui.tree.paint(app, &m.browser, &m.marks, p, &root, cut);
     }
     // A preview names its file, with a `preview` pill in place of the reader's badges.
@@ -500,6 +504,8 @@ fn paint(app: &App, m: &mut Model, ui: &mut Ui) {
         editing,
         // The marks are the tree's: the finder and the changes screen show none.
         marked: if m.finder.is_none() && m.changes.is_none() { m.browser.marked().len() } else { 0 },
+        sidebar: layout::toggle_icon(m, columns),
+        icons: m.settings.values.icons,
     };
     ui.footer.set_background(tint);
     ui.footer.paint(&footer, usize::from(columns), p, &measure);

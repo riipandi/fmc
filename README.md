@@ -106,6 +106,7 @@ fmc builds on several open-source projects:
 - **[Tree-sitter](https://tree-sitter.github.io/tree-sitter/)** and its grammar authors — syntax highlighting for every language fmc reads (MIT).
 - **[mermaid-text](https://github.com/leboiko/markdown-reader/tree/master/crates/mermaid-text)** by Luis Eduardo Boiko Ferreira — Mermaid diagrams drawn as text in the Markdown preview (MIT).
 - **[Frizbee](https://github.com/saghen/frizbee)** by Liam Dyer — the fuzzy matcher behind the fuzzy file-name search (MIT).
+- **[yazi](https://github.com/sxyazi/yazi)** by sxyazi — inspiration for the folder table's visual select, sorting, filter, bulk rename, and bookmarks (MIT).
 
 Every crate fmc ships, with its license text, is listed in `THIRD_PARTY_LICENSES.html`, included in each release.
 

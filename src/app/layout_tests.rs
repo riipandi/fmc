@@ -46,16 +46,62 @@ fn a_document_under_80_columns_hides_the_sidebar_and_draws_no_mark() {
     assert!(layout::reader_chevron(&model.borrow(), 79).is_some(), "the reader header shows its chevron");
 }
 
+/// The status bar's row, whose first cell after the padding is the sidebar icon at 80 columns and wider.
+const BAND: u16 = 22;
+
+/// The symbol at the sidebar icon's cell of the status bar.
+fn icon_symbol(app: &TestApp) -> String {
+    app.render().cell(1, u32::from(BAND)).map_or_else(String::new, |cell| cell.symbol.clone())
+}
+
 #[test]
-fn the_mark_that_shows_the_sidebar_focuses_it() {
+fn the_status_bar_icon_draws_the_sidebar_state_at_80_columns() {
+    let (app, model, ui) = panes(80);
+    open_document(&app, &model, &ui);
+    assert_eq!(icon_symbol(&app), "\u{ebf3}", "shown at 80 columns: the layout glyph");
+    toggle(&app, &model, &ui, 80);
+    assert_eq!(icon_symbol(&app), "\u{ec02}", "hidden: the off variant");
+}
+
+#[test]
+fn the_status_bar_has_no_icon_below_80_columns_and_the_sidebar_mark_is_gone() {
+    let (app, model, ui) = panes(79);
+    open_document(&app, &model, &ui);
+    assert_ne!(icon_symbol(&app), "\u{ec02}", "79 columns keeps the chevrons, not the icon");
+    assert_ne!(app.render().row(0).chars().next(), Some('»'), "the » mark is gone at every width");
+}
+
+#[test]
+fn the_pill_moves_past_the_icon_and_its_space() {
+    let (app, model, ui) = panes(80);
+    open_document(&app, &model, &ui);
+    let row = app.render().row(u32::from(BAND));
+    assert!(row.starts_with(" \u{ebf3} "), "padding, icon, space: {row:?}");
+    let accent = crate::ui::styled::color(model.borrow().palette().accent);
+    assert_eq!(app.render().cell(3, u32::from(BAND)).map(|cell| cell.bg), Some(accent), "the pill starts at column 3");
+}
+
+#[test]
+fn a_click_on_the_status_bar_icon_shows_the_sidebar_and_focuses_it() {
     let (app, model, ui) = panes(80);
     open_document(&app, &model, &ui);
     toggle(&app, &model, &ui, 80);
     assert!(!layout::shown(&model.borrow(), 80));
     model.borrow_mut().focus = Focus::Reader;
-    app.click(0, 0);
+    app.click(1, BAND);
     assert!(layout::shown(&model.borrow(), 80));
     assert_eq!(model.borrow().focus, Focus::List);
+}
+
+#[test]
+fn the_icon_and_its_space_are_the_press_and_the_pill_is_not() {
+    let (app, model, ui) = panes(80);
+    open_document(&app, &model, &ui);
+    assert!(layout::shown(&model.borrow(), 80));
+    app.click(8, BAND);
+    assert!(layout::shown(&model.borrow(), 80), "a press on the pill does not toggle the sidebar");
+    app.click(2, BAND);
+    assert!(!layout::shown(&model.borrow(), 80), "the space after the icon is part of the press");
 }
 
 #[test]

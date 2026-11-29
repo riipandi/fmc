@@ -1,5 +1,5 @@
 use fmc::diff::Mark;
-use fmc::explorer::folder::{Column, Modified, Row, Sort, SortBy, column_widths};
+use fmc::explorer::folder::{Column, Details, Modified, Row, Sort, SortBy, column_widths};
 use fmc::settings::Icons;
 use fmc::theme::DARK;
 
@@ -82,7 +82,22 @@ fn size_is_right_aligned_and_the_rule_is_under_the_header() {
     assert_eq!(texts(&lines[3]).last(), Some(&(33, "2.9 KB")));
     assert_eq!(texts(&lines[0]).last(), Some(&(35, "size")), "the header is aligned with the column's right edge");
     let rule = &lines[1][0];
-    assert_eq!((rule.at, rule.text.chars().count(), rule.fg), (2, 37, DARK.border));
+    assert_eq!(
+        (rule.at, rule.text.chars().count(), rule.fg),
+        (0, 41, DARK.border),
+        "one cell past the table: the bar's column"
+    );
+}
+
+#[test]
+fn the_rule_spans_the_panel_at_every_width_and_the_header_keeps_its_inset() {
+    let rows = [row("owls.txt", FILE, Some(12))];
+    for width in [40, 80, 140] {
+        let lines = draw(&rows, &[Column::Size], width, &decor(Icons::Nerd));
+        let rule = &lines[1][0];
+        assert_eq!((rule.at, rule.text.chars().count()), (0, width + 1), "the rule at {width}");
+        assert_eq!(lines[0][0].at, INSET + LEAD, "the header's name keeps the inset at {width}");
+    }
 }
 
 #[test]
@@ -226,11 +241,54 @@ fn the_summary_sits_at_the_inset_and_is_cut_to_the_table() {
     assert_eq!(line[0].fg, DARK.dim);
 }
 
+/// A file's details as the table reads them: a name, its size, its mode, and its two times.
+fn file_details() -> Details {
+    Details {
+        name: "Half-Blood Prince.txt".into(),
+        bytes: Some("819\u{2009}237 bytes".into()),
+        mode: "0644".into(),
+        created: Some("created 2026-11-06 09:00".into()),
+        modified: "modified 2026-11-06 09:00".into(),
+    }
+}
+
+/// The details block's two lines at `width`, as their text.
+fn detail_text(detail: &Details, width: usize) -> [String; 2] {
+    let [name, times] = details(Some(detail), width, &DARK, &measure);
+    [name, times].map(|line| line.iter().map(|piece| piece.text.as_str()).collect())
+}
+
 #[test]
-fn the_details_line_is_dim_and_cut_to_the_table() {
-    let line = details("owls.txt · 12 bytes · 0644", 20, &DARK, &measure);
-    assert_eq!(texts(&line), [(2, "owls.txt · 12 by…")]);
-    assert_eq!(line[0].fg, DARK.dim);
+fn the_details_block_is_two_dim_lines_and_nothing_is_cut_at_80_or_140() {
+    let [name, times] = details(Some(&file_details()), 140, &DARK, &measure);
+    assert_eq!(texts(&name), [(2, "Half-Blood Prince.txt · 819\u{2009}237 bytes · 0644")]);
+    assert_eq!(texts(&times), [(2, "created 2026-11-06 09:00 · modified 2026-11-06 09:00")]);
+    assert!(name[0].fg == DARK.dim && times[0].fg == DARK.dim, "both lines are dim");
+    assert_eq!(detail_text(&file_details(), 80), detail_text(&file_details(), 140), "80 fits what 140 does");
+}
+
+#[test]
+fn the_fields_drop_created_then_mode_then_size_and_the_name_is_cut_last() {
+    let detail = file_details();
+    assert_eq!(detail_text(&detail, 60)[1], "created 2026-11-06 09:00 · modified 2026-11-06 09:00");
+    // At 40 columns the times lose `created`, and the name's line loses the mode first.
+    let [name, times] = detail_text(&detail, 40);
+    assert_eq!(name, "Half-Blood Prince.txt · 819\u{2009}237 bytes");
+    assert_eq!(times, "modified 2026-11-06 09:00");
+    // At 30 columns the size goes too, and the name stays whole.
+    assert_eq!(detail_text(&detail, 30)[0], "Half-Blood Prince.txt");
+}
+
+#[test]
+fn a_name_too_long_for_its_line_is_cut_in_the_middle_and_keeps_its_extension() {
+    let [name, _] = detail_text(&file_details(), 16);
+    assert!(name.contains('…') && name.ends_with(".txt"), "{name}");
+    assert_eq!(name.chars().count(), 13, "the table's room is 16 less the inset and the right margin");
+}
+
+#[test]
+fn a_missing_row_leaves_two_empty_lines_so_the_table_keeps_its_height() {
+    assert!(details(None, 80, &DARK, &measure).iter().all(Vec::is_empty));
 }
 
 #[test]
@@ -305,4 +363,82 @@ fn a_long_name_is_cut_in_the_middle_and_keeps_its_extension() {
     assert!(cut.starts_with("marauders-") && cut.ends_with("notes.md") && cut.contains('…'), "{cut:?}");
     assert_eq!(fit_middle("Gringotts", 4, &measure), "Gr…s", "no extension: the end keeps half the cells");
     assert_eq!(fit_middle("Gringotts", 0, &measure), "");
+}
+
+/// The rows of a folder and two files, with the header and the rule, as a table of `width` cells draws them.
+fn three_rows(width: usize) -> Vec<Vec<Piece>> {
+    let rows = [row("Hogsmeade", FOLDER, None), row("owls.txt", FILE, Some(12)), row("vault.txt", FILE, Some(2_930))];
+    draw(&rows, &[Column::Size, Column::Owner], width, &decor(Icons::Nerd))
+}
+
+/// The fit of a table with `columns` and `widths` in a pane `width` cells wide.
+fn fit_of<'a>(columns: &'a [Column], widths: &'a [usize], width: usize) -> Fit<'a> {
+    Fit { columns, widths, width }
+}
+
+/// A column's header cell, read from the table's own spans.
+fn header_at_column(fit: Fit<'_>, column: Column) -> usize {
+    let (_, placed) = spans(fit.columns, fit.widths, fit.width);
+    placed.iter().find(|&&(placed, ..)| placed == column).map_or(0, |&(_, start, _)| start)
+}
+
+#[test]
+fn a_row_under_the_pointer_takes_the_hover_surface_and_the_selected_row_keeps_its_own() {
+    let columns = [Column::Size, Column::Owner];
+    let widths = [7, 8];
+    let mut lines = three_rows(60);
+    hover(&mut lines, Under::Line(3), 2..5, Some(2), fit_of(&columns, &widths, 60), &|_| true, &DARK);
+    assert_eq!(lines[3][0].bg, Some(DARK.hover_bg), "the hovered row is shaded");
+    assert_eq!(lines[3][0].at, 0, "the shade starts at the table's left edge");
+    assert!(lines[3].iter().skip(1).all(|piece| piece.bg == Some(DARK.hover_bg)), "every piece takes the surface");
+    // The selected row is the one `lines` gives its own surface; a hover on it adds nothing.
+    let mut selected = three_rows(60);
+    for piece in selected[2].iter_mut() {
+        piece.bg = Some(DARK.row_active_bg);
+    }
+    hover(&mut selected, Under::Line(2), 2..5, Some(2), fit_of(&columns, &widths, 60), &|_| true, &DARK);
+    assert!(selected[2].iter().all(|piece| piece.bg == Some(DARK.row_active_bg)), "the selected row keeps its surface");
+}
+
+#[test]
+fn the_header_underlines_a_name_or_a_sortable_column_and_no_other() {
+    let columns = [Column::Size, Column::Owner];
+    let widths = [7, 8];
+    let fit = fit_of(&columns, &widths, 60);
+    let underlined = |lines: &[Vec<Piece>]| lines[0].iter().map(|piece| piece.underline).collect::<Vec<_>>();
+    let size_at = header_at_column(fit, Column::Size);
+    let mut lines = three_rows(60);
+    hover(&mut lines, Under::Header(size_at), 2..5, None, fit, &|column| column == Column::Size, &DARK);
+    assert_eq!(underlined(&lines), [false, true, false], "size is underlined, the name and owner are not");
+    let mut lines = three_rows(60);
+    hover(&mut lines, Under::Header(size_at), 2..5, None, fit, &|_| false, &DARK);
+    assert_eq!(underlined(&lines), [false, false, false], "a column that cannot sort is not underlined");
+    let mut lines = three_rows(60);
+    hover(&mut lines, Under::Header(INSET + 2), 2..5, None, fit, &|_| false, &DARK);
+    assert_eq!(underlined(&lines), [true, false, false], "the name always sorts");
+}
+
+#[test]
+fn the_rule_and_a_text_line_do_not_hover() {
+    let columns = [Column::Size, Column::Owner];
+    let widths = [7, 8];
+    let fit = fit_of(&columns, &widths, 60);
+    let mut lines = three_rows(60);
+    lines.push(vec![Piece::new(INSET, "2 folders · 3 files", DARK.dim)]);
+    hover(&mut lines, Under::Line(1), 2..5, None, fit, &|_| true, &DARK);
+    hover(&mut lines, Under::Line(5), 2..5, None, fit, &|_| true, &DARK);
+    assert_eq!(lines[1][0].bg, None, "the rule does not hover");
+    assert_eq!(lines[5][0].bg, None, "a text line does not hover");
+}
+
+#[test]
+fn the_blank_space_below_the_lines_takes_the_hover_surface() {
+    let columns = [Column::Size, Column::Owner];
+    let widths = [7, 8];
+    let mut lines = three_rows(60);
+    let below = lines.len() + 2;
+    hover(&mut lines, Under::Line(below), 2..5, None, fit_of(&columns, &widths, 60), &|_| true, &DARK);
+    assert_eq!(lines.len(), below + 1, "the blank line is added where the pointer rests");
+    assert_eq!(lines[below][0].bg, Some(DARK.hover_bg));
+    assert_eq!(lines[below][0].text.chars().count(), 60, "it spans the table");
 }

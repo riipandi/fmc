@@ -37,11 +37,12 @@ fn rows(m: &Model, table: bool) -> Vec<(Act, String, bool)> {
         let dotfiles = if m.browser.dotfiles() { "Hide dotfiles" } else { "Show dotfiles" };
         rows.push((Act::ShowDotfiles, dotfiles.into(), true));
     }
+    // The open actions come before the copy-path items, which the menu sets apart with a rule.
     rows.extend([
-        (Act::CopyRelative, "Copy Relative Path".into(), true),
-        (Act::CopyFull, "Copy Full Path".into(), true),
         (Act::Reveal, format!("Show in {FILE_MANAGER_NAME}"), true),
         (Act::Editor, "Open Folder in Editor".into(), true),
+        (Act::CopyRelative, "Copy Relative Path".into(), true),
+        (Act::CopyFull, "Copy Full Path".into(), true),
     ]);
     rows
 }

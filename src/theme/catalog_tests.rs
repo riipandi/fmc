@@ -64,7 +64,6 @@ fn each_source_role_lands_in_its_fmc_token() {
             (&*p.fallback_background, role("bg")),
             (&*p.match_fg, role("bg")),
             (&*p.row_active_bg, role("bg3")),
-            (&*p.hover, role("bg3")),
             (&*p.border, role("bd")),
             (&*p.text, role("fg")),
             (&*p.muted, role("fg2")),
@@ -99,6 +98,17 @@ fn the_derived_values_follow_the_mix_formulas() {
     assert_eq!(&*dark.ignored, "#505663");
     assert_eq!(&*dark.added_bg, "#252d23");
     assert_eq!(&*dark.wordmark[2], "#5177bf");
+    assert_eq!(&*dark.hover_bg, "#161a27", "bg mixed 30% toward sel");
+}
+
+#[test]
+fn a_hover_bg_role_is_read_and_a_file_without_it_derives_one() {
+    let with_hover = DUSK.replace("\"on\": \"#101418\"", "\"on\": \"#101418\", \"hover_bg\": \"#202830\"");
+    assert_eq!(&*parse("hogwarts-dusk", &with_hover).unwrap().palette.hover_bg, "#202830");
+    // Without the role, hover_bg is bg mixed 30% toward sel (#101418 and #2c365e).
+    assert_eq!(&*parse("hogwarts-dusk", DUSK).unwrap().palette.hover_bg, "#181e2d");
+    let reason = parse("hogwarts-dusk", &with("hover_bg", "#20283")).unwrap_err();
+    assert_eq!(reason, "role \"hover_bg\" must be #rrggbb, not \"#20283\"");
 }
 
 #[test]

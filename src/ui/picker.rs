@@ -44,7 +44,14 @@ pub fn paint(picker: &Picker, width: u16, height: u16, p: &Palette, measure: Mea
     // The query, with its caret, then the folders: the selection's row takes the accent bar and the accent.
     let query = query_text(picker);
     let mut query_row = side(width, p);
-    query_row.push(Piece { at: PAD, text: fit_start(&query, inner, measure), fg: p.text, bold: false, bg: None });
+    query_row.push(Piece {
+        at: PAD,
+        text: fit_start(&query, inner, measure),
+        fg: p.text,
+        bold: false,
+        bg: None,
+        underline: false,
+    });
     rows.push(query_row);
     let top_row = picker.selected.saturating_sub(rows_shown.saturating_sub(1));
     for row in 0..rows_shown {
@@ -53,13 +60,14 @@ pub fn paint(picker: &Picker, width: u16, height: u16, p: &Palette, measure: Mea
             let selected = top_row + row == picker.selected;
             let label = &picker.items[index].label;
             let (bar, fg) = if selected { ("▎", p.accent) } else { (" ", p.text) };
-            line.push(Piece { at: 0, text: bar.into(), fg: p.accent, bold: false, bg: None });
+            line.push(Piece { at: 0, text: bar.into(), fg: p.accent, bold: false, bg: None, underline: false });
             line.push(Piece {
                 at: PAD,
                 text: fit_start(label, inner.saturating_sub(1), measure),
                 fg,
                 bold: selected,
                 bg: None,
+                underline: false,
             });
         } else if row == 0 && matches.is_empty() {
             line.push(Piece {
@@ -68,6 +76,7 @@ pub fn paint(picker: &Picker, width: u16, height: u16, p: &Palette, measure: Mea
                 fg: p.muted,
                 bold: false,
                 bg: None,
+                underline: false,
             });
         }
         rows.push(line);
@@ -87,7 +96,12 @@ fn query_text(picker: &Picker) -> String {
 fn hint(width: usize, p: &Palette) -> Vec<Piece> {
     let mut row = side(width, p);
     row.push(Piece {
-        at: PAD, text: "Enter shows the folder · Esc closes".into(), fg: p.muted, bold: false, bg: None
+        at: PAD,
+        text: "Enter shows the folder · Esc closes".into(),
+        fg: p.muted,
+        bold: false,
+        bg: None,
+        underline: false,
     });
     row
 }
@@ -95,7 +109,14 @@ fn hint(width: usize, p: &Palette) -> Vec<Piece> {
 /// The top border with the title set into it. Since v0.19.0.
 fn top(title: &str, width: usize, p: &Palette) -> Vec<Piece> {
     let fill = width.saturating_sub(title.chars().count() + 2);
-    vec![Piece { at: 0, text: format!("╭{title}{}╮", "─".repeat(fill)), fg: p.accent, bold: false, bg: None }]
+    vec![Piece {
+        at: 0,
+        text: format!("╭{title}{}╮", "─".repeat(fill)),
+        fg: p.accent,
+        bold: false,
+        bg: None,
+        underline: false,
+    }]
 }
 
 /// The bottom border. Since v0.19.0.
@@ -106,14 +127,17 @@ fn bottom(width: usize, p: &Palette) -> Vec<Piece> {
         fg: p.accent,
         bold: false,
         bg: None,
+        underline: false,
     }]
 }
 
 /// A row with its left and right borders. Since v0.19.0.
 fn side(width: usize, p: &Palette) -> Vec<Piece> {
     vec![
-        Piece { at: 0, text: "│".into(), fg: p.accent, bold: false, bg: None },
-        Piece { at: width.saturating_sub(1), text: "│".into(), fg: p.accent, bold: false, bg: None },
+        Piece { at: 0, text: "│".into(), fg: p.accent, bold: false, bg: None, underline: false },
+        Piece {
+            at: width.saturating_sub(1), text: "│".into(), fg: p.accent, bold: false, bg: None, underline: false
+        },
     ]
 }
 

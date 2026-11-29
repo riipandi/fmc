@@ -1,12 +1,11 @@
-//! The sidebar in the app: whether it shows, the width it takes, its edge and mark on the border, and what
-//! `Ctrl+/`, a click on the mark, and `Ctrl+←/→` do to it. The rule itself is `fmc::layout`.
+//! The sidebar in the app: whether it shows, the width it takes, its edge, and what `Ctrl+/`, a click on the status
+//! bar's icon, and `Ctrl+←/→` do to it. The rule itself is `fmc::layout`.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use fmc::keys::Focus;
 use fmc::layout::{Page, Tier, tier};
-use fmc::theme::Palette;
 use opentui::prelude::*;
 
 use super::{Model, Ui, folder, pages, paint};
@@ -68,7 +67,13 @@ pub fn sync(m: &mut Model, columns: u16) {
     }
 }
 
-/// `Ctrl+/`, `Ctrl+_`, or a click on the mark: showing the sidebar also focuses it.
+/// The status bar's sidebar icon: whether the sidebar shows, at the wide tier while it can hide, else `None` (the list's
+/// chevrons do the job there). Since v0.19.1.
+pub fn toggle_icon(m: &Model, columns: u16) -> Option<bool> {
+    (tier(columns) == Tier::Wide && can_hide(m, columns)).then(|| shown(m, columns))
+}
+
+/// `Ctrl+/`, `Ctrl+_`, or a click on the status bar's icon: showing the sidebar also focuses it.
 pub fn toggle_key(m: &mut Model, columns: u16) {
     if tier(columns) == Tier::Compact {
         return pages::switch(m);
@@ -104,8 +109,8 @@ pub fn handle(app: &App) -> View {
         .mouse_pointer(MousePointer::EW_RESIZE)
 }
 
-/// Lays out the sidebar, its edge, and its mark for this frame, and returns the width the sidebar takes.
-pub fn lay_out(ui: &Ui, m: &Model, columns: u16, p: &Palette) -> u16 {
+/// Lays out the sidebar and its edge for this frame, and returns the width the sidebar takes.
+pub fn lay_out(ui: &Ui, m: &Model, columns: u16) -> u16 {
     let visible = shown(m, columns);
     let compact = tier(columns) == Tier::Compact;
     let width = width(m, columns);
@@ -115,9 +120,6 @@ pub fn lay_out(ui: &Ui, m: &Model, columns: u16, p: &Palette) -> u16 {
     ui.viewer_panel.visible(!compact || !visible);
     ui.handle.visible(visible && !compact);
     ui.handle.position(Edge::Left, width.saturating_sub(1));
-    // The marks are drawn at 80 columns and wider only; below that the header boxes are the touch targets.
-    ui.mark.root.visible(tier(columns) == Tier::Wide && can_hide(m, columns));
-    ui.mark.paint(visible, if visible { width.saturating_sub(2) } else { 0 }, p);
     width
 }
 
@@ -139,16 +141,14 @@ fn header_press(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>
     paint(cx.app(), &mut m, &mut ui.borrow_mut());
 }
 
-/// The sidebar's edge (a drag resizes it) and its mark (a click shows or hides it).
+/// The sidebar's edge (a drag resizes it) and the status bar's icon (a click shows or hides the sidebar).
 pub fn wire(model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) {
-    let mark = ui.borrow().mark.root.clone();
-    mark.on_mouse({
+    ui.borrow().footer.on_sidebar_press({
         let (model, ui) = (model.clone(), ui.clone());
         move |cx, event| {
-            if event.kind != MouseEventKind::Down(MouseButton::Left) {
+            if event.kind != MouseEventKind::Down(MouseButton::Left) || !ui.borrow().footer.sidebar_at(event.x) {
                 return;
             }
-            // The `»` mark sits on the reader's corner; the reader's press would take the focus back.
             cx.stop_propagation();
             let mut m = model.borrow_mut();
             toggle_key(&mut m, cx.app().size().0);

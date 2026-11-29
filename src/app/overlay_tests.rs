@@ -86,11 +86,12 @@ fn a_press_on_a_disabled_row_keeps_the_menu_and_on_an_enabled_row_picks_it() {
     let (app, model, _) = screen(120, 40);
     app.press("space");
     app.render();
-    // The menu sits at the list's first row (column 2, row 3): Open is on row 4, and Paste is the eleventh, below the
-    // rules that open the second and third groups.
-    app.click(5, 16);
+    // The menu sits at the list's first row (column 2, row 3): Open is on row 4. Each item is one row below the one
+    // before it, and each group rule above an item adds one more: Paste is the eleventh item under three rules, and
+    // New file the sixth under two.
+    app.click(5, 17);
     assert!(is_open(&model), "Paste is disabled");
-    app.click(5, 10);
+    app.click(5, 11);
     assert!(
         matches!(model.borrow().overlay, Some(Overlay::Dialog(_))),
         "New file is picked: the menu closes and its name dialog opens"

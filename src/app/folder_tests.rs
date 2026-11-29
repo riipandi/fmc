@@ -428,11 +428,10 @@ fn the_footer_names_the_size_of_an_open_file_and_no_size_for_a_folder() {
     assert!(!b.screen().contains("lines"), "a folder's table has no line count:\n{}", b.screen());
 }
 
-/// The header rule spans the table area from the inset to the padding edge, at 80 and 140 columns. The table area is the
-/// pane between its borders, less the bar column at its right edge; the rule starts after the two-cell inset and ends
-/// one cell short of the right padding, as the rows' last cells do. Since v0.18.0.
+/// The header rule runs from the pane's inner left border to its inner right border at 80 and 140 columns, as the reader
+/// header's hairline does, when the table does not scroll. Its header text keeps the inset. Since v0.18.0.
 #[test]
-fn the_header_rule_spans_the_table_from_the_inset_to_the_padding_edge() {
+fn the_header_rule_spans_the_panel_between_its_borders() {
     for columns in [80, 140] {
         let b = browsing(columns, None, 0);
         b.select_hogsmeade();
@@ -444,12 +443,12 @@ fn the_header_rule_spans_the_table_from_the_inset_to_the_padding_edge() {
         // The pane's cells, without its right border.
         let inner: Vec<char> = pane.chars().take(pane.chars().count() - 1).collect();
         let text: String = inner.iter().collect();
-        // The last cell of the pane is the bar's column, outside the table area.
-        let area = inner.len() - 1;
-        assert!(inner[0] == ' ' && inner[1] == ' ', "the rule starts after the inset at {columns} columns: {text:?}");
-        let run = inner[2..].iter().take_while(|&&c| c == '─').count();
-        assert_eq!(run, area - 3, "the rule runs from the inset to the padding edge at {columns} columns: {text:?}");
-        assert_eq!((inner[area - 2], inner[area - 1]), ('─', ' '), "the rule ends, then the padding cell");
+        assert!(
+            inner.iter().all(|&c| c == '─'),
+            "the rule covers the pane's inner width at {columns} columns: {text:?}"
+        );
+        let hairline = lines[header - 1];
+        assert!(hairline.contains("─"), "the reader header's hairline sits above the table: {hairline:?}");
     }
 }
 
@@ -778,4 +777,90 @@ fn a_header_click_sorts_by_its_column_and_a_second_click_reverses_it() {
     assert_eq!(b.model.borrow().folder_sort, Sort { by: SortBy::Size, desc: false });
     b.app.click(at, line);
     assert_eq!(b.model.borrow().folder_sort, Sort { by: SortBy::Size, desc: true });
+}
+
+/// The screen row of the table's `index`-th body line, where the `..` line is 0 below the root.
+fn body_y(index: usize) -> u16 {
+    (ROWS_TOP + index) as u16
+}
+
+/// The background the frame draws at a cell, after a paint.
+fn bg_at(b: &Browsing, x: u16, y: u16) -> Color {
+    b.paint();
+    b.app.render().cell(u32::from(x), u32::from(y)).expect("the cell is on the screen").bg
+}
+
+/// The hover surface the palette names, as the frame draws it.
+fn hover_color(b: &Browsing) -> Color {
+    crate::ui::styled::color(b.model.borrow().palette().hover_bg)
+}
+
+/// A pointer over a row shades it, and no selection or focus moves: the text of the screen stays the same. Since v0.19.1.
+#[test]
+fn a_pointer_over_a_row_shades_it_and_moves_neither_the_selection_nor_the_focus() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    let focus = b.model.borrow().focus;
+    let before = b.screen();
+    b.app.hover(45, body_y(2));
+    assert_eq!(bg_at(&b, 45, body_y(2)), hover_color(&b), "the row under the pointer is shaded");
+    assert_eq!(b.model.borrow().focus, focus, "a motion keeps the focus");
+    assert_eq!(b.screen(), before, "a motion changes no text: the selection stays where it was");
+}
+
+/// Moving from one row to the next takes the shade off the first and puts it on the second. Since v0.19.1.
+#[test]
+fn a_row_the_pointer_leaves_loses_its_shade_and_the_next_takes_it() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.hover(45, body_y(2));
+    b.app.hover(45, body_y(3));
+    assert_eq!(bg_at(&b, 45, body_y(3)), hover_color(&b), "the new row is shaded");
+    assert_ne!(bg_at(&b, 45, body_y(2)), hover_color(&b), "the old row is not");
+}
+
+/// The pointer leaving the table clears its shade. Since v0.19.1.
+#[test]
+fn leaving_the_table_clears_its_shade() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.hover(45, body_y(2));
+    assert_eq!(bg_at(&b, 45, body_y(2)), hover_color(&b));
+    let line = (ROWS_TOP - 2) as u16;
+    b.app.hover(5, line + 2);
+    assert_ne!(bg_at(&b, 45, body_y(2)), hover_color(&b), "a pointer that left the table clears the shade");
+}
+
+/// A key clears the shade, so the keyboard's cursor is the one that shows until the pointer moves. Since v0.19.1.
+#[test]
+fn a_key_clears_the_shade() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.hover(45, body_y(2));
+    b.app.press("j");
+    assert_ne!(bg_at(&b, 45, body_y(2)), hover_color(&b), "the key ends the shade");
+}
+
+/// A pointer over a sortable column's name underlines it; a column the table cannot sort stays plain. Since v0.19.1.
+#[test]
+fn a_pointer_over_a_sortable_header_underlines_its_name() {
+    let line = super::HEADER_LINE as u16;
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    let header = b.header();
+    let at = |word: &str| header[..header.find(word).expect(word)].chars().count() as u16;
+    let underlined = |x: u16| {
+        b.paint();
+        let cell = b.app.render().cell(u32::from(x), u32::from(line)).expect("the header cell").clone();
+        cell.attributes.contains(Attributes::UNDERLINE)
+    };
+    b.app.hover(at("size"), line);
+    assert!(underlined(at("size")), "size sorts, so it is underlined: {header:?}");
+    b.app.hover(at("permissions"), line);
+    assert!(!underlined(at("permissions")), "permissions cannot sort, so it stays plain");
 }

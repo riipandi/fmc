@@ -295,7 +295,7 @@ pub const MOUSE_ROWS: &[KeyRow] = &[
     ("Right click", "context menu for the row"),
     ("Hover", "select a context-menu row; highlight a dialog button"),
     ("Drag edge", "resize the list"),
-    ("Click «»", "show / hide the sidebar, from its mark"),
+    ("Click icon", "show / hide the sidebar, from the status bar"),
 ];
 
 /// The actions each card row shows, by section and label: a row lists the keys its actions have in the merged

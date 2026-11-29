@@ -51,6 +51,34 @@ pub fn wire_mouse(model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) {
         }
     });
 
+    // The row under the pointer is shaded, and leaving the list clears the shade. A motion that stays on its row changes
+    // nothing, so it paints nothing.
+    list.on_mouse({
+        let (model, ui) = (model.clone(), ui.clone());
+        move |cx, event| {
+            if event.kind != MouseEventKind::Moved {
+                return;
+            }
+            let mut m = model.borrow_mut();
+            let line = line_at(event.y, LIST_TOP, m.browser.height()).map(Hover::Tree);
+            if set_hover(&mut m, line) {
+                paint(cx.app(), &mut m, &mut ui.borrow_mut());
+            }
+        }
+    });
+    list.on_hover({
+        let (model, ui) = (model.clone(), ui.clone());
+        move |cx, hovered| {
+            if hovered {
+                return;
+            }
+            let mut m = model.borrow_mut();
+            if set_hover(&mut m, None) {
+                paint(cx.app(), &mut m, &mut ui.borrow_mut());
+            }
+        }
+    });
+
     // The changes list: a click selects its row and opens it, and the wheel scrolls it.
     let changes_list = ui.borrow().changes.root.clone();
     changes_list.on_mouse({
@@ -224,6 +252,35 @@ pub fn wire_mouse(model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) {
         }
     });
 
+    // The table shades the row under the pointer and underlines a sortable header name. The header's column comes from
+    // the pointer's cell, counted from the table's left edge; a row's shade is the same along its width.
+    folder_view.on_mouse({
+        let (model, ui, view) = (model.clone(), ui.clone(), folder_view.clone());
+        move |cx, event| {
+            if event.kind != MouseEventKind::Moved {
+                return;
+            }
+            let left = view.rect().screen_x.max(0.0) as u16;
+            let x = if usize::from(event.y) == folder::HEADER_LINE { event.x.saturating_sub(left) } else { 0 };
+            let mut m = model.borrow_mut();
+            if set_hover(&mut m, Some(Hover::Table { x, y: event.y })) {
+                paint(cx.app(), &mut m, &mut ui.borrow_mut());
+            }
+        }
+    });
+    folder_view.on_hover({
+        let (model, ui) = (model.clone(), ui.clone());
+        move |cx, hovered| {
+            if hovered {
+                return;
+            }
+            let mut m = model.borrow_mut();
+            if set_hover(&mut m, None) {
+                paint(cx.app(), &mut m, &mut ui.borrow_mut());
+            }
+        }
+    });
+
     // A tap on a footer hint presses the hint's key through the key path, so it runs the same Action.
     // `^q` has no tap.
     ui.borrow().footer.on_hint_press({
@@ -252,6 +309,13 @@ pub fn wire_mouse(model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) {
     wire_gutter(model, ui, &preview_gutter, |u| &u.preview_viewer);
 
     layout::wire(model, ui);
+}
+
+/// Sets the pointer's hover, and says whether it changed, so a motion paints only a change. Since v0.19.1.
+fn set_hover(m: &mut Model, hover: Option<Hover>) -> bool {
+    let changed = m.hover != hover;
+    m.hover = hover;
+    changed
 }
 
 /// Whether the reader's bar moves the hex view: it shows, and no finder preview or changes body takes the bar.

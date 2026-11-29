@@ -90,8 +90,8 @@ fn lines(editor: &Editor, rows: usize, inner: usize, p: &Palette, measure: Measu
                 fit_start(&all[row], text_width, measure)
             };
             vec![
-                Piece { at: 0, text: number, fg: number_fg, bold: false, bg: None },
-                Piece { at: gutter + 1, text, fg: p.text, bold: false, bg: None },
+                Piece { at: 0, text: number, fg: number_fg, bold: false, bg: None, underline: false },
+                Piece { at: gutter + 1, text, fg: p.text, bold: false, bg: None, underline: false },
             ]
         })
         .collect()
@@ -106,12 +106,12 @@ fn review(changes: &[Change], rows: usize, inner: usize, p: &Palette, measure: M
         .map(|change| {
             let from = change.path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
             let text = fit_start(&format!("{from} → {}", change.to), inner, measure);
-            vec![Piece { at: 0, text, fg: p.text, bold: false, bg: None }]
+            vec![Piece { at: 0, text, fg: p.text, bold: false, bg: None, underline: false }]
         })
         .collect();
     if changes.len() > shown {
         let text = format!("… and {} more", changes.len() - shown);
-        lines.push(vec![Piece { at: 0, text, fg: p.muted, bold: false, bg: None }]);
+        lines.push(vec![Piece { at: 0, text, fg: p.muted, bold: false, bg: None, underline: false }]);
     }
     lines
 }
@@ -125,14 +125,21 @@ fn hint_row(editor: &Editor, width: usize, p: &Palette, measure: Measure<'_>) ->
         (None, None) => ("Ctrl+s saves · Esc cancels".into(), p.muted),
     };
     let mut row = side(width, p);
-    row.push(Piece { at: PAD, text: fit_start(&text, inner, measure), fg, bold: false, bg: None });
+    row.push(Piece { at: PAD, text: fit_start(&text, inner, measure), fg, bold: false, bg: None, underline: false });
     row
 }
 
 /// The top border with the title set into it. Since v0.19.0.
 fn top(title: &str, width: usize, p: &Palette) -> Vec<Piece> {
     let fill = width.saturating_sub(title.chars().count() + 2);
-    vec![Piece { at: 0, text: format!("╭{title}{}╮", "─".repeat(fill)), fg: p.accent, bold: false, bg: None }]
+    vec![Piece {
+        at: 0,
+        text: format!("╭{title}{}╮", "─".repeat(fill)),
+        fg: p.accent,
+        bold: false,
+        bg: None,
+        underline: false,
+    }]
 }
 
 /// The bottom border. Since v0.19.0.
@@ -143,14 +150,17 @@ fn bottom(width: usize, p: &Palette) -> Vec<Piece> {
         fg: p.accent,
         bold: false,
         bg: None,
+        underline: false,
     }]
 }
 
 /// A row with its left and right borders and nothing between. Since v0.19.0.
 fn side(width: usize, p: &Palette) -> Vec<Piece> {
     vec![
-        Piece { at: 0, text: "│".into(), fg: p.accent, bold: false, bg: None },
-        Piece { at: width.saturating_sub(1), text: "│".into(), fg: p.accent, bold: false, bg: None },
+        Piece { at: 0, text: "│".into(), fg: p.accent, bold: false, bg: None, underline: false },
+        Piece {
+            at: width.saturating_sub(1), text: "│".into(), fg: p.accent, bold: false, bg: None, underline: false
+        },
     ]
 }
 

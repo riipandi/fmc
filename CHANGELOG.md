@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The folder table's rule under the header runs from the panel's left edge to its right edge, as the reader header's hairline does. Only the header text keeps its inset. A table that scrolls has its thumb in the last cell, which the rule stops before.
+- The folder table's details take two lines below a blank line: the name, the size with a thin space every three digits (`819 237 bytes`), and the mode; then the created and modified times. A narrow pane drops the created time first, then the mode, then the size, and cuts the name in the middle last.
+- The context menus set Copy Relative Path and Copy Full Path apart from the open actions with a rule, in the row menu, the folder menu, and the sidebar's menus. The folder menu lists Show in the file manager and Open Folder in Editor before the copy items.
+- At 80 columns and wider the sidebar's `«` and `»` marks are gone. The first cell of the status bar holds a sidebar icon that shows the sidebar's state: a click on it shows or hides the sidebar, as `Ctrl+/` does. Under `icons: "plain"` the icon is `◧` and `□`.
+
+### Added
+
+- A pointer that rests on a row of the folder table or the sidebar shades that row. The table's header names under the pointer are underlined when the column sorts, and the blank space below the rows shades too. The shade selects and focuses nothing; a pointer that leaves the list, or a key, clears it. With `mouse: false` there is no shade.
+- A theme file may set `hover_bg`, a `#rrggbb` colour for the row under the pointer. Without it the colour is the page mixed 30% toward the selection, as the bundled themes derive it.
+
 ## [0.19.0] - 2026-11-30
 
 The folder table becomes a file manager that filters its rows, renames and creates several entries in one editor, and keeps bookmarks and frequent folders, while `fmc --version` and `fmc update check` name the platform, the commit, and the date.

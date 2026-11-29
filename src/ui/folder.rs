@@ -2,10 +2,11 @@
 //! the selected row, and a summary. The app builds the lines of the rows it shows (`app/folder.rs`), so a folder of any
 //! size costs one screen of cells. The layout is pure and runs without a terminal. Since v0.16.0.
 
+use std::ops::Range;
 use std::path::Path;
 
 use fmc::diff::Mark;
-use fmc::explorer::folder::{Column, GAP, INSET, RIGHT, Row, Sort, cell};
+use fmc::explorer::folder::{Column, Details, GAP, INSET, RIGHT, Row, Sort, cell};
 use fmc::settings::Icons;
 use fmc::text::display_label;
 use fmc::theme::{Hex, Palette};
@@ -49,12 +50,22 @@ pub struct Piece {
     pub bold: bool,
     /// The selected row's surface, which every piece of the row takes. Since v0.18.0.
     pub bg: Option<Hex>,
+    /// The header name under the pointer, which the table underlines when the column can sort. Since v0.19.1.
+    pub underline: bool,
 }
 
 impl Piece {
     fn new(at: usize, text: impl Into<String>, fg: Hex) -> Self {
-        Self { at, text: text.into(), fg, bold: false, bg: None }
+        Self { at, text: text.into(), fg, bold: false, bg: None, underline: false }
     }
+}
+
+/// Where the pointer is over the table: its header at a column, counted from the table's left edge, or a line of the
+/// body by its index in the table's lines (the header is line 0). Since v0.19.1.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Under {
+    Header(usize),
+    Line(usize),
 }
 
 /// Where the name's cells end and each column starts: the name takes the cells the columns leave, after the inset and
@@ -74,6 +85,50 @@ pub fn spans(columns: &[Column], widths: &[usize], width: usize) -> (usize, Vec<
         })
         .collect();
     (name_width, placed)
+}
+
+/// Shows the pointer over the table's lines. A sortable column's name on the header is underlined. A row, the `..` line
+/// included, and the blank space take `hover_bg`, except the selected row, which keeps its own surface. The rule and the
+/// text lines (the note, the details, the summary) do not hover. `rows` are the rows' line indices, `selected` the
+/// selected row's line, and `sortable` says which columns the header sorts by. Since v0.19.1.
+pub fn hover(
+    lines: &mut Vec<Vec<Piece>>,
+    under: Under,
+    rows: Range<usize>,
+    selected: Option<usize>,
+    fit: Fit<'_>,
+    sortable: &dyn Fn(Column) -> bool,
+    p: &Palette,
+) {
+    match under {
+        Under::Header(x) => {
+            let (_, placed) = spans(fit.columns, fit.widths, fit.width);
+            let index = match header_at(fit, x) {
+                Some(HeaderCell::Name) => Some(0),
+                Some(HeaderCell::Column(column)) if sortable(column) => {
+                    placed.iter().position(|&(placed, ..)| placed == column).map(|index| index + 1)
+                }
+                _ => None,
+            };
+            if let Some(piece) = index.and_then(|index| lines.first_mut()?.get_mut(index)) {
+                piece.underline = true;
+            }
+        }
+        Under::Line(line) => {
+            let blank = lines.get(line).is_none_or(Vec::is_empty);
+            if !(rows.contains(&line) || blank) || selected == Some(line) {
+                return;
+            }
+            while lines.len() <= line {
+                lines.push(Vec::new());
+            }
+            let shaded = &mut lines[line];
+            for piece in shaded.iter_mut() {
+                piece.bg = Some(p.hover_bg);
+            }
+            shaded.insert(0, Piece { bg: Some(p.hover_bg), ..Piece::new(0, " ".repeat(fit.width), p.text) });
+        }
+    }
 }
 
 /// What a click on the header line names: the name, or a column. Since v0.19.0.
@@ -113,8 +168,11 @@ pub fn lines(
         let label = header_label(column.name(), decor.sort.marks(Some(column)), decor.sort);
         Piece::new(aligned(column, start, cells, &label), label, p.dim)
     }));
-    let rule = "─".repeat(fit.width.saturating_sub(INSET + RIGHT));
-    let mut lines = vec![header, vec![Piece::new(INSET, rule, p.border)]];
+    // The rule runs to the panel's inner edge, as the reader's header hairline does, so one cell past the table's width:
+    // the narrow bar's column, which is free while the table does not scroll. The grid clips the rule where a thumb
+    // takes the column. Only the header text is inset.
+    let rule = "─".repeat(fit.width + 1);
+    let mut lines = vec![header, vec![Piece::new(0, rule, p.border)]];
     let items = parent.then_some(None).into_iter().chain(rows.iter().copied().map(Some));
     for (index, item) in items.enumerate() {
         let selected = decor.selected == Some(index);
@@ -218,9 +276,27 @@ pub fn prompt(before: &str, after: &str, width: usize, p: &Palette, measure: Mea
     vec![Piece::new(INSET, fit_start(&text, width.saturating_sub(INSET + RIGHT), measure), p.text)]
 }
 
-/// The details line under the rows, dimmed, cut at its end to the table's width. Since v0.19.0.
-pub fn details(text: &str, width: usize, p: &Palette, measure: Measure<'_>) -> Vec<Piece> {
-    vec![Piece::new(INSET, fit_start(text, width.saturating_sub(INSET + RIGHT), measure), p.dim)]
+/// The details block under the rows, dimmed: the name with its size and mode, then the times. Each line fits the table's
+/// width on its own. A field drops in the order created, mode, size, and the name is cut in the middle only when nothing
+/// else fits. A missing row leaves two empty lines, so the table keeps its height. Since v0.19.0.
+pub fn details(detail: Option<&Details>, width: usize, p: &Palette, measure: Measure<'_>) -> [Vec<Piece>; 2] {
+    let Some(detail) = detail else { return [Vec::new(), Vec::new()] };
+    let room = width.saturating_sub(INSET + RIGHT);
+    let name_line = [(true, true), (true, false), (false, false)]
+        .into_iter()
+        .map(|(bytes, mode)| {
+            let mut fields = vec![detail.name.as_str()];
+            fields.extend(detail.bytes.as_deref().filter(|_| bytes));
+            if mode {
+                fields.push(detail.mode.as_str());
+            }
+            fields.join(" · ")
+        })
+        .find(|text| measure(text) <= room)
+        .unwrap_or_else(|| fit_middle(&detail.name, room, measure));
+    let both = detail.created.as_ref().map(|created| format!("{created} · {}", detail.modified));
+    let times = both.filter(|text| measure(text) <= room).unwrap_or_else(|| fit_start(&detail.modified, room, measure));
+    [vec![Piece::new(INSET, name_line, p.dim)], vec![Piece::new(INSET, times, p.dim)]]
 }
 
 /// The summary line under the rows, dimmed, cut at its end to the table's width. Since v0.18.0.
@@ -252,6 +328,7 @@ impl Component for Grid {
             for piece in line {
                 let style = Style::new().fg(color(piece.fg));
                 let style = if piece.bold { style.bold() } else { style };
+                let style = if piece.underline { style.underline() } else { style };
                 let style = match piece.bg {
                     Some(bg) => style.bg(color(bg)),
                     None => style,
