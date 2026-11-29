@@ -1,7 +1,7 @@
 ---
-status: partial
+status: done
 created: 2026-11-29T17:35:28+07:00
-updated: 2026-11-29T19:24:30+07:00
+updated: 2026-11-29T19:57:38+07:00
 phases:
     - id: 1
       title: Retire the parity rules
@@ -26,7 +26,7 @@ phases:
     - id: 6
       title: Final validation and the 0.14.0 release
       status: done
-      note: "Follow-ups on the branch, each its own commit: b8074bb (the Settings page scrolls to the selection at 80x24), 2272d92 (pictures load after switching to the rendered view), 04d98a1 (the startup-focus comment is corrected). Validation done: just verify 1028 passed, 1 skipped; cargo test 8 of 8 green after the lock-release wait; two instances on two folders keep their own roots in one state.json, mode 0600 (live, final tree). Pull request opened; no merge and no release (the coordinator held both for the owner). The release steps (0.14.0, tag, Homebrew, Nix) are still to do."
+      note: "Follow-ups on the branch, each its own commit: b8074bb (the Settings page scrolls to the selection at 80x24), 2272d92 (pictures load after switching to the rendered view), 04d98a1 (the startup-focus comment is corrected). Validation done: just verify 1028 passed, 1 skipped; cargo test 8 of 8 green after the lock-release wait; two instances on two folders keep their own roots in one state.json, mode 0600 (live, final tree). Pull request opened; no merge and no release (the coordinator held both for the owner). Released as 0.14.0: PR #55 merged as `be35dbb` (its head `ca8b155` fixes a Linux-only test call), release PR #56 merged as `0da15d4`, tag `v0.14.0` on `0da15d4`, release workflow passed (AUR skipped: `AUR_SSH_KEY` is not set). The arm64 macOS archive checks with `shasum` and `--version`. Homebrew tap commit `f64833d`. Nix flake in PR #57, its sums match the release's `.sha256` files."
 ---
 
 ## Make fmc its own reference, complete the settings, and remember state per folder — release 0.14.0

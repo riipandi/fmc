@@ -1,5 +1,5 @@
 ---
-status: partial
+status: done
 created: 2026-11-29T19:00:05+07:00
 plan: plan-00026-own-rules-settings-state
 ---
@@ -8,7 +8,7 @@ plan: plan-00026-own-rules-settings-state
 
 ## State
 
-- plan-00026 on `feat/own-rules-settings-state`, from `main` at `6fd0f1b`. Pushed, with pull request #55 open against `main`. Not merged and not released: the merge and the 0.14.0 release (phase 6) wait for the owner. The plan file is in `archive/` with status `partial` until the release is done.
+- plan-00026 on `feat/own-rules-settings-state`, from `main` at `6fd0f1b`. Merged as pull request #55 (`be35dbb`), and released as 0.14.0 (tag `v0.14.0`, release PR #56). The plan file is in `archive/` with status `done`.
 - Commits, in order:
   - `3975748` `docs: fmc is its own reference; Scouter stays as attribution` (phase 1): the parity rules retired in `AGENTS.md`, `rules.md`, the agent docs, the skills, `DESIGN.md`, and `PRODUCT.md`; the `parity-audit` skill removed; the D1 record added.
   - `f1277d7` `refactor: comments and tests state their own reasons` (phase 2): about 440 comment lines in 88 files rewritten in fmc's words; 18 tests renamed (listed below); `docs/parity.md` is now `docs/origins.md`; the Scouter comparison section of `development.md` removed.
@@ -37,7 +37,7 @@ plan: plan-00026-own-rules-settings-state
 - Phase 3: `services::lock_folder` creates the `meta` folder, so a Settings save can create it too. The root key is the canonical path (`services::state::root_key`); a path that is not UTF-8 is written lossily, so two such folders can share one entry.
 - Phase 3: a root's entry created at its first save takes the six keys from the snapshot, and `find_mode` only when it changed.
 - Phase 4: `icons = plain` draws the folder marker (`▸`, `▾`) and no file glyph; the marker keeps the glyph's two columns. `poll_seconds` backs off to at most fifteen times the interval (`app/poll.rs` `backoff`). The number dialog names the range ("Type a whole number from 1 to 60.").
-- Phase 5: the plan's `status: done` is held until phase 6 is accepted, so the archived plan reads `in-progress`, and `index.md` says so. The handover reads `partial` for the same reason.
+- Phase 5: the plan's `status: done` was held until the phase 6 release, and both the plan and the handover now read `done`.
 - The records of the old state (plan-00020) and of the finder (plan-00006, O3) are marked superseded in part, not rewritten; their text stays (D2).
 
 ## Follow-ups after the PR was opened
@@ -116,5 +116,5 @@ Old name, then new name:
 4. Read the comment reasons above, file by file, and confirm or reword each one. Each is a reason written without a source check.
 5. Read the 18 test renames above. Each new name states what the test checks; say if one reads wrong.
 6. Read the CHANGELOG `[Unreleased]` entries (per-folder state, the Settings page's `find_mode`, the nine keys) before the release notes are written.
-7. Review pull request #55 and merge it when satisfied, then approve the 0.14.0 release (version, tag, Homebrew tap, Nix flake). Nothing is merged or released.
+7. Pull request #55 is merged and 0.14.0 is released (version, tag, Homebrew tap). The Nix flake is in pull request #57, and the AUR package waits for the `AUR_SSH_KEY` secret.
 8. Decide click-to-select on the Settings page rows (see the follow-ups above).
