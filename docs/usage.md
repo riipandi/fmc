@@ -50,7 +50,7 @@ The scroll keys move the view by rows. `gg` and `G` go to the start and the end.
 
 ## Markdown
 
-Markdown files open rendered: headings, emphasis, links, lists, task boxes, quotes, tables, and highlighted code blocks. Headings keep their `#` markers in the heading colour, so the level shows without a larger font. `m` switches to the source, with line numbers, and back.
+Markdown files open rendered: headings, emphasis, links, lists, task boxes, quotes, tables, and code blocks on a panel. Headings keep their `#` markers in the heading colour, so the level shows without a larger font. `m` switches to the source, with line numbers, and back. Alerts, badges, simple HTML, and image tables are described in [Markdown](markdown.md).
 
 Front matter at the top of a file, between `---` lines (YAML) or `+++` lines (TOML), shows as a highlighted code block in the rendered view. `m` shows the file as it is.
 
@@ -128,7 +128,7 @@ The footer reports the launch. It says `Opened <name>.` when the launch works, o
 
 ## Settings page
 
-`Ctrl+,` opens the Settings page in the content area. `:settings`, or `:set`, opens the same page in any terminal. The page lists the fifteen settings that fmc saves, in three groups, Browsing, Reading, and Appearance. Under the list, it names the selected setting's key in `settings.json` and says what the setting does. On a short screen the list scrolls to follow the selected setting, and the key and its help stay at the bottom. The [configuration](configuration.md) page describes each key.
+`Ctrl+,` opens the Settings page in the content area. `:settings`, or `:set`, opens the same page in any terminal. The page lists the sixteen settings that fmc saves, in three groups, Browsing, Reading, and Appearance. Under the list, it names the selected setting's key in `settings.json` and says what the setting does. On a short screen the list scrolls to follow the selected setting, and the key and its help stay at the bottom. The [configuration](configuration.md) page describes each key.
 
 - `j` and `k`, or the arrows, move between the rows.
 - `Enter` or `Space` changes the selected row. A setting that is on or off flips. A choice, such as `theme_mode` or `find_mode`, moves to its next value. `h` and `←` step a choice back, and `l` and `→` step it forward. A choice stops at its first and last values.

@@ -1,7 +1,7 @@
 ---
 status: in-progress
 created: 2026-11-29T17:35:28+07:00
-updated: 2026-11-29T20:00:12+07:00
+updated: 2026-11-29T20:31:26+07:00
 phases:
     - id: 1
       title: Block styles - code panels, inline code, tables, quotes, links
@@ -16,12 +16,12 @@ phases:
     - id: 3
       title: HTML image tables as cards, code labels
       status: done
-      note: "Verify green (1070 tests). Live run on README, dark at 140 columns: the four screenshot cells draw as pictures with their captions (the picture rows are blank in text capture), the captions have no tags, the code panels hold. Fixture, dark at 80: rust and sh top-right on their panels; a plain fence has no label. Decisions: D9 option 1 (the table grows, with a line map for the signs and search; tests: a sign below a grown table on its drawn row, a search hit's block names its source line and drawn row, the map is identity without a table). D10: a highlighted fence is labelled, an unhighlighted one is not (the engine finds a renderer only by an exact registered filetype). Alert marker outside a quote: fixed (the quote pass escapes it). Phase 2 commit is ab1597a."
+      note: "Commit 8067067 (the owner's feedback folded in, 2026-11-29: panel padding and the code_language setting). Verify green (1071 tests). Live run on README, dark at 140 columns: the four screenshot cells draw as pictures with their captions (the picture rows are blank in text capture), the captions have no tags, the code panels hold. Fixture, dark at 80: rust and sh top-right on their panels; a plain fence has no label. Decisions: D9 option 1 (the table grows, with a line map for the signs and search; tests: a sign below a grown table on its drawn row, a search hit's block names its source line and drawn row, the map is identity without a table). D10: a highlighted fence is labelled, an unhighlighted one is not (the engine finds a renderer only by an exact registered filetype). Alert marker outside a quote: fixed (the quote pass escapes it). Phase 2 commit is ab1597a. Owner feedback (2026-11-29): the panel has two columns of padding and one row above and below the code, and the language label sits on the top row when code_language is on (off by default). The garbled dotted row above the Settings caption is not reproduced: the Settings screenshot itself has a dark shadow band at its bottom edge, and the terminal here draws no graphics; the owner is asked for the terminal name. Owner feedback (2026-11-29): the panel has two columns of padding and one row above and below the code, and the language label sits on the top row when code_language is on (off by default). The garbled dotted row above the Settings caption is not reproduced: the Settings screenshot has a dark shadow band at its bottom edge, and the terminal used here draws no graphics; the owner is asked for the terminal name."
 
     - id: 4
       title: Docs sync, agent docs sync, ledger close, handover
-      status: pending
-      note: —
+      status: done
+      note: "Docs: docs/markdown.md (every element's look, the limits), docs/index.md, docs/usage.md (pointer), DESIGN.md (the Rendered Markdown section and code-bg), README.md (the Preview Markdown bullet), CHANGELOG.md (Unreleased). Architecture records for D2, D3, D5 to D10 and the coordinator's amendments; rust.md contracts for the panel, the line map, and the decoration. Ledger: index.md rows; handover-00023 (partial); handover-00020 to -00022 archived as done. Commit is recorded in phase 5's note."
     - id: 5
       title: Final validation and the 0.15.0 release
       status: pending

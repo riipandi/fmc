@@ -120,6 +120,10 @@ The terminal font is the user's. Emphasis is bold and colour; comments are itali
 
 A heading in the rendered Markdown view keeps its marker (`# `, `## `, `### `, and so on) in the heading's own colour and weight, so the level reads without a larger font. Emphasis, code, and link markers stay hidden.
 
+## Rendered Markdown
+
+The rendered view follows GitHub where a terminal can draw it, and takes its colours from the palette. A fenced code block is a panel on `code-bg`, with its language dimmed in the top-right corner. Inline code is a chip on `code-bg`. Table borders are `border`, and the header is bold in `text`'s heading colour on the page. A quote's bar and its text are `muted`. A link is `function` without an underline. GitHub alerts take the accent for a note, `added` for a tip, the keyword colour for important, `modified` for a warning, and `error` for a caution. Badges are chips on the colour their URL names, else the accent, in white. The full list of looks is in `docs/markdown.md`.
+
 ## Layout
 
 A column: a row of two panels that fills the screen, then the footer.
