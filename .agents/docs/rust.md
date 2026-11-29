@@ -29,6 +29,7 @@ The layout and its reasoning: `architecture.md` ("a pure core, I/O services, and
 - No `.unwrap()` or `.expect()` in non-test code unless the panic is a true invariant, marked `// INVARIANT: ...`.
 - `unsafe` only with a `// SAFETY: ...` comment; list each one in the change summary.
 - A comment carries a why, a contract, or a trap; never the next line. It never cites a plan, a roadmap entry, a decision ID, or a doc file; it says the reason in its own words (`AGENTS.md`, "Working rules").
+- An item a new feature adds ends its doc comment with `Since v<x.y.z>.` (for example `/// The folder listing in the reader. Since v0.14.0.`), naming the release that first ships it (`AGENTS.md`, "Working rules").
 
 ## Contracts and traps
 
