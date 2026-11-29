@@ -8,7 +8,7 @@ plan: plan-00026-own-rules-settings-state
 
 ## State
 
-- plan-00026 on `feat/own-rules-settings-state`, from `main` at `6fd0f1b`. Not pushed, no pull request yet: phase 6 (validation, PR, merge, the 0.14.0 release) waits for the orchestrator and the owner. The plan file is in `archive/` with status `in-progress` until phase 6 is accepted.
+- plan-00026 on `feat/own-rules-settings-state`, from `main` at `6fd0f1b`. Pushed, with pull request #55 open against `main`. Not merged and not released: the merge and the 0.14.0 release (phase 6) wait for the owner. The plan file is in `archive/` with status `partial` until the release is done.
 - Commits, in order:
   - `3975748` `docs: fmc is its own reference; Scouter stays as attribution` (phase 1): the parity rules retired in `AGENTS.md`, `rules.md`, the agent docs, the skills, `DESIGN.md`, and `PRODUCT.md`; the `parity-audit` skill removed; the D1 record added.
   - `f1277d7` `refactor: comments and tests state their own reasons` (phase 2): about 440 comment lines in 88 files rewritten in fmc's words; 18 tests renamed (listed below); `docs/parity.md` is now `docs/origins.md`; the Scouter comparison section of `development.md` removed.
@@ -39,6 +39,13 @@ plan: plan-00026-own-rules-settings-state
 - Phase 4: `icons = plain` draws the folder marker (`▸`, `▾`) and no file glyph; the marker keeps the glyph's two columns. `poll_seconds` backs off to at most fifteen times the interval (`app/poll.rs` `backoff`). The number dialog names the range ("Type a whole number from 1 to 60.").
 - Phase 5: the plan's `status: done` is held until phase 6 is accepted, so the archived plan reads `in-progress`, and `index.md` says so. The handover reads `partial` for the same reason.
 - The records of the old state (plan-00020) and of the finder (plan-00006, O3) are marked superseded in part, not rewritten; their text stays (D2).
+
+## Follow-ups after the PR was opened
+
+- `b8074bb` `fix(settings): the page scrolls to keep the selected row in view`: at 80x24 the Settings list scrolls to follow the selection; the help and file lines keep their place. Open question a is resolved by this (option 1).
+- `2272d92` `fix(markdown): pictures load after switching to the rendered view`: `toggle_markdown` asks for the picture headers. The reported path (open, `m`, `m`) did not reproduce on the unfixed code; the path that did reproduce is the key page (`?` out and back, then `m`), because closing the key page clears the headers and a source view asks for none. The test drives that path; the owner should confirm the reported path on the fixed build. Open question b is resolved by this.
+- `04d98a1` `refactor: the startup-focus comment states what sets the flag`: the comment on `focus_reader_on_open` now lists the actions that set it (Enter in the list, a pick in the finder or on the changes screen, the file named at startup) and says the next file shown takes it. It resolves the `src/app/mod.rs:138-139` check: the old wording ("each open sets this") was wrong.
+- Settings page clicks: the page has no click handler and takes every click, so a click on a row does nothing (the brief's click check could not apply). Owner decision: add click-to-select on the Settings rows, or leave the page keyboard-only.
 
 ## Open questions
 
@@ -103,10 +110,11 @@ Old name, then new name:
 
 ## Owner checks
 
-1. Choose the 80x24 Settings page layout (open question a). Recommended: scroll the page to follow the selection, so Icons and the theme rows stay reachable at 80x24.
-2. Approve the picture fix in `toggle_markdown` (open question b), or say it waits. It is one call, and the image boxes stay at "reading the image…" until it lands.
+1. Confirm the 80x24 scroll on a real terminal (fmc's capture shows the page following the selection; a real terminal has not been checked).
+2. Confirm the picture fix on the fixed build with the path you use (open, `m`, `m`): the reported path did not reproduce on the unfixed code, so a check by you on a real terminal settles it.
 3. Decide on the two files over 800 lines (open question c): split now, or record the split as a roadmap item.
 4. Read the comment reasons above, file by file, and confirm or reword each one. Each is a reason written without a source check.
 5. Read the 18 test renames above. Each new name states what the test checks; say if one reads wrong.
 6. Read the CHANGELOG `[Unreleased]` entries (per-folder state, the Settings page's `find_mode`, the nine keys) before the release notes are written.
-7. Approve the push and the pull request for `feat/own-rules-settings-state`, and the 0.14.0 release (phase 6). Nothing is pushed; the orchestrator waits for this.
+7. Review pull request #55 and merge it when satisfied, then approve the 0.14.0 release (version, tag, Homebrew tap, Nix flake). Nothing is merged or released.
+8. Decide click-to-select on the Settings page rows (see the follow-ups above).
