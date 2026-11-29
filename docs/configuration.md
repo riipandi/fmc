@@ -28,7 +28,7 @@ The settings file holds only these keys. fmc keeps other state in its own file, 
 
 ## Remembered state
 
-fmc keeps some of your choices across runs in `$XDG_CONFIG_HOME/fmc/meta/state.json`, or `~/.config/fmc/meta/state.json` when `XDG_CONFIG_HOME` is unset, empty, or relative. It writes the file about a second after your last change. A change still waiting when you quit is written before fmc exits.
+fmc keeps some of your choices across runs, for each folder you browse, in `$XDG_CONFIG_HOME/fmc/meta/state.json`, or `~/.config/fmc/meta/state.json` when `XDG_CONFIG_HOME` is unset, empty, or relative. It writes the file about a second after your last change. A change still waiting when you quit is written before fmc exits.
 
 The file keeps these choices:
 
@@ -38,9 +38,11 @@ The file keeps these choices:
 - the dotfiles (`Ctrl+.` or `.`), which stay as you set them when you go up a folder with `-`;
 - the finder's name matching (`Ctrl+F`), and a `find_mode` you set on the Settings page.
 
+Each folder keeps its own choices. A folder you open for the first time starts from the choices of the folder you used last, except the finder's matching, which starts from `find_mode` in `settings.json`.
+
 Two choices are not kept. The file list's visibility (`Ctrl+/`) returns to automatic when a document opens or closes, and at the 80-column crossing. The folds of the changes screen reset as well.
 
-Once the state holds a finder matching, `find_mode` in `settings.json` no longer sets the start, so editing it by hand has no effect. A file that does not parse, or holds a value of the wrong type, reads as its default with no message. The next save replaces the file. If the folder cannot be written, the footer says so once per run.
+A folder's finder matching is saved once you flip it with `Ctrl+F` or change `find_mode` on the Settings page. Until then, `find_mode` in `settings.json` sets the start, so a hand edit of it applies. A file that does not parse, or holds a value of the wrong type, reads as its default with no message. The next save replaces the file. The file lists folder paths, so fmc writes it readable by you alone. If the folder cannot be written, the footer says so once per run.
 
 ## Errors
 
@@ -129,7 +131,7 @@ A theme file is strict JSON, with no comments:
 
 `find_mode` sets how the file finder (`/`) matches a name when it opens. `"substring"` is the default. Every word of the query must appear in the path, ignoring case. `"fuzzy"` takes the whole query as one pattern, spaces included, and matches its letters in order anywhere in the path, ignoring case. The best matches come first, and the matched letters are highlighted.
 
-`Ctrl+F` in the finder flips the match for the current run only, and the query runs again. The footer shows `fuzzy` while fuzzy matching is on. A restart returns to `find_mode`, because a flip is not saved. To keep a different start, change `find_mode` on the Settings page. A value that is neither name is ignored with a notice, and `"substring"` is used.
+`Ctrl+F` in the finder flips the match, and the query runs again. The footer shows `fuzzy` while fuzzy matching is on. The flip is saved for the folder you browse, so a restart there keeps it; a new folder starts from `find_mode`. To change the start for every folder that has no flip yet, change `find_mode` on the Settings page. A value that is neither name is ignored with a notice, and `"substring"` is used.
 
 ## Opening in other apps
 

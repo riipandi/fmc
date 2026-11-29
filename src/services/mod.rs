@@ -17,6 +17,8 @@ pub mod write;
 use std::ffi::OsString;
 use std::fs::{File, OpenOptions};
 use std::io::{self, ErrorKind, Read, Write};
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{ChildStdout, Command, Stdio};
 use std::sync::Arc;
@@ -72,6 +74,16 @@ pub fn read_config(file: &Path) -> Result<String, ReadError> {
 /// beside the target, and the rename replaces the target only once the bytes are on disk, so a crash leaves the old file
 /// or the new one. A new file gets the old file's mode. Nothing outside the target's folder is touched.
 pub fn save_atomic(path: &Path, text: &str) -> io::Result<()> {
+    save(path, text, false)
+}
+
+/// Writes `text` like `save_atomic`, with mode 0600 whatever the old file had: a file that lists folder paths is for its
+/// owner alone. Since v0.14.0.
+pub fn save_private(path: &Path, text: &str) -> io::Result<()> {
+    save(path, text, true)
+}
+
+fn save(path: &Path, text: &str, private: bool) -> io::Result<()> {
     let target = match std::fs::symlink_metadata(path) {
         Ok(meta) if meta.file_type().is_symlink() => std::fs::canonicalize(path)?,
         _ => path.to_path_buf(),
@@ -82,19 +94,33 @@ pub fn save_atomic(path: &Path, text: &str) -> io::Result<()> {
     let temp = dir.join(format!(".{}.{}.tmp", name.to_string_lossy(), std::process::id()));
     // create_new: a temp file that is already there is not ours to remove, so it is never reused.
     let mut file = OpenOptions::new().write(true).create_new(true).open(&temp)?;
-    let written = write_bytes(&mut file, &target, text).and_then(|()| std::fs::rename(&temp, &target));
+    let written = write_bytes(&mut file, &target, text, private).and_then(|()| std::fs::rename(&temp, &target));
     if written.is_err() {
         let _ = std::fs::remove_file(&temp);
     }
     written
 }
 
-fn write_bytes(file: &mut File, target: &Path, text: &str) -> io::Result<()> {
-    if let Ok(meta) = std::fs::metadata(target) {
+fn write_bytes(file: &mut File, target: &Path, text: &str, private: bool) -> io::Result<()> {
+    if private {
+        #[cfg(unix)]
+        file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    } else if let Ok(meta) = std::fs::metadata(target) {
         file.set_permissions(meta.permissions())?;
     }
     file.write_all(text.as_bytes())?;
     file.sync_all()
+}
+
+/// Takes an exclusive lock on `folder` (the config folder's `meta` folder) until the returned handle drops. Two fmc
+/// instances, or a settings save and a state save, then take turns on their read-merge-write of a file there. A folder
+/// that cannot be created or locked, as on a filesystem without locks, gives `None`, and the write goes ahead unlocked.
+/// Since v0.14.0.
+pub fn lock_folder(folder: &Path) -> Option<File> {
+    std::fs::create_dir_all(folder).ok()?;
+    let handle = File::open(folder).ok()?;
+    handle.lock().ok()?;
+    Some(handle)
 }
 
 /// What a worker found, for the app to apply on the UI thread.

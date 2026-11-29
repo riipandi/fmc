@@ -1,7 +1,7 @@
 ---
 status: in-progress
 created: 2026-11-29T17:35:28+07:00
-updated: 2026-11-29T18:22:52+07:00
+updated: 2026-11-29T18:30:54+07:00
 phases:
     - id: 1
       title: Retire the parity rules
@@ -10,11 +10,11 @@ phases:
     - id: 2
       title: Comments, tests, and human docs speak for fmc
       status: done
-      note: "Comments rewritten in 88 files (about 440 lines, reasons in fmc's words), 18 tests renamed (test names; the palette labels in theme_tests.rs), docs/parity.md is docs/origins.md, the Scouter comparison section of development.md is removed (its command cloned the origin), shape.md updated. Deviation: the comparison section went although the plan named only its links. Suite unchanged: 996 passed, 1 skipped."
+      note: "Commit f1277d7 (refactor: comments and tests state their own reasons). Comments rewritten in 88 files (about 440 lines, reasons in fmc's words), 18 tests renamed (test names; the palette labels in theme_tests.rs), docs/parity.md is docs/origins.md, the Scouter comparison section of development.md is removed (its command cloned the origin), shape.md updated. Deviation: the comparison section went although the plan named only its links. Suite unchanged: 996 passed, 1 skipped."
     - id: 3
       title: Remembered state per folder, locked and written key by key
-      status: pending
-      note: —
+      status: done
+      note: "Working tree, not committed (commit `feat(state): remember the UI state per folder` is the orchestrator's). Coordinator decision (option 1, 2026-11-29): a Settings-page change of find_mode is remembered per folder like a Ctrl+F flip. Resolutions: the root key is the canonical path (`services::state::root_key`, lossy for a non-UTF-8 path); a root's entry created at its first save takes the six keys from the snapshot and find_mode only when it changed; `services::lock_folder` creates the meta folder, so a settings save can create it too; `save_private` writes 0600 and is the only writer of state.json. Live run: two roots in one file, mode 0600. Suite: 1011 passed, 1 skipped (was 996)."
     - id: 4
       title: New settings keys
       status: pending
@@ -53,7 +53,7 @@ fmc has moved well past Scouter, yet its rules still demand parity and 463 lines
 - **D4: the `parity-audit` skill is removed** (`.agents/skills/parity-audit/`) with its `AGENTS.md` line. The theme id `default` keeps its name (it is persisted in users' `settings.json`); its label in tests stops saying Scouter.
 - **D5: comments keep their reason in fmc's words.** A Scouter path or function citation goes; "as Scouter does" becomes the reason itself (for example Node's wording for an error, or the reason a value was chosen). A comment whose only content was the citation is removed. Tests named after Scouter are renamed for what they check (`sizes_read_like_scouter` → `sizes_round_half_up`). This is a line-by-line pass, not a regex.
 - **D6: state is kept per folder (owner request, 2026-11-29: "state must be path-aware").** `meta/state.json` holds `{ "roots": { "<canonical root>": { "used": <unix secs>, <the seven keys> } } }`. Every remembered key is per root. A root seen for the first time starts from the most recently used root's values, so a new project feels like the last one. Rejected: dotfiles only per root (the owner asked for path-aware state as a whole); one file per root (more files, deletes, a hash scheme).
-- **D7: writes are locked and key by key.** A save takes an exclusive `File::lock` on the `meta` directory (no new file, no new crate), re-reads `state.json`, changes only the keys this instance changed since its last save under its own root, sets `used`, writes atomically, and unlocks. This fixes the lost update and lets a hand edit of `find_mode` in `settings.json` win until the user flips it with `Ctrl+F`. `services/settings.rs` `update` takes the same lock. If the directory lock fails (an unsupported filesystem), the save goes ahead unlocked, as today.
+- **D7: writes are locked and key by key.** A save takes an exclusive `File::lock` on the `meta` directory (no new file, no new crate), re-reads `state.json`, changes only the keys this instance changed since its last save under its own root, sets `used`, writes atomically, and unlocks. This fixes the lost update and lets a hand edit of `find_mode` in `settings.json` win until the user flips it with `Ctrl+F`. A change of `find_mode` on the Settings page is remembered for that folder the same way as a `Ctrl+F` flip (coordinator decision within the owner's go-ahead, 2026-11-29), so a later hand edit of `settings.json` applies only to folders where the user never changed it. `services/settings.rs` `update` takes the same lock. If the directory lock fails (an unsupported filesystem), the save goes ahead unlocked, as today.
 - **D8: at most 50 roots,** the least recently used dropped on save. A root whose folder is missing is kept (an unmounted drive keeps its state). New writes of `state.json` use mode 0600: it lists folder paths.
 - **D9: no migration shim.** The old flat file has no `roots` key; fmc reads it as empty and starts from defaults once (early-stage rule: no backward compatibility).
 - **D10: new settings keys (owner, 2026-11-29: "complete the settings").** In the file and the schema; those marked "page" also get a Settings page row:

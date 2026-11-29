@@ -387,7 +387,7 @@ pub fn run(
         m.git_gutter = settings.settings.git_gutter;
         m.associations = settings.settings.file_associations;
         m.matching = settings.settings.find_mode;
-        remember::start(&mut m, remembered);
+        remember::start(&mut m, remembered, &root);
         m.choice = settings.settings.theme_mode;
         let Chosen { dark, light, notices } =
             catalog::choose(themes.themes, &settings.settings.dark_theme, &settings.settings.light_theme);

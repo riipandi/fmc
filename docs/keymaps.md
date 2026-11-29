@@ -50,7 +50,7 @@ The file acts work on the selected row, or on every marked row when some are mar
 | Action | Keys |
 | --- | --- |
 | filter by name: every word must appear in the path (or, when fuzzy is on, the whole query in order); in text search, the lines that contain the text | type |
-| flip name matching between substring and fuzzy for this run (a restart returns to `find_mode`); the footer says `fuzzy` when it is on | `Ctrl+F` |
+| flip name matching between substring and fuzzy (saved for this folder); the footer says `fuzzy` when it is on | `Ctrl+F` |
 | delete the character before the caret | `Backspace` |
 | switch between file names and text in files | `Tab` |
 | move the caret by character; the [text field](#text-fields) keys edit by word and by line | `←` `→` |

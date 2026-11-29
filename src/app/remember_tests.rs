@@ -1,11 +1,12 @@
 //! The remembered UI state through the keys: a toggle is written, and an app started from the file shows it; a burst of
-//! changes is one write; a failed write is one notice; dotfiles survive `-`; the state wins over `settings.json` for the
-//! finder's matching. Every file lives in a temporary folder, so no test touches the owner's `~/.config/fmc`.
+//! changes is one write; a failed write is one notice; dotfiles survive `-`; each folder keeps its own values; the finder's
+//! matching comes from `settings.json` until the finder is flipped. Every file lives in a temporary folder, so no test
+//! touches the owner's `~/.config/fmc`.
 
 use std::cell::Cell;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
@@ -54,9 +55,15 @@ impl Home {
         self.root.join("library")
     }
 
-    /// The state the file holds now.
+    /// The values the file holds now for the library.
     fn saved(&self) -> State {
-        state::parse(&fs::read_to_string(self.state_file()).unwrap_or_default())
+        self.saved_at(&self.library())
+    }
+
+    /// The values the file holds now for the root at `root`.
+    fn saved_at(&self, root: &Path) -> State {
+        let roots = state::parse(&fs::read_to_string(self.state_file()).unwrap_or_default());
+        roots.get(&crate::services::state::root_key(root)).map(|entry| entry.state).unwrap_or_default()
     }
 }
 
@@ -70,15 +77,20 @@ struct Session {
 }
 
 fn launch(home: &Home) -> Session {
+    launch_at(home, home.library())
+}
+
+/// `launch`, browsing the folder at `root`.
+fn launch_at(home: &Home, root: PathBuf) -> Session {
     let app = TestApp::new(120, 40);
-    let mut model = new_model(app.app(), home.library(), None);
+    let mut model = new_model(app.app(), root.clone(), None);
     let settings = crate::services::settings::load(&home.settings_file());
     model.settings.values = settings.settings.clone();
     model.settings.path = Some(home.settings_file());
     model.matching = settings.settings.find_mode;
     let file = home.state_file();
-    let state = crate::services::state::load(&file);
-    start(&mut model, Loaded { path: Some(file), state });
+    let roots = crate::services::state::load(&file);
+    start(&mut model, Loaded { path: Some(file), roots }, &root);
     let model = Rc::new(RefCell::new(model));
     let ui = Rc::new(RefCell::new(build(app.app(), model.borrow().palette(), true)));
     capture::wire(app.app(), &model, &ui);
@@ -276,9 +288,10 @@ fn the_sidebar_visibility_is_not_saved() {
     s.press("w");
     s.written(1);
     let text = fs::read_to_string(home.state_file()).unwrap();
-    let keys: Vec<String> =
-        serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&text).unwrap().keys().cloned().collect();
-    assert!(keys.iter().all(|key| state::KEYS.contains(&key.as_str())), "only remembered keys: {keys:?}");
+    let value: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let key = crate::services::state::root_key(&home.library());
+    let keys: Vec<&str> = value["roots"][key.as_str()].as_object().unwrap().keys().map(String::as_str).collect();
+    assert!(keys.iter().all(|key| *key == "used" || state::KEYS.contains(key)), "only remembered keys: {keys:?}");
     drop(s);
     let s = launch(&home);
     assert!(layout::shown(&s.model.borrow(), 120), "the choice is not kept: the sidebar shows again");
@@ -306,20 +319,50 @@ fn a_failed_write_is_one_notice_for_the_run() {
 }
 
 #[test]
-fn the_settings_file_seeds_a_fresh_state_and_the_state_wins_after() {
+fn the_settings_find_mode_applies_until_the_finder_is_flipped() {
     let home = home();
     fs::create_dir_all(home.config()).unwrap();
     fs::write(home.settings_file(), r#"{"find_mode": "fuzzy"}"#).unwrap();
     let s = launch(&home);
-    assert_eq!(s.model.borrow().matching, Matching::Fuzzy, "the setting starts a fresh state");
+    assert_eq!(s.model.borrow().matching, Matching::Fuzzy, "the setting starts a new folder");
     s.open_notes();
     s.press("w");
     s.written(1);
-    assert_eq!(home.saved().find_mode, Some(Matching::Fuzzy));
+    assert_eq!(home.saved().find_mode, None, "a save that leaves the finder alone does not write find_mode");
     fs::write(home.settings_file(), r#"{"find_mode": "substring"}"#).unwrap();
     drop(s);
     let s = launch(&home);
-    assert_eq!(s.model.borrow().matching, Matching::Fuzzy, "the state wins over settings.json");
+    assert_eq!(s.model.borrow().matching, Matching::Substring, "a hand edit of settings.json applies");
+    s.press("/");
+    s.press("ctrl+f");
+    assert_eq!(s.model.borrow().matching, Matching::Fuzzy);
+    s.written(1);
+    assert_eq!(home.saved().find_mode, Some(Matching::Fuzzy), "the flip is saved for this folder");
+}
+
+#[test]
+fn two_folders_keep_their_own_values_in_one_file() {
+    let home = home();
+    let archive = home.root.join("hogsmeade");
+    fs::create_dir_all(&archive).unwrap();
+    let s = launch(&home);
+    s.open_notes();
+    s.press("w");
+    s.written(1);
+    drop(s);
+    let s = launch_at(&home, archive.clone());
+    assert!(s.model.borrow().wrap, "a new folder starts from the most recently used one");
+    s.press(".");
+    s.written(1);
+    drop(s);
+    assert_eq!(home.saved_at(&home.library()).dotfiles, Some(true), "the library's dotfiles are its own");
+    assert_eq!(home.saved_at(&archive).dotfiles, Some(false));
+    let s = launch(&home);
+    assert!(s.model.borrow().browser.dotfiles(), "the library still shows dotfiles");
+    assert!(s.model.borrow().wrap);
+    drop(s);
+    let s = launch_at(&home, archive);
+    assert!(!s.model.borrow().browser.dotfiles(), "the archive keeps its hidden dotfiles");
 }
 
 #[test]
@@ -344,8 +387,9 @@ fn the_settings_page_writes_the_finder_mode_to_the_state() {
 fn bad_values_read_as_their_defaults_with_no_notice() {
     let home = home();
     fs::create_dir_all(home.state_file().parent().unwrap()).unwrap();
-    fs::write(home.state_file(), r#"{"wrap": "yes", "sidebar_width": "wide", "dotfiles": 0, "find_mode": "Fuzzy"}"#)
-        .unwrap();
+    let key = crate::services::state::root_key(&home.library());
+    let entry = r#"{"used": 1, "wrap": "yes", "sidebar_width": "wide", "dotfiles": 0, "find_mode": "Fuzzy"}"#;
+    fs::write(home.state_file(), format!(r#"{{"roots": {{"{key}": {entry}}}}}"#)).unwrap();
     let s = launch(&home);
     let m = s.model.borrow();
     assert!(!m.wrap);

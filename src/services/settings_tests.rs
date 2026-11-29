@@ -133,6 +133,19 @@ fn a_read_only_folder_keeps_the_original_and_writes_no_temp_file() {
 }
 
 #[test]
+fn an_update_under_the_meta_lock_writes_its_keys_and_releases_the_lock() {
+    let dir = TempDir::new().unwrap();
+    let file = dir.path().join("fmc").join("settings.json");
+    update(&file, &[("auto_preview", json!(false))]).unwrap();
+    update(&file, &[("sidebar_jump", json!(false))]).unwrap();
+    let text = fs::read_to_string(&file).unwrap();
+    assert!(text.contains("\"auto_preview\": false") && text.contains("\"sidebar_jump\": false"), "{text}");
+    let meta = file.parent().unwrap().join("meta");
+    let lock = std::fs::File::open(&meta).unwrap();
+    assert!(lock.try_lock().is_ok(), "the save released the meta lock");
+}
+
+#[test]
 fn an_update_creates_a_missing_file_with_only_its_changes() {
     let dir = TempDir::new().unwrap();
     let file = dir.path().join("fmc").join("settings.json");

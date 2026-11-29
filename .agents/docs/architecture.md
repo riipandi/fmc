@@ -902,6 +902,8 @@ Alternatives considered:
 
 Scouter baseline: v0.3.4, commit `434d000f0f934fb04fced8b1bc1d0e673c6ed4fe`.
 
+Superseded in part (plan-00026, D6 to D9, 2026-11-29): the values are kept per browsed folder under `roots`; a save locks the `meta` folder, re-reads the file, and writes only the keys it changed, privately; and the file no longer overrides `find_mode` in `settings.json` (a hand edit applies until the finder is flipped). The rules below stand for the rest.
+
 Context: Scouter keeps the sidebar's width and the reader's wrap in memory and writes no state (`scouter:src/app/app.ts:73`, `scouter:src/explorer/sidebar-resizer.ts:10`, `scouter:docs/decision/0001-read-only-and-minimal.md:7`). RI-9 asked for saved settings, and the owner named the UI state to keep (plan-00020, 2026-11-28).
 
 Decision: fmc keeps seven values across runs in `meta/state.json` in its config folder, beside the schema: the sidebar's width (`sidebar_width`), the reader's wrap (`wrap`), the changes screen's split, wide context, and all files (`diff_split`, `diff_wide`, `diff_all_files`), the dotfiles (`dotfiles`), and the finder's matching (`find_mode`). The rules:
