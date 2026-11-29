@@ -7,9 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.17.0] - 2026-11-30
+## [0.18.0] - 2026-11-30
 
-`fmc update` shows the newest stable and canary releases and installs one where the install allows it, and seven more languages are highlighted: Scala, Haskell, OCaml, Objective-C, R, PowerShell, and Groovy.
+The folder view is a file manager: the folder table renames, copies, cuts, pastes, and trashes its rows, sorts by name, size, time, or extension, and takes the focus with `Tab`.
 
 ### Added
 
@@ -19,12 +19,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The context menu has Copy Relative Path and Copy Full Path, which copy the path of the row, or of every marked row, one per line.
 - The folder table sorts by name, size, modified time, or extension with `,` and a letter (`,n`, `,s`, `,m`, `,e`); a capital reverses it. Folders stay first, names sort naturally, and the order is remembered for the browsed folder.
 - The folder table takes the focus with `Tab`: `j` and `k` move a cursor over its rows, `Enter` opens a file or shows a folder, and `h` shows the folder above. `V` selects a range of rows, `Ctrl+a` marks every row, `Ctrl+r` inverts the marks, and a click selects a row.
-- `fmc update` shows the running version, how fmc was installed, and the newest stable and canary releases. `fmc update stable` and `fmc update canary` install one of them where the install allows it: a standalone copy is replaced after its checksum and its version are checked, and a Homebrew, Nix, package, or source install gets the command for its own tool. `--force` allows an install older than the running build. See the Update section of the install guide.
-- Syntax highlighting for Scala, Haskell, OCaml, Objective-C, R, PowerShell, and Groovy, by their extensions (`.scala`, `.sbt`, `.hs`, `.ml`, `.mli`, `.m`, `.mm`, `.R`, `.ps1`, `.psd1`, `.groovy`, `.gradle`) and by the `Jenkinsfile` name. The seven grammars add about 21 MiB to the release binary.
 
 ### Changed
 
 - The folder table has the reader's text inset before its name, two cells between columns, a dim header over a thin rule, and right-aligned size and items columns. Each row has the tree's icon and colour, and an ignored entry is dimmed. At 80 columns the table keeps fewer columns than before.
+
+## [0.17.0] - 2026-11-30
+
+`fmc update` shows the newest stable and canary releases and installs one where the install allows it, and seven more languages are highlighted: Scala, Haskell, OCaml, Objective-C, R, PowerShell, and Groovy.
+
+### Added
+
+- `fmc update` shows the running version, how fmc was installed, and the newest stable and canary releases. `fmc update stable` and `fmc update canary` install one of them where the install allows it: a standalone copy is replaced after its checksum and its version are checked, and a Homebrew, Nix, package, or source install gets the command for its own tool. `--force` allows an install older than the running build. See the Update section of the install guide.
+- Syntax highlighting for Scala, Haskell, OCaml, Objective-C, R, PowerShell, and Groovy, by their extensions (`.scala`, `.sbt`, `.hs`, `.ml`, `.mli`, `.m`, `.mm`, `.R`, `.ps1`, `.psd1`, `.groovy`, `.gradle`) and by the `Jenkinsfile` name. The seven grammars add about 21 MiB to the release binary.
 
 ### Fixed
 
@@ -295,7 +302,8 @@ These differ from Scouter v0.3.4, which a Scouter user will notice. `docs/parity
 - The changes screen opens on one file's diff. `a` stacks all files.
 - `?` shows the key list in the reader, not as a card over the panes.
 
-[Unreleased]: https://github.com/riipandi/fmc/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/riipandi/fmc/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/riipandi/fmc/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/riipandi/fmc/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/riipandi/fmc/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/riipandi/fmc/compare/v0.14.0...v0.15.0
