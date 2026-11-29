@@ -290,3 +290,13 @@ fn the_size_yields_to_a_notice_and_returns_when_it_clears() {
     let (_, right, _) = state.render(80, &DARK, &chars);
     assert!(plain(&right).starts_with("4.2 KB · 3 lines"), "{}", plain(&right));
 }
+
+/// With the folder table focused, the footer's keys are the table's, not the reader's. Since v0.18.0.
+#[test]
+fn the_folder_table_has_its_own_hints() {
+    let table = Shown { table: true, open: true, ..Shown::default() };
+    let hints = hints_for(Mode::Browse, Pane::Reader, false, true, table);
+    assert!(hints.contains(&("V", "select")), "{hints:?}");
+    assert!(hints.contains(&("h", "up")), "{hints:?}");
+    assert!(!hints.contains(&("gg G", "top/bottom")), "the reader's hints are not the table's: {hints:?}");
+}

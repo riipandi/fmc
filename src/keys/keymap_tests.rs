@@ -7,8 +7,14 @@ use crate::keys::{
     Action, Focus, Key, Keymap, Parser, Screen, State, Step, key_page_markdown, key_page_markdown_with, key_sections,
 };
 
-const TREE: State =
-    State { screen: Screen::Browse, focus: Focus::List, reader_ready: true, previewing: false, typing: false };
+const TREE: State = State {
+    screen: Screen::Browse,
+    focus: Focus::List,
+    reader_ready: true,
+    previewing: false,
+    typing: false,
+    table: false,
+};
 const READER: State = State { focus: Focus::Reader, ..TREE };
 
 fn press(name: &str) -> Key<'_> {

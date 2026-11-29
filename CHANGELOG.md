@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The folder table ends with a summary line: the number of folders and files, the size of the files, and how many entries the dotfiles choice or the noise list hides.
 - The footer shows the open file's size before its line count. While a notice shows, the size is left out.
+- The folder table takes the focus with `Tab`: `j` and `k` move a cursor over its rows, `Enter` opens a file or shows a folder, and `h` shows the folder above. `V` selects a range of rows, `Ctrl+a` marks every row, `Ctrl+r` inverts the marks, and a click selects a row.
 
 ### Changed
 

@@ -79,6 +79,8 @@ pub struct FooterState {
     pub pending: Option<u32>,
     /// The sidebar is hidden, which the hints name (`Shown::sidebar_hidden`).
     pub sidebar_hidden: bool,
+    /// The folder table has focus, so the footer's keys are the table's. Since v0.18.0.
+    pub table: bool,
     /// A text selection exists: below 80 columns the hints lead with `Copy`, which does what `y` does.
     pub selection: bool,
     /// The page on screen, which names the compact bottom bar's segments (`ui/bars.rs`).
@@ -105,6 +107,7 @@ impl Default for FooterState {
             wrap: false,
             pending: None,
             sidebar_hidden: false,
+            table: false,
             selection: false,
             page: Page::Files,
             editing: None,
@@ -340,13 +343,18 @@ impl FooterState {
                 let all_files = self.diff.as_ref().is_none_or(|d| d.all_files);
                 let open = self.document.is_some();
                 let sidebar_hidden = self.sidebar_hidden;
+                let table = self.table;
                 let shown = match &self.document {
                     Some(DocumentInfo::Text { rendered, .. }) => {
-                        Shown { markdown: *rendered, open, sidebar_hidden, ..Shown::default() }
+                        Shown { markdown: *rendered, open, sidebar_hidden, table, ..Shown::default() }
                     }
-                    Some(DocumentInfo::Image { .. }) => Shown { image: true, open, sidebar_hidden, ..Shown::default() },
-                    Some(DocumentInfo::Hex { .. }) => Shown { hex: true, open, sidebar_hidden, ..Shown::default() },
-                    _ => Shown { open, sidebar_hidden, ..Shown::default() },
+                    Some(DocumentInfo::Image { .. }) => {
+                        Shown { image: true, open, sidebar_hidden, table, ..Shown::default() }
+                    }
+                    Some(DocumentInfo::Hex { .. }) => {
+                        Shown { hex: true, open, sidebar_hidden, table, ..Shown::default() }
+                    }
+                    _ => Shown { open, sidebar_hidden, table, ..Shown::default() },
                 };
                 hints_for(self.mode, self.pane, self.wrap, all_files, shown)
             }

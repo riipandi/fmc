@@ -84,7 +84,13 @@ pub fn read(m: &mut Model, ui: &Ui, path: &Path, result: &Result<fs::Opened, Str
 /// A selected folder's rows arrive: the table shows them while the listing is the newest one and its folder is still
 /// selected, and the finder and the changes screen are not open. Since v0.16.0.
 pub fn folder_read(m: &mut Model, path: &Path, generation: u64, result: &Result<fs::Listing, String>) {
-    if generation != m.folder_generation || m.browser.selected() != path || m.finder.is_some() || m.changes.is_some() {
+    // The browsed folder has no row in the sidebar, so the table of it answers whatever the sidebar selects.
+    let browsed = path == m.browser.tree.root();
+    if generation != m.folder_generation
+        || (m.browser.selected() != path && !browsed)
+        || m.finder.is_some()
+        || m.changes.is_some()
+    {
         return;
     }
     match result {

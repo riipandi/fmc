@@ -17,26 +17,31 @@ use super::tree::{icon, icon_color};
 /// The cells a row's icon (or the folder marker of the plain set) takes before its name. Since v0.18.0.
 pub const LEAD: usize = 2;
 
-/// What a row shows beside its text: the icon set, the git mark, and whether the entry is ignored (dimmed as the tree
-/// dims it). Since v0.18.0.
+/// What a row shows beside its text: the icon set, the git mark, whether the entry is ignored (dimmed as the tree dims
+/// it), whether it is marked (its bar takes a `✓`, as the tree's does), and which row is selected (an index into the
+/// rows the table is given). Since v0.18.0.
 pub struct Decor<'a> {
     pub icons: Icons,
     pub mark: &'a dyn Fn(&Row) -> Option<Mark>,
     pub ignored: &'a dyn Fn(&Row) -> bool,
+    pub marked: &'a dyn Fn(&Row) -> bool,
+    pub selected: Option<usize>,
 }
 
-/// One piece of a table line: the cell it starts at, its text, and its colour. Since v0.16.0.
+/// One piece of a table line: the cell it starts at, its text, its colour, and the row's background. Since v0.16.0.
 #[derive(Clone, Debug)]
 pub struct Piece {
     pub at: usize,
     pub text: String,
     pub fg: Hex,
     pub bold: bool,
+    /// The selected row's surface, which every piece of the row takes. Since v0.18.0.
+    pub bg: Option<Hex>,
 }
 
 impl Piece {
     fn new(at: usize, text: impl Into<String>, fg: Hex) -> Self {
-        Self { at, text: text.into(), fg, bold: false }
+        Self { at, text: text.into(), fg, bold: false, bg: None }
     }
 }
 
@@ -74,8 +79,19 @@ pub fn lines(
     }));
     let rule = "─".repeat(width.saturating_sub(INSET + RIGHT));
     let mut lines = vec![header, vec![Piece::new(INSET, rule, p.border)]];
-    for row in rows {
-        lines.push(row_line(row, columns, &spans, name_width, p, decor, measure));
+    let placed: Vec<(Column, usize, usize)> =
+        columns.iter().zip(&spans).map(|(c, &(start, cells))| (*c, start, cells)).collect();
+    for (index, row) in rows.iter().enumerate() {
+        let selected = decor.selected == Some(index);
+        let mut line = row_line(row, &placed, name_width, p, decor, measure, selected);
+        if selected {
+            // The surface fills the row's whole width, so the pieces sit on it as the tree's selected row does.
+            for piece in &mut line {
+                piece.bg = Some(p.row_active_bg);
+            }
+            line.insert(0, Piece { bg: Some(p.row_active_bg), ..Piece::new(0, " ".repeat(width), p.text) });
+        }
+        lines.push(line);
     }
     if rows.is_empty() {
         lines.push(vec![Piece::new(INSET, "This folder is empty.", p.muted)]);
@@ -83,21 +99,28 @@ pub fn lines(
     lines
 }
 
-/// One row's pieces: its icon (or the plain set's folder marker), its name, and each column's text or git mark. Since
-/// v0.18.0.
+/// One row's pieces: the selection bar or the mark, its icon (or the plain set's folder marker), its name, and each
+/// column's text or git mark. Since v0.18.0.
 fn row_line(
     row: &Row,
-    columns: &[Column],
-    spans: &[(usize, usize)],
+    columns: &[(Column, usize, usize)],
     name_width: usize,
     p: &Palette,
     decor: &Decor<'_>,
     measure: Measure<'_>,
+    selected: bool,
 ) -> Vec<Piece> {
     let folder = row.is_folder();
     let link = row.is_link();
     let extension = extension(&row.name);
     let ignored = (decor.ignored)(row);
+    let bar = if (decor.marked)(row) {
+        Piece::new(0, "✓", p.accent_soft)
+    } else if selected {
+        Piece::new(0, "▎", p.accent)
+    } else {
+        Piece::new(0, " ", p.accent)
+    };
     let (glyph, glyph_fg) = match decor.icons {
         Icons::Nerd => {
             let fg = if ignored { p.ignored } else { icon_color(folder, link, &extension, p) };
@@ -106,19 +129,26 @@ fn row_line(
         Icons::Plain => (if folder { "▸ " } else { "  " }.to_string(), if ignored { p.ignored } else { p.dim }),
     };
     let label = if folder { format!("{}/", row.name) } else { row.name.clone() };
-    let name_fg = if ignored { p.ignored } else { p.text };
+    let name_fg = if selected {
+        p.accent
+    } else if ignored {
+        p.ignored
+    } else {
+        p.text
+    };
     let name = fit_start(&display_label(&label), name_width.saturating_sub(LEAD), measure);
-    let mut line = vec![Piece::new(INSET, glyph, glyph_fg), Piece::new(INSET + LEAD, name, name_fg)];
-    for (column, &(start, cells)) in columns.iter().zip(spans) {
-        if *column == Column::Git {
+    let name_piece = Piece { bold: selected, ..Piece::new(INSET + LEAD, name, name_fg) };
+    let mut line = vec![bar, Piece::new(INSET, glyph, glyph_fg), name_piece];
+    for &(column, start, cells) in columns {
+        if column == Column::Git {
             if let Some(mark) = (decor.mark)(row) {
                 line.push(Piece { bold: true, ..Piece::new(start, mark.letter, mark.color) });
             }
             continue;
         }
-        let text = cell(row, *column);
+        let text = cell(row, column);
         if !text.is_empty() {
-            line.push(Piece::new(aligned(*column, start, cells, &text), text, p.muted));
+            line.push(Piece::new(aligned(column, start, cells, &text), text, p.muted));
         }
     }
     line
@@ -154,6 +184,10 @@ impl Component for Grid {
             for piece in line {
                 let style = Style::new().fg(color(piece.fg));
                 let style = if piece.bold { style.bold() } else { style };
+                let style = match piece.bg {
+                    Some(bg) => style.bg(color(bg)),
+                    None => style,
+                };
                 painter.text(piece.at as i32, y as i32, &piece.text, style);
             }
         }

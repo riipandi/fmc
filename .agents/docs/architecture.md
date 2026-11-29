@@ -2422,6 +2422,37 @@ Alternatives considered:
 
 Recorded 2026-11-29.
 
+### Decision: the folder table has a focus, a cursor, a visual range, and its own keys
+
+Context: the folder table only scrolled, and its keys were the reader's. The owner asked (plan-00030, D5) for rows to be selected, opened, and acted on from the table, with `Tab` moving between the sidebar and the table as it does for a file. The coordinator's amendments (A1 to A3, dated 2026-11-29) add the visual range, the marks, and the jump history.
+
+Decision (owner, 2026-11-29; plan-00030 D5, A1 to A3):
+
+- The table has focus when the reader pane shows a folder, or a folder is selected and still lists (`app/model.rs` `table_focus`). The parser's state carries it (`keys::State` `table`), and the rows of `Context::Table` come before the reader's, so `j`, `k`, `gg`, `G`, `Ctrl+d`, `Ctrl+u`, `space`, `Enter`, `h`, `V`, `Ctrl+a`, and `Ctrl+r` are the table's. The reader's file keys (`o`, `e`, `E`, `O`, `t`, and the rest) still apply to the table until the file actions of plan-00030 phase 4 take them.
+- `Tab` from the list moves to the table whenever a folder is selected, shown or still listing. A folder that is not yet shown lists when `Tab` moves, because auto-preview lists only while the list has focus. `Tab` from the table returns to the list.
+- The cursor is an index into the listing. The scroll keys move it, and the view follows it past either edge. A wheel step or a bar drag moves the view only. Each folder keeps its cursor's row, by name, for the session (`Model::folder_cursors`).
+- `Enter` on a file expands its folder in the sidebar, selects the file, and opens it with the reader focused, as `Enter` in the tree does (`tree::reveal`). `Enter` on a folder expands and selects it and shows it in the table, and the table keeps the focus (`tree::folder_opened`, with `focus_reader_on_open`). `h` shows the folder above, and stops at the browsed folder.
+- The browsed folder has no row in the sidebar. When the table shows it, the sidebar's selection falls back to its first row (`Browser::select`), and the table's listing is accepted for it (`app/preview.rs` `folder_read`).
+- A folder shown in the table is a jump place: `reader::here` names it with its top row, so `Ctrl+o` and `Alt+i` return to it. This amends "Decision: a selected folder shows its contents as a table in the reader", which left folders out of the history.
+- `V` starts a range at the cursor, stored as a path. The range is the listing's rows from the start to the cursor. Esc, Tab, `Enter`, `h`, `q`, a file action, and a sort (phase 3) add the range to the sidebar's marks, and a second `V` drops it without marking. The keys that keep a range open are the cursor's motions, `Ctrl+a`, `Ctrl+r`, copy, and resize (`app/folder.rs` `keeps_visual`).
+- `Ctrl+a` marks every row of the listing, including the rows below the screen, and `Ctrl+r` inverts the mark of each one. The marks are the browser's set, the one the sidebar's marks use. "Visible" is read as the table's rows, not the screen's (plan-00030, A3).
+- A click on a row selects it and focuses the table (`app/folder.rs` `click`, at `ROWS_TOP`, the first screen line of the rows).
+
+Consequences:
+
+- (positive) The table acts on the row the cursor is on, and its marks are the sidebar's marks: one set, drawn in the bar as the tree draws them.
+- (positive) `Ctrl+o` and `Alt+i` return to a folder the table showed.
+- (negative) The sidebar's selection shows the first row while the table shows the browsed folder, which has no row.
+- (negative) A cursor is kept for the session only, not across runs.
+
+Alternatives considered:
+
+- A `Focus::Table` variant — rejected: `Tab`, the footer, and the reader's rules treat the table as the reader pane, and a flag keeps `Focus` two-valued.
+- Copying the reader's keys into a table context and leaving the reader's rows unchanged — rejected: the file keys would need a copy each; the table's rows shadow the reader's instead.
+- `Ctrl+a` over the screen's rows only — rejected: a mark on the rows below the screen is the point of select-all.
+
+Recorded 2026-11-29.
+
 ### Decision: the folder table is inset, ruled, summed, and iconed as the tree is
 
 Context: the owner's screenshot (2026-11-29, a home folder about 200 columns wide) shows the table's name flush against the pane's left edge, the other columns packed at the right with one space between them, and no icons or colours. The owner asked for the table to look like the sidebar, for a summary line, and for the open file's size in the footer (plan-00030, D1 to D4).

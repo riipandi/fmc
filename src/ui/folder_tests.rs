@@ -38,9 +38,13 @@ fn nothing_ignored(_: &Row) -> bool {
     false
 }
 
-/// The decor of a table with no git marks and no ignored rows.
+fn nothing_marked(_: &Row) -> bool {
+    false
+}
+
+/// The decor of a table with no git marks, no ignored rows, and no selection.
 fn decor(icons: Icons) -> Decor<'static> {
-    Decor { icons, mark: &no_marks, ignored: &nothing_ignored }
+    Decor { icons, mark: &no_marks, ignored: &nothing_ignored, marked: &nothing_marked, selected: None }
 }
 
 #[test]
@@ -74,18 +78,18 @@ fn the_header_is_dim_and_a_folder_is_named_with_a_slash() {
     let rows = [row("Hogsmeade", FOLDER, None), row("owls.txt", FILE, Some(12))];
     let lines = lines(&rows, &[], &[], 40, &DARK, &decor(Icons::Nerd), &measure);
     assert_eq!(lines[0][0].fg, DARK.dim);
-    assert_eq!(lines[2][1].text, "Hogsmeade/");
-    assert_eq!(lines[3][1].text, "owls.txt");
+    assert_eq!(lines[2][2].text, "Hogsmeade/");
+    assert_eq!(lines[3][2].text, "owls.txt");
 }
 
 #[test]
 fn an_icon_and_its_colour_are_the_trees_for_the_same_entry() {
     let rows = [row("Hogsmeade", FOLDER, None), row("owls.txt", FILE, Some(12))];
     let lines = lines(&rows, &[], &[], 40, &DARK, &decor(Icons::Nerd), &measure);
-    let folder = &lines[2][0];
+    let folder = &lines[2][1];
     assert_eq!(folder.text, format!("{} ", icon(true, false, false, "")));
     assert_eq!((folder.fg, folder.at), (DARK.folder, 2));
-    let file = &lines[3][0];
+    let file = &lines[3][1];
     assert_eq!(file.text, format!("{} ", icon(false, false, false, "txt")));
     assert_eq!(file.fg, icon_color(false, false, "txt", &DARK));
 }
@@ -94,18 +98,19 @@ fn an_icon_and_its_colour_are_the_trees_for_the_same_entry() {
 fn the_plain_set_draws_the_folder_marker_and_keeps_a_file_in_line() {
     let rows = [row("Hogsmeade", FOLDER, None), row("owls.txt", FILE, Some(12))];
     let lines = lines(&rows, &[], &[], 40, &DARK, &decor(Icons::Plain), &measure);
-    assert_eq!(lines[2][0].text, "▸ ");
-    assert_eq!(lines[3][0].text, "  ", "a file keeps the marker's two cells so the names line up");
-    assert_eq!(lines[2][1].at, lines[3][1].at);
+    assert_eq!(lines[2][1].text, "▸ ");
+    assert_eq!(lines[3][1].text, "  ", "a file keeps the marker's two cells so the names line up");
+    assert_eq!(lines[2][2].at, lines[3][2].at);
 }
 
 #[test]
 fn an_ignored_row_is_dimmed_in_its_icon_and_name() {
     let rows = [row("owls.txt", FILE, Some(12))];
     let ignored = |_: &Row| true;
-    let decor = Decor { icons: Icons::Nerd, mark: &no_marks, ignored: &ignored };
+    let decor =
+        Decor { icons: Icons::Nerd, mark: &no_marks, ignored: &ignored, marked: &nothing_marked, selected: None };
     let lines = lines(&rows, &[], &[], 40, &DARK, &decor, &measure);
-    assert_eq!((lines[2][0].fg, lines[2][1].fg), (DARK.ignored, DARK.ignored));
+    assert_eq!((lines[2][1].fg, lines[2][2].fg), (DARK.ignored, DARK.ignored));
 }
 
 #[test]
@@ -115,7 +120,7 @@ fn the_name_takes_the_cells_the_columns_leave_and_is_cut_with_an_ellipsis() {
     let widths = column_widths(&columns, &rows);
     // 30 cells: the size column takes four and its gap two, so the name column has 21, and two of them are the icon.
     let lines = lines(&rows, &columns, &widths, 30, &DARK, &decor(Icons::Nerd), &measure);
-    let name = &lines[2][1].text;
+    let name = &lines[2][2].text;
     assert_eq!(name.chars().count(), 19, "{name:?}");
     assert!(name.ends_with('…') && name.starts_with("Hermione"), "{name:?}");
     assert_eq!(texts(&lines[2]).last(), Some(&(26, "3 B")), "the size is right-aligned in its column");
@@ -127,11 +132,12 @@ fn the_git_mark_is_drawn_in_the_git_column_with_its_colour() {
     let columns = [Column::Git];
     let widths = column_widths(&columns, &rows);
     let mark = |row: &Row| (row.name == "owls.txt").then_some(Mark { letter: "M", color: DARK.modified });
-    let decor = Decor { icons: Icons::Nerd, mark: &mark, ignored: &nothing_ignored };
+    let decor =
+        Decor { icons: Icons::Nerd, mark: &mark, ignored: &nothing_ignored, marked: &nothing_marked, selected: None };
     let lines = lines(&rows, &columns, &widths, 40, &DARK, &decor, &measure);
     let piece = lines[2].last().expect("the marked row has its mark");
     assert_eq!((piece.text.as_str(), piece.bold), ("M", true));
-    assert_eq!(lines[3].len(), 2, "an unmarked row draws its icon and name and no git text");
+    assert_eq!(lines[3].len(), 3, "an unmarked row draws its bar, icon, and name and no git text");
 }
 
 #[test]
@@ -146,4 +152,31 @@ fn the_summary_sits_at_the_inset_and_is_cut_to_the_table() {
     let line = summary("2 folders · 3 files · 4.2 KB", 20, &DARK, &measure);
     assert_eq!(texts(&line), [(2, "2 folders · 3 fi…")]);
     assert_eq!(line[0].fg, DARK.dim);
+}
+
+#[test]
+fn the_selected_row_takes_the_bar_the_accent_and_the_surface() {
+    let rows = [row("Hogsmeade", FOLDER, None), row("owls.txt", FILE, Some(12))];
+    let decor = Decor { selected: Some(1), ..decor(Icons::Nerd) };
+    let lines = lines(&rows, &[], &[], 40, &DARK, &decor, &measure);
+    assert_eq!((lines[2][0].text.as_str(), lines[2][0].fg), (" ", DARK.accent));
+    let selected = &lines[3];
+    assert_eq!(selected[1].text, "▎", "the bar sits in the first cell");
+    assert_eq!(selected[1].fg, DARK.accent);
+    assert!(selected.iter().all(|piece| piece.bg == Some(DARK.row_active_bg)), "every piece takes the surface");
+    assert!(
+        selected[0].text.chars().all(|c| c == ' ') && selected[0].text.chars().count() == 40,
+        "the surface fills the row"
+    );
+    assert!(lines[2].iter().all(|piece| piece.bg.is_none()), "an unselected row has no surface");
+}
+
+#[test]
+fn a_marked_row_takes_a_check_in_the_bar_and_the_selection_keeps_it() {
+    let rows = [row("owls.txt", FILE, Some(12))];
+    let marked = |_: &Row| true;
+    let decor = Decor { marked: &marked, selected: Some(0), ..decor(Icons::Nerd) };
+    let lines = lines(&rows, &[], &[], 40, &DARK, &decor, &measure);
+    assert_eq!(lines[2][1].text, "✓");
+    assert_eq!(lines[2][1].fg, DARK.accent_soft);
 }

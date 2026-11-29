@@ -147,7 +147,7 @@ pub fn open_entry(m: &mut Model, path: PathBuf) {
     match m.browser.tree.expand(&path) {
         Expand::Ready => {
             m.browser.select(&path);
-            folder_opened(m);
+            folder_opened(m, &path);
         }
         Expand::NeedsListing if m.loading => {
             m.message = Some(Message { text: "Still loading. Try again when it finishes.".into(), error: false });
@@ -167,10 +167,16 @@ pub fn open_entry(m: &mut Model, path: PathBuf) {
     }
 }
 
-/// A folder just opened takes the focus to the list when no document is open, since there is nothing to read.
-fn folder_opened(m: &mut Model) {
-    m.focus = Focus::List;
+/// A folder just opened takes the focus to the list, since there is nothing to read. An open that came from the table
+/// (`focus_reader_on_open`) keeps the focus in the reader, which shows the folder's table. Since v0.18.0.
+fn folder_opened(m: &mut Model, path: &Path) {
     m.message = None;
+    if std::mem::take(&mut m.focus_reader_on_open) {
+        m.focus = Focus::Reader;
+        super::folder::list(m, path.to_path_buf());
+    } else {
+        m.focus = Focus::List;
+    }
 }
 
 /// An error goes to the footer and to the reader's header notice.
@@ -267,7 +273,7 @@ pub fn apply(m: &mut Model, ui: &Ui, event: &Event) {
                 Ok(fs::Opened::Folder(entries)) => {
                     m.browser.listed(path, entries.clone());
                     m.browser.select(path);
-                    folder_opened(m);
+                    folder_opened(m, path);
                 }
                 Ok(fs::Opened::Text { document, stamp }) => {
                     reader::show_text(m, ui, path, document.clone(), stamp.clone())

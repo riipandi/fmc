@@ -280,7 +280,7 @@ pub fn here(m: &Model) -> Option<Jump> {
         Shown::Text { path, .. } => Some(Jump { path: path.clone(), top: m.top.floor() as usize }),
         Shown::Image { path, .. } | Shown::Binary { path, .. } => Some(Jump { path: path.clone(), top: 0 }),
         Shown::Hex(hex) => Some(Jump { path: hex.path.clone(), top: 0 }),
-        Shown::Folder(_) => None,
+        Shown::Folder(folder) => Some(Jump { path: folder.path.clone(), top: folder.top_row() }),
     }
 }
 

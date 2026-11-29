@@ -65,6 +65,11 @@ impl Browser {
         self.marked.clear();
     }
 
+    /// Marks every path in `paths`, and keeps the marks already set. Since v0.18.0.
+    pub fn add_marks(&mut self, paths: impl IntoIterator<Item = PathBuf>) {
+        self.marked.extend(paths);
+    }
+
     /// The paths a copy, move, or Trash acts on: the marked set in path order, without a marked path inside a marked
     /// folder, since the folder's action already takes it.
     pub fn targets(&self) -> Vec<PathBuf> {

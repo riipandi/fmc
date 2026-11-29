@@ -2,8 +2,9 @@
 //! toggles the folder, the columns follow `folder_columns`, the reader's scroll keys move the rows, and the `items`
 //! counts of the rows in view arrive from a worker.
 
+use std::collections::BTreeSet;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use fmc::explorer::folder::Column;
@@ -66,6 +67,11 @@ fn browsing(columns: u16, folder_columns: Option<Vec<Column>>, extra: usize) -> 
 }
 
 impl Browsing {
+    /// Whether the table shows `path`.
+    fn shown_folder_is(&self, path: &Path) -> bool {
+        matches!(&self.model.borrow().shown, Shown::Folder(folder) if folder.path == path)
+    }
+
     fn paint(&self) {
         paint(self.app.app(), &mut self.model.borrow_mut(), &mut self.ui.borrow_mut());
     }
@@ -167,18 +173,223 @@ fn items_counts_the_entries_of_a_subfolder_in_view() {
     assert!(counted, "the subfolder's row shows its two entries:\n{}", b.screen());
 }
 
+/// The name of the row the table's cursor is on.
+fn cursor_name(b: &Browsing) -> String {
+    match &b.model.borrow().shown {
+        Shown::Folder(folder) => folder.rows[folder.cursor].name.clone(),
+        _ => panic!("no table shows"),
+    }
+}
+
+/// The table's rows are `Gringotts/`, `Honeydukes.md`, `owls.txt`, then the `scroll-NN.txt` files, so `scroll-00.txt`
+/// is row 3. The keys move the cursor, and the view follows it past the bottom of the screen.
 #[test]
-fn the_reader_scroll_keys_move_the_rows_when_the_reader_has_focus() {
+fn the_table_keys_move_the_cursor_and_the_view_follows_it() {
     let b = browsing(120, Some(vec![Column::Size]), 30);
     b.select_hogsmeade();
     b.model.borrow_mut().focus = Focus::Reader;
-    // Five rows down puts `scroll-02` first: the folder, `Honeydukes`, and `owls` and two names are above it.
-    for _ in 0..5 {
+    for _ in 0..25 {
         b.app.press("j");
     }
-    b.await_screen("scroll-02.txt");
+    assert_eq!(cursor_name(&b), "scroll-22.txt");
+    b.await_screen("scroll-22.txt");
     let screen = b.screen();
     assert!(!screen.contains("scroll-00.txt"), "the first rows scrolled out of view:\n{screen}");
+}
+
+/// Tab moves between the sidebar and the table, as it does for a file.
+#[test]
+fn tab_moves_from_the_sidebar_to_the_table_of_a_folder_and_back() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    assert_eq!(b.model.borrow().focus, Focus::Reader, "Tab takes the focus to the table");
+    assert!(b.shows_folder());
+    b.app.press("tab");
+    assert_eq!(b.model.borrow().focus, Focus::List, "Tab from the table returns to the sidebar");
+}
+
+/// With a folder selected, Tab takes the focus to the table even when the folder is empty and its table has not yet
+/// listed. Since the selection is a folder, the focus does not wait for the table.
+#[test]
+fn tab_takes_the_focus_to_the_table_of_an_empty_folder() {
+    let b = browsing_with_empty_folder();
+    b.app.press("k");
+    b.app.press("tab");
+    assert_eq!(b.model.borrow().focus, Focus::Reader, "Tab moves to the table before its listing answers");
+    b.await_screen("This folder is empty.");
+    assert!(b.shows_folder());
+    b.app.press("tab");
+    assert_eq!(b.model.borrow().focus, Focus::List);
+}
+
+/// Enter on a file in the table shows it in the reader and selects it in the sidebar.
+#[test]
+fn enter_on_a_file_shows_it_in_the_reader_and_selects_it_in_the_sidebar() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.press("j");
+    b.app.press("j");
+    assert_eq!(cursor_name(&b), "owls.txt");
+    b.app.press("return");
+    b.await_screen("Hedwig");
+    let model = b.model.borrow();
+    assert!(matches!(&model.shown, Shown::Text { path, .. } if *path == b.hogsmeade.join("owls.txt")));
+    assert_eq!(model.browser.selected(), b.hogsmeade.join("owls.txt"));
+    assert_eq!(model.focus, Focus::Reader, "a file opens with the reader focused, as Enter in the tree does");
+}
+
+/// Enter on a folder in the table shows it in the table, and selects and expands it in the sidebar; the table keeps the
+/// focus.
+#[test]
+fn enter_on_a_folder_shows_it_in_the_table_and_selects_it_in_the_sidebar() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    assert_eq!(cursor_name(&b), "Gringotts");
+    b.app.press("return");
+    let gringotts = b.hogsmeade.join("Gringotts");
+    let shown = b.app.wait_until(
+        Duration::from_secs(5),
+        || matches!(&b.model.borrow().shown, Shown::Folder(folder) if folder.path == gringotts),
+    );
+    assert!(shown, "the table shows Gringotts");
+    let model = b.model.borrow();
+    assert_eq!(model.browser.selected(), gringotts);
+    assert!(model.browser.tree.is_expanded(&gringotts), "the sidebar expands it");
+    assert_eq!(model.focus, Focus::Reader, "the table keeps the focus");
+}
+
+/// `h` shows the folder above, and stops at the browsed folder, which has none above it.
+#[test]
+fn h_shows_the_folder_above_and_stops_at_the_browsed_folder() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.press("return");
+    let gringotts = b.hogsmeade.join("Gringotts");
+    assert!(b.app.wait_until(Duration::from_secs(5), || b.shown_folder_is(&gringotts)));
+    b.app.press("h");
+    assert!(b.app.wait_until(Duration::from_secs(5), || b.shown_folder_is(&b.hogsmeade)), "h shows Hogsmeade");
+    b.app.press("h");
+    let root = b.hogsmeade.parent().unwrap().to_path_buf();
+    assert!(b.app.wait_until(Duration::from_secs(5), || b.shown_folder_is(&root)), "h shows the browsed folder");
+    b.app.press("h");
+    assert!(b.shown_folder_is(&root), "the browsed folder has no folder above it in the table");
+}
+
+/// Each folder keeps the row its cursor was on, for the session.
+#[test]
+fn the_cursor_of_a_folder_is_kept_when_the_table_comes_back_to_it() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.press("j");
+    b.app.press("j");
+    assert_eq!(cursor_name(&b), "owls.txt");
+    b.app.press("h");
+    let root = b.hogsmeade.parent().unwrap().to_path_buf();
+    assert!(b.app.wait_until(Duration::from_secs(5), || b.shown_folder_is(&root)));
+    b.app.press("return");
+    assert!(b.app.wait_until(Duration::from_secs(5), || b.shown_folder_is(&b.hogsmeade)));
+    assert_eq!(cursor_name(&b), "owls.txt", "Hogsmeade's table selects owls.txt again");
+}
+
+/// `V` starts a range on the cursor, and Esc marks every row of it in the sidebar's set.
+#[test]
+fn a_visual_range_marks_its_rows_when_esc_ends_it() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.press("V");
+    b.app.press("j");
+    b.app.press("j");
+    b.app.press("escape");
+    let marked = b.model.borrow().browser.marked().clone();
+    let hogsmeade = &b.hogsmeade;
+    let expected: BTreeSet<PathBuf> =
+        ["Gringotts", "Honeydukes.md", "owls.txt"].iter().map(|name| hogsmeade.join(name)).collect();
+    assert_eq!(marked, expected, "the range is marked");
+    assert_eq!(b.model.borrow().focus, Focus::Reader, "Esc in a range keeps the table's focus");
+}
+
+/// A second `V` drops the range without marking it.
+#[test]
+fn a_second_v_drops_the_visual_range() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.press("V");
+    b.app.press("j");
+    b.app.press("V");
+    assert!(b.model.borrow().browser.marked().is_empty(), "nothing is marked");
+    assert!(!super::visual_active(&b.model.borrow()), "the range is gone");
+}
+
+/// Leaving the table with Tab marks the range too.
+#[test]
+fn tab_marks_the_visual_range_and_leaves_the_table() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.press("V");
+    b.app.press("j");
+    b.app.press("tab");
+    assert_eq!(b.model.borrow().browser.marked().len(), 2, "Gringotts and Honeydukes are marked");
+    assert_eq!(b.model.borrow().focus, Focus::List);
+}
+
+/// Ctrl+a marks every row of the table, and Ctrl+r inverts the marks.
+#[test]
+fn ctrl_a_marks_every_row_and_ctrl_r_inverts_them() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.press("ctrl+a");
+    assert_eq!(b.model.borrow().browser.marked().len(), 3, "every row of Hogsmeade is marked");
+    b.app.press("ctrl+r");
+    assert!(b.model.borrow().browser.marked().is_empty(), "the inversion clears them");
+}
+
+/// A click on a row selects it, and focuses the table.
+#[test]
+fn a_click_on_a_row_selects_it() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.click(40, 6);
+    assert_eq!(cursor_name(&b), "Honeydukes.md");
+}
+
+/// A fixture like `browsing`, with an empty folder `Azkaban` beside `zz.txt`, selected on `zz.txt`.
+fn browsing_with_empty_folder() -> Browsing {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let azkaban = root.join("Azkaban");
+    fs::create_dir(&azkaban).unwrap();
+    fs::write(root.join("zz.txt"), "Langdon\n").unwrap();
+    let app = TestApp::new(120, 24);
+    let model = Rc::new(RefCell::new(new_model(app.app(), root.clone(), None)));
+    let ui = Rc::new(RefCell::new(build(app.app(), model.borrow().palette(), true)));
+    wire_mouse(&model, &ui);
+    capture::wire(app.app(), &model, &ui);
+    {
+        let (model, ui) = (model.clone(), ui.clone());
+        app.app().on_message(move |cx, event: &Event| {
+            tree::apply(&mut model.borrow_mut(), &ui.borrow(), event);
+            paint(cx.app(), &mut model.borrow_mut(), &mut ui.borrow_mut());
+        });
+    }
+    let entries = crate::services::fs::list(&root, &[], &Settings::default()).unwrap();
+    {
+        let mut m = model.borrow_mut();
+        m.browser.listed(&root, entries);
+        m.browser.select(&root.join("zz.txt"));
+    }
+    let browsing = Browsing { app, model, ui, hogsmeade: azkaban, _dir: dir };
+    browsing.paint();
+    browsing
 }
 
 #[test]

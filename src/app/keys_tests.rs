@@ -32,7 +32,7 @@ fn every_footer_key_taps_except_the_named_few() {
                             for open in [false, true] {
                                 for sidebar_hidden in [false, true] {
                                     for hex in [false, true] {
-                                        let shown = Shown { markdown, image, hex, open, sidebar_hidden };
+                                        let shown = Shown { markdown, image, hex, open, sidebar_hidden, table: false };
                                         hints.extend(hints_for(mode, pane, wrap, all_files, shown));
                                     }
                                 }
