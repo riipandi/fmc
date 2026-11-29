@@ -73,6 +73,7 @@ jobs:
     uses: ./.github/workflows/build.yml
     with:
       version: ${{ needs.version.outputs.version }}
+      compiler-cache: true
 
   # Publishes only from a push to main. The tag is created on the commit that was built.
   publish:
