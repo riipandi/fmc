@@ -231,13 +231,16 @@ jobs:
         if: always()
         run: |
           if git ls-files --error-unmatch flake.lock >/dev/null 2>&1; then
-            echo "tracked=true" >> "$GITHUB_OUTPUT"
+            tracked=true
           else
-            echo "tracked=false" >> "$GITHUB_OUTPUT"
+            tracked=false
           fi
+          echo "flake.lock tracked: $tracked"
+          ls -l flake.lock || true
+          echo "tracked=$tracked" >> "$GITHUB_OUTPUT"
 
       - name: Publish the generated flake.lock
-        if: always() && steps.lock.outputs.tracked == 'false'
+        if: always() && steps.lock.outputs.tracked != 'true'
         uses: actions/upload-artifact@v7
         with:
           name: flake-lock
