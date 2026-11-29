@@ -16,7 +16,7 @@ Developers who open a folder in the terminal to read it: to look at a file, to r
 
 ## Product Purpose
 
-fmc lets you look at code and documents without opening an editor. Now: a viewer with the same screens and keys as Scouter, and file operations in the file list: create, rename, copy, move, and delete (to the Trash). Later: open SQLite and DuckDB files.
+fmc lets you look at code and documents without opening an editor. Now: a viewer, originally ported from Scouter, with file operations in the file list: create, rename, copy, move, and delete (to the Trash). Later: open SQLite and DuckDB files.
 
 Success: a developer runs `fmc` for every "what is in this folder" and "what did I change" moment, and it opens before they finish the thought.
 
@@ -61,4 +61,4 @@ Every action has a key. Both palettes keep readable text contrast, checked by a 
 
 ## Roadmap
 
-Parity with Scouter is done. Next: file operations, a SQLite and DuckDB viewer, and Windows.
+Next: a SQLite and DuckDB viewer, and Windows. The differences from Scouter are listed in `docs/parity.md`.
