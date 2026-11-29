@@ -8,23 +8,23 @@
   outputs =
     { self, nixpkgs }:
     let
-      version = "0.11.0";
+      version = "0.12.0";
       archives = {
         aarch64-darwin = {
           triple = "aarch64-apple-darwin";
-          sha256 = "0000000000000000000000000000000000000000000000000000000000000000";
+          sha256 = "7568bd7409d33d4638340e38d765960829adcc94b246c7f31500aa4e7f782fc3";
         };
         x86_64-darwin = {
           triple = "x86_64-apple-darwin";
-          sha256 = "0000000000000000000000000000000000000000000000000000000000000000";
+          sha256 = "9e0ac58b2a440ce2d5f6c2ebb9ee2525d8487bacd9cd6ee4b6fc978b327e18b6";
         };
         x86_64-linux = {
           triple = "x86_64-unknown-linux-gnu";
-          sha256 = "0000000000000000000000000000000000000000000000000000000000000000";
+          sha256 = "ecf58300d896b566e642a8fa67dafca13eaeac1aae3b85ad52c5aeb0cbb31d13";
         };
         aarch64-linux = {
           triple = "aarch64-unknown-linux-gnu";
-          sha256 = "0000000000000000000000000000000000000000000000000000000000000000";
+          sha256 = "cfa576b18937239794ebb53782e6abebd2907ad3fdf5c04b8fa5b1fceece1741";
         };
       };
       forSystems = f: nixpkgs.lib.genAttrs (builtins.attrNames archives) (system: f system nixpkgs.legacyPackages.${system});
