@@ -103,7 +103,7 @@ A release is a version number, a changelog section, and a tag. The tag starts th
 4. Merge the change into `main`.
 5. On `main`, create the tag and push it: `git tag v0.1.1` and `git push origin v0.1.1`.
 6. The `release` workflow stops unless the tag matches the version in `Cargo.toml` and the changelog has a `## [0.1.1]` section. When the checks pass, it publishes the GitHub Release with these assets: `fmc-0.1.1-<target>.tar.gz` and its `.sha256` for each of the four targets, the `.deb` and `.rpm` for both Linux targets, and `fmc.rb`, the Homebrew formula with the four sums.
-7. Update the Nix flake: run `packaging/nix/update.sh 0.1.1`. It writes the version and the four hashes into `flake.nix`. Commit that in a follow-up change to `main`. The `nix` job then builds the package from the new archives.
+7. Update the Nix flake: run `packaging/nix/update.sh 0.1.1`. It writes the version and the four hashes into `flake.nix`. Commit that in a follow-up change to `main`. The `nix` job then builds the package from the new archives. The committed `flake.lock` pins the nixpkgs input; refresh it with `nix flake update` and commit the result.
 8. Update the Homebrew tap, `riipandi/homebrew-tap`, file `Formula/fmc.rb`: copy the release's `fmc.rb` over it. The release workflow does not push to the tap, so this step is manual. Pushing from the workflow would need a `HOMEBREW_TAP_TOKEN` secret.
 9. Install from the tap on a clean Mac, or from the archive, and run `fmc --version`.
 

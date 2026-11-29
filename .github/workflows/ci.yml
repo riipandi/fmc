@@ -47,8 +47,8 @@ jobs:
           # files, the just tasks, and the Markdown files the tests read (palettes, key list). A change to this file or to any workflow runs the Rust job.
           RUST: '^(src/|tests/|vendor/|\.cargo/|scripts/|build\.rs$|Cargo\.(toml|lock)$|rust-toolchain\.toml$|rustfmt\.toml$|justfile$|deny\.toml$|about\.(toml|hbs)$|DESIGN\.md$|docs/keymaps\.md$|\.github/workflows/)'
           MARKDOWN: '(\.md$|^\.github/workflows/ci\.yml$)'
-          # The packaging checks' inputs: the Homebrew, AUR, and Nix templates, and the workflows that fill them.
-          PACKAGING: '^(packaging/|flake\.nix$|\.github/workflows/)'
+          # The packaging checks' inputs: the Homebrew, AUR, and Nix templates, the Nix flake and its lock, and the workflows that fill them.
+          PACKAGING: '^(packaging/|flake\.(nix|lock)$|\.github/workflows/)'
         run: |
           if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             printf 'rust=true\nmarkdown=true\npackaging=true\n' >> "$GITHUB_OUTPUT"
@@ -210,15 +210,16 @@ jobs:
 
       - uses: DeterminateSystems/nix-installer-action@v23
 
+      # The committed flake.lock pins the inputs: fail when it is stale rather than rewrite it.
       - name: Check the flake
-        run: nix flake check --no-build
+        run: nix flake check --no-build --no-update-lock-file
 
       - name: Build and run the package when its release archive exists
         run: |
           version=$(sed -n 's/^  *version = "\(.*\)";$/\1/p' flake.nix | head -1)
           url="https://github.com/riipandi/fmc/releases/download/v$version/fmc-$version-x86_64-unknown-linux-gnu.tar.gz"
           if curl -fsIL "$url" >/dev/null 2>&1; then
-            nix build .#default
+            nix build .#default --no-update-lock-file
             ./result/bin/fmc --version
             # A missing entry makes the copy fall back silently, so only this check catches it.
             rpath=$(readelf -d result/bin/fmc | sed -En 's/.*Library (runpath|rpath): \[(.*)\]/\2/p')
@@ -228,6 +229,27 @@ jobs:
           else
             echo "No release archive at $url yet: the flake evaluates, and its build waits for the release."
           fi
+
+      # Nix writes flake.lock during the checks above when none is committed. Publish that file so it can be committed.
+      # Once the lock is committed, nothing is uploaded. Check HEAD, not the index: Nix adds a new lock file to the
+      # index as intent-to-add, so `git ls-files` would report an uncommitted lock as tracked.
+      - name: Check whether flake.lock is committed
+        id: lock
+        if: always()
+        run: |
+          if git cat-file -e "HEAD:flake.lock" 2>/dev/null; then
+            echo "tracked=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "tracked=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish the generated flake.lock
+        if: always() && steps.lock.outputs.tracked == 'false'
+        uses: actions/upload-artifact@v7
+        with:
+          name: flake-lock
+          path: flake.lock
+          retention-days: 1
 
   # One status for branch protection: green when every needed check passed or was skipped as not needed.
   ci:
