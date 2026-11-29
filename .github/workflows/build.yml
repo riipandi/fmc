@@ -31,6 +31,7 @@ jobs:
   # to the build jobs. A cache hit skips the zig build.
   native:
     runs-on: macos-15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
@@ -62,12 +63,14 @@ jobs:
         with:
           name: opentui-native
           path: ${{ runner.temp }}/opentui-native
+          retention-days: 1
           if-no-files-found: error
 
   # One notices file covers all four targets (about.toml lists them), so it is generated once, on a runner where the
   # installer has cargo-about.
   notices:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -87,6 +90,7 @@ jobs:
         with:
           name: notices
           path: ${{ runner.temp }}/THIRD_PARTY_LICENSES.html
+          retention-days: 1
           if-no-files-found: error
 
   # One archive per target, and on request the Linux packages. The Linux binaries link glibc 2.17 through zig (D2), and
@@ -110,6 +114,7 @@ jobs:
     env:
       TARGET: ${{ matrix.target }}
       VERSION: ${{ inputs.version }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
@@ -119,10 +124,12 @@ jobs:
         run: rustup toolchain install
 
       - uses: taiki-e/install-action@v2
+        if: runner.os == 'Linux'
         with:
           tool: cargo-zigbuild
 
       - uses: mlugg/setup-zig@v2
+        if: runner.os == 'Linux'
         with:
           version: ${{ env.ZIG_VERSION }}
           use-cache: false
@@ -201,6 +208,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: fmc-${{ inputs.version }}-${{ matrix.target }}
+          retention-days: 7
           path: |
             dist/fmc-${{ inputs.version }}-${{ matrix.target }}.tar.gz
             dist/fmc-${{ inputs.version }}-${{ matrix.target }}.tar.gz.sha256
