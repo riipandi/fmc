@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `fmc update check` lines its values up in one column, and names the install and its path on two lines.
+- `fmc --version` names the platform and the commit with its date, as `fmc 0.19.0 darwin/arm64 (abc1234 2026-11-30)`. `fmc update` in 0.17.0 and 0.18.0 expects the old one-word line, so those builds refuse to update themselves to this release; update them once with Homebrew or the install script.
+
 ## [0.18.0] - 2026-11-30
 
 The folder view is a file manager: the folder table renames, copies, cuts, pastes, and trashes its rows, sorts by name, size, time, or extension, and takes the focus with `Tab`.

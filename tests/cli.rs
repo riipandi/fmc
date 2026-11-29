@@ -65,7 +65,12 @@ fn help_prints_usage_and_points_to_the_keys() {
 
 #[test]
 fn version() {
-    fmc().arg("-v").assert().success().stdout(format!("fmc {}\n", env!("CARGO_PKG_VERSION")));
+    let output = fmc().arg("-v").assert().success().get_output().stdout.clone();
+    let line = String::from_utf8(output).unwrap();
+    let words: Vec<&str> = line.split_whitespace().collect();
+    assert_eq!(words[0], "fmc");
+    assert!(words[1].starts_with(env!("CARGO_PKG_VERSION")), "{line}");
+    assert!(words[2].contains('/'), "the platform follows the version: {line}");
 }
 
 #[test]

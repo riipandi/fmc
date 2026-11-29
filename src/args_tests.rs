@@ -62,3 +62,11 @@ fn only_files_and_directories() {
         Err("Only files and directories can be opened.".into())
     );
 }
+
+#[test]
+fn the_version_line_names_the_platform_as_go_does() {
+    assert_eq!(super::os_arch("aarch64-apple-darwin"), "darwin/arm64");
+    assert_eq!(super::os_arch("x86_64-unknown-linux-gnu"), "linux/amd64");
+    let line = super::version_text();
+    assert!(line.starts_with(&format!("fmc {}", env!("CARGO_PKG_VERSION"))), "{line}");
+}

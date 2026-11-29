@@ -61,7 +61,31 @@ Docs: https://github.com/riipandi/fmc/tree/main/docs"#
 }
 
 pub fn version_text() -> String {
-    format!("fmc {}", env!("CARGO_PKG_VERSION"))
+    let debug = if cfg!(debug_assertions) { "-debug" } else { "" };
+    let mut text = format!("fmc {}{debug} {}", env!("CARGO_PKG_VERSION"), os_arch(env!("FMC_BUILD_TARGET")));
+    if let Some(sha) = option_env!("FMC_GIT_SHA") {
+        let date = option_env!("FMC_COMMIT_DATE").filter(|date| !date.is_empty()).unwrap_or("unknown");
+        text.push_str(&format!(" ({sha} {date})"));
+    }
+    text
+}
+
+// `aarch64-apple-darwin` reads `darwin/arm64`, `x86_64-unknown-linux-gnu` reads `linux/amd64`, as Go names them.
+fn os_arch(target: &str) -> String {
+    let mut parts = target.split('-');
+    let arch = match parts.next().unwrap_or_default() {
+        "aarch64" => "arm64",
+        "x86_64" => "amd64",
+        other => other,
+    };
+    let os = if target.contains("apple") {
+        "darwin"
+    } else if target.contains("linux") {
+        "linux"
+    } else {
+        "unknown"
+    };
+    format!("{os}/{arch}")
 }
 
 /// Parses argv (without the program name): help, then version, then `update`, then one path. `update` is a subcommand
