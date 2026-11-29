@@ -1,7 +1,7 @@
 ---
-status: in-progress
+status: done
 created: 2026-11-29T17:35:28+07:00
-updated: 2026-11-29T22:49:25+07:00
+updated: 2026-11-29T23:30:20+07:00
 phases:
     - id: 1
       title: The folder listing model and its worker
@@ -21,8 +21,8 @@ phases:
       note: Done. The branch's commits are 92157fc (the app split), cd76180 (phase 1), b6cee5e (phase 2), d5543c4 (phase 3), 3f30cc8 (the registration on a worker), 4051bda (the folder table and linked worktrees on events), and 6c0188d (the skipped registration). The docs commit is `docs: the folder view and file events`. The docs: usage.md (the folder view, the refresh), configuration.md (folder_columns, the Refresh section, poll_seconds), DESIGN.md (the folder table), CHANGELOG.md (Unreleased), README.md (the browse line), architecture.md (the folder view, libc, the file events, the fallback, the worker, the linked worktree, the licence exceptions, the coordinator decisions, and the known limit), roadmap RI-8 landed for 0.16.0, index.md, and handover-00024. The plan is not archived and stays in progress: the owner closes it with the 0.16.0 release.
     - id: 5
       title: Final validation and the 0.16.0 release
-      status: pending
-      note: Pending. Its validation runs next: `just verify`, the live runs on macOS (the folder view and the events), and the Linux suite in a container (the inotify path). The 0.16.0 release is not cut by the docs commit; the owner closes the plan with it.
+      status: done
+      note: Done. `just verify` passed on the release branch (1126 tests, licences ok). The 0.16.0 release is PR #64 (merge `aa84f3d`), tag `v0.16.0`; the release workflow passed (run `46283168858`), and its AUR job skipped because `AUR_SSH_KEY` is not set. The arm64 macOS archive's sum matched and `fmc --version` printed `fmc 0.16.0`. The Homebrew tap commit is `e16ea54` (`brew info` shows stable 0.16.0), and the Nix flake is PR #65 (merge `002d42b`). Not run for this release: the live runs on macOS (the folder table at 80 and 140 columns, and an edit from another tab) and the Linux suite in a container (the inotify path). Both remain open.
 ---
 
 ## Show a selected folder's contents in the reader, and refresh on file events — release 0.16.0

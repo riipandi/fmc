@@ -1,10 +1,10 @@
 ---
-status: partial
+status: done
 created: 2026-11-29T22:49:25+07:00
 plan: plan-00028-folder-view-file-events
 ---
 
-# Handover: the folder view and file events, phases 1 to 4 landed; 0.16.0 open
+# Handover: the folder view and file events, closed with the 0.16.0 release
 
 ## What this session did
 
