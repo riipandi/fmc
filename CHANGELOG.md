@@ -7,10 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-11-29
+
+fmc now runs on macOS Intel and on Linux x86_64 and aarch64, ships through Homebrew, Nix, `.deb` and `.rpm` packages, and an install script with stable, canary, and pinned versions, opens files in other apps on Linux, and `:settings` opens the Settings page on any terminal.
+
 ### Added
 
 - fmc runs on macOS on Intel and on Linux on x86_64 and aarch64, in addition to macOS on Apple silicon. Each release publishes an archive per target.
-- A `.deb` and a `.rpm` for each Linux target, a Homebrew formula for macOS and Linux, a Nix flake, and the `fmc-bin` package for the AUR.
+- A `.deb` and a `.rpm` for each Linux target, a Homebrew formula for macOS and Linux, and a Nix flake.
 - `scripts/install.sh` installs the newest release, a canary with `--canary`, or a version with `--version`.
 - Canary pre-releases (`vX.Y.Z-canary.N`) are built from each change to `main` that touches shipped code.
 - `:settings` and `:set` open the Settings page on any terminal.
@@ -219,7 +223,8 @@ These differ from Scouter v0.3.4, which a Scouter user will notice. `docs/parity
 - The changes screen opens on one file's diff. `a` stacks all files.
 - `?` shows the key list in the reader, not as a card over the panes.
 
-[Unreleased]: https://github.com/riipandi/fmc/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/riipandi/fmc/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/riipandi/fmc/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/riipandi/fmc/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/riipandi/fmc/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/riipandi/fmc/compare/v0.8.0...v0.9.0
