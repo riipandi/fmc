@@ -130,12 +130,13 @@ fn spawn_index(m: &Model, session: u64) {
     let root = m.browser.tree.root().to_path_buf();
     let marks = m.marks.clone();
     let dotfiles = m.browser.dotfiles();
+    let settings = m.settings.values.clone();
     services::spawn(&m.proxy, move || {
         let skip = |path: &Path| {
             let dot = path.file_name().is_some_and(|name| fmc::explorer::is_dotfile(&name.to_string_lossy()));
             (!dotfiles && dot) || marks.is_ignored(&fmc::explorer::relative(&root, path))
         };
-        Event::Indexed { session, index: services::find::index(&root, skip, find::MAX_INDEXED) }
+        Event::Indexed { session, index: services::find::index(&root, skip, find::MAX_INDEXED, &settings) }
     });
 }
 
@@ -252,10 +253,15 @@ pub fn scan_due(m: &mut Model, session: u64, scan: u64) {
     let (Some(index), query) = (finder.index.clone(), finder.query.text().to_owned()) else { return };
     let cancelled = Arc::new(AtomicBool::new(false));
     finder.cancelled = Some(cancelled.clone());
+    let settings = m.settings.values.clone();
     services::stream(&m.proxy, move |send| {
-        services::find::search(&index, &query, &cancelled, &|progress| {
-            send(Event::Searched { session, scan, progress })
-        });
+        services::find::search(
+            &index,
+            &query,
+            &cancelled,
+            &|progress| send(Event::Searched { session, scan, progress }),
+            &settings,
+        );
     });
 }
 
@@ -387,7 +393,12 @@ fn request_preview(m: &mut Model, path: PathBuf, line: usize) {
     }
     let read = path.clone();
     preview.pending = Some(Target { request, path, line, query });
-    services::spawn(&m.proxy, move || Event::Previewed { session, request, result: services::find::preview(&read) });
+    let settings = m.settings.values.clone();
+    services::spawn(&m.proxy, move || Event::Previewed {
+        session,
+        request,
+        result: services::find::preview(&read, &settings),
+    });
 }
 
 /// Ends the preview: the paint hides its view and the reader shows again with its own row.

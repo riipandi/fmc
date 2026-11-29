@@ -128,11 +128,11 @@ The footer reports the launch. It says `Opened <name>.` when the launch works, o
 
 ## Settings page
 
-`Ctrl+,` opens the Settings page in the content area. `:settings`, or `:set`, opens the same page in any terminal. The page lists the eight settings that fmc saves, in two groups, Browsing and Appearance. Under the list, it names the selected setting's key in `settings.json` and says what the setting does. The [configuration](configuration.md) page describes each key.
+`Ctrl+,` opens the Settings page in the content area. `:settings`, or `:set`, opens the same page in any terminal. The page lists the fifteen settings that fmc saves, in three groups, Browsing, Reading, and Appearance. Under the list, it names the selected setting's key in `settings.json` and says what the setting does. The [configuration](configuration.md) page describes each key.
 
 - `j` and `k`, or the arrows, move between the rows.
 - `Enter` or `Space` changes the selected row. A setting that is on or off flips. A choice, such as `theme_mode` or `find_mode`, moves to its next value. `h` and `←` step a choice back, and `l` and `→` step it forward. A choice stops at its first and last values.
-- `sidebar_jump` and `reader_jump` are numbers. `Enter` opens a dialog with the value in its field. Type a whole number of 1 or more, and press `Return`.
+- `sidebar_jump`, `reader_jump`, `poll_seconds`, `tab_width`, `max_text_size`, `diff_context`, and `diff_context_wide` are numbers. `Enter` opens a dialog with the value in its field and the whole numbers it takes. Type one of them, and press `Return`.
 - Each change applies at once and saves at once to `settings.json`. A theme change repaints the screen at once. A save that fails takes the value back and says why in the footer.
 - `Esc` or `q` closes the page, and the screen you were on is still there.
 

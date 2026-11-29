@@ -7,7 +7,7 @@ use fmc::explorer::{Browser, Expand, Kind, Reveal, Tree};
 use fmc::keys::{Action, Focus};
 use fmc::text::display_label;
 
-use super::poll::{self, Chain, POLL, Tick};
+use super::poll::{self, Chain, Tick};
 use super::{Model, Pending, Ui, changes, find, gutter, open, preview, reader, remember, write};
 use crate::services::{self, Event, fs};
 use crate::ui::footer::Message;
@@ -151,7 +151,11 @@ pub fn open_entry(m: &mut Model, path: PathBuf) {
             m.message = Some(Message { text: "Loading…".into(), error: false });
             let parents = m.browser.tree.ancestors(&path);
             let work = path.clone();
-            services::spawn(&m.proxy, move || Event::Opened { path: work.clone(), result: fs::open(&work, &parents) });
+            let settings = m.settings.values.clone();
+            services::spawn(&m.proxy, move || Event::Opened {
+                path: work.clone(),
+                result: fs::open(&work, &parents, &settings),
+            });
         }
         Expand::Missing => {}
     }
@@ -174,7 +178,11 @@ pub fn show_error(m: &mut Model, text: &str) {
 pub fn list(m: &mut Model, folder: PathBuf) {
     let parents = m.browser.tree.ancestors(&folder);
     let work = folder.clone();
-    services::spawn(&m.proxy, move || Event::Listed { path: work.clone(), result: fs::list(&work, &parents) });
+    let settings = m.settings.values.clone();
+    services::spawn(&m.proxy, move || Event::Listed {
+        path: work.clone(),
+        result: fs::list(&work, &parents, &settings),
+    });
 }
 
 /// Lists `folder` again, then reveals `target` in it: a write changed the folder, so its listing is stale, and the
@@ -205,8 +213,9 @@ pub fn apply(m: &mut Model, ui: &Ui, event: &Event) {
         Event::DiffPolled { session, result } => changes::polled(m, *session, result.clone()),
         Event::BrowsePolled { root, chain, folders, marks, branch, document } => {
             if *chain {
-                let elapsed = m.browse_started.take().map_or(POLL, |started| started.elapsed());
-                m.ticks.push(Tick { chain: Chain::Browse, delay: poll::backoff(elapsed) });
+                let base = poll::interval(&m.settings.values);
+                let elapsed = m.browse_started.take().map_or(base, |started| started.elapsed());
+                m.ticks.push(Tick { chain: Chain::Browse, delay: poll::backoff(elapsed, base) });
             }
             if root == m.browser.tree.root() {
                 for (path, entries) in folders {
@@ -238,6 +247,7 @@ pub fn apply(m: &mut Model, ui: &Ui, event: &Event) {
         Event::Selected { path, result } => preview::read(m, ui, path, result),
         Event::Headers { path, serial, headers } => super::picture::apply(m, ui, path, *serial, headers),
         Event::Picture { path, result } => super::picture::opened(m, ui, path, result),
+        Event::Reread { path, result } => reader::reread(m, ui, path, result.clone()),
         Event::PictureBytes { path, modified, result } => super::picture::decoded(ui, path, *modified, result),
         Event::Opened { path, result } => {
             m.loading = false;

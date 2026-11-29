@@ -1,6 +1,7 @@
 //! The file operations through the model: each key, each menu row, the right-click, and each refusal. Every write goes to
 //! a temporary folder, and the Trash is the test stand-in (`trash` in `write.rs`), so no test writes to the owner's Trash.
 
+use fmc::settings::Settings;
 use std::ffi::OsStr;
 use std::fs;
 use std::os::unix::ffi::OsStrExt;
@@ -55,7 +56,7 @@ fn browsing(names: &[&str]) -> Browsing {
     }
     let browsing = Browsing { app, model, ui, root, _dir: dir };
     let root = browsing.root.clone();
-    let entries = crate::services::fs::list(&root, &[]).unwrap();
+    let entries = crate::services::fs::list(&root, &[], &Settings::default()).unwrap();
     {
         let mut m = browsing.model.borrow_mut();
         m.browser.listed(&root, entries);
@@ -1017,7 +1018,7 @@ fn the_menu_names_the_delete_count() {
 fn a_link_is_refused_before_the_confirm_because_finder_cannot_trash_it() {
     let b = browsing(&["vittoria-vetra.md"]);
     symlink(b.root.join("vittoria-vetra.md"), b.root.join("robert-langdon-link.md")).unwrap();
-    let entries = crate::services::fs::list(&b.root, &[]).unwrap();
+    let entries = crate::services::fs::list(&b.root, &[], &Settings::default()).unwrap();
     b.model.borrow_mut().browser.listed(&b.root, entries);
     b.select("robert-langdon-link.md");
     b.app.press("D");

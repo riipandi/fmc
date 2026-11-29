@@ -1,3 +1,4 @@
+use fmc::reader::document::Limits;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -46,7 +47,10 @@ fn open_hedwig(app: &TestApp, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) 
     }
     let event = Event::Opened {
         path,
-        result: Ok(fs::Opened::Text { document: decode(b"Hedwig\n").unwrap(), stamp: String::new() }),
+        result: Ok(fs::Opened::Text {
+            document: decode(b"Hedwig\n", Limits::default()).unwrap(),
+            stamp: String::new(),
+        }),
     };
     tree::apply(&mut model.borrow_mut(), &ui.borrow(), &event);
     repaint(app, model, ui);

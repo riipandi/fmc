@@ -255,8 +255,9 @@ pub fn open_as_text(m: &mut Model) {
         _ => return,
     };
     let worker = path.clone();
+    let settings = m.settings.values.clone();
     crate::services::spawn(&m.proxy, move || crate::services::Event::Opened {
-        result: crate::services::fs::open_lossy(&worker),
+        result: crate::services::fs::open_lossy(&worker, &settings),
         path,
     });
 }
@@ -347,7 +348,7 @@ pub fn title_parts(root: &Path, path: &Path) -> (String, Option<String>) {
 
 /// The viewer header's badges for what is shown: the read-only mark, the rendered view,
 /// the image or binary kind, then the cap.
-pub fn badges(shown: &Shown, wrap: bool) -> Vec<Badge> {
+pub fn badges(shown: &Shown, wrap: bool, max_mib: u32) -> Vec<Badge> {
     let mut badges = vec![Badge::quiet("read-only")];
     if shown.previewing() {
         badges.push(Badge::quiet("rendered"));
@@ -362,7 +363,7 @@ pub fn badges(shown: &Shown, wrap: bool) -> Vec<Badge> {
     if let Shown::Text { document, .. } = shown
         && document.truncated
     {
-        badges.push(Badge { text: "first 1 MiB".into(), kind: BadgeKind::Pill });
+        badges.push(Badge { text: format!("first {max_mib} MiB"), kind: BadgeKind::Pill });
     }
     // Wrapping has no effect on the rendered view, and the image and binary have no text.
     if wrap && shown.text().is_some() && !shown.previewing() {
@@ -443,7 +444,7 @@ mod tests {
         assert!(keys.previewing(), "`/` is refused until `m` shows the source");
         let (_, language, markdown) = keys.text().expect("the page is text");
         assert_eq!((language, markdown), (Some("markdown"), Some(View::Rendered)));
-        assert!(badges(&keys, true).iter().all(|badge| badge.text != "wrap"));
+        assert!(badges(&keys, true, 1).iter().all(|badge| badge.text != "wrap"));
     }
 
     #[test]
@@ -462,7 +463,7 @@ mod tests {
         assert!(shown(Some(View::Rendered)).previewing());
         assert!(!shown(Some(View::Source)).previewing());
         assert!(!shown(None).previewing());
-        assert_eq!(badges(&shown(Some(View::Rendered)), false).len(), 2);
-        assert_eq!(badges(&shown(Some(View::Source)), true).last().map(|b| b.text.as_str()), Some("wrap"));
+        assert_eq!(badges(&shown(Some(View::Rendered)), false, 1).len(), 2);
+        assert_eq!(badges(&shown(Some(View::Source)), true, 1).last().map(|b| b.text.as_str()), Some("wrap"));
     }
 }

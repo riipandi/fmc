@@ -1,6 +1,8 @@
 //! The rendered view's image boxes in the app: `Enter` and a click open a box's picture, a box with a reason says why,
 //! and `Ctrl+o` returns to the Markdown at its scroll. The worker's answers are applied by hand, as the tree tests do.
 
+use fmc::reader::document::Limits;
+use fmc::settings::Settings;
 use std::cell::RefCell;
 use std::fs;
 use std::path::PathBuf;
@@ -63,7 +65,7 @@ fn reading(fixture: &Hogwarts) -> (TestApp, Rc<RefCell<Model>>, Rc<RefCell<Ui>>)
         m.browser.listed(&fixture.notes, vec![Entry::new(&fixture.notes, "hogwarts.md", Kind::File)]);
         m.browser.select(&fixture.document);
     }
-    let document = decode(DOCUMENT.as_bytes()).expect("a text document");
+    let document = decode(DOCUMENT.as_bytes(), Limits::default()).expect("a text document");
     reader::show_text(&mut model.borrow_mut(), &ui.borrow(), &fixture.document, document, String::new());
     let targets = markdown_images::targets(DOCUMENT);
     let headers = picture::headers(&model.borrow().pictures, &fixture.root, &fixture.notes, &targets);
@@ -108,7 +110,7 @@ fn enter_opens_the_first_box_in_view_and_the_tree_keeps_its_selection() {
 
 /// The worker's answer for `path`, applied as the event loop applies it.
 fn apply_picture(model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>, path: &std::path::Path) {
-    let result = services::fs::open(path, &[]);
+    let result = services::fs::open(path, &[], &Settings::default());
     let mut m = model.borrow_mut();
     tree::apply(&mut m, &ui.borrow(), &Event::Picture { path: path.to_path_buf(), result });
 }
@@ -157,7 +159,7 @@ fn ctrl_o_returns_to_the_markdown_at_the_scroll_it_was_left_at() {
     apply_picture(&model, &ui, &path);
     app.press("ctrl+o");
     let document = fixture.document.clone();
-    let result = services::fs::open(&document, &[]);
+    let result = services::fs::open(&document, &[], &Settings::default());
     {
         let mut m = model.borrow_mut();
         tree::apply(&mut m, &ui.borrow(), &Event::Opened { path: document.clone(), result });
@@ -175,4 +177,15 @@ fn a_box_whose_header_has_not_come_back_does_nothing() {
     ui.borrow().markdown.set_headers(Vec::new());
     app.press("enter");
     assert!(!model.borrow().loading, "nothing is read before the header is");
+}
+
+#[test]
+fn images_off_asks_for_no_picture_and_on_asks_for_the_ones_the_cache_lacks() {
+    let fixture = hogwarts();
+    let (_app, _model, ui) = reading(&fixture);
+    assert!(!ui.borrow().markdown.wanted().is_empty(), "the box's picture is wanted");
+    ui.borrow().markdown.set_images(false);
+    assert!(ui.borrow().markdown.wanted().is_empty(), "images off asks for no picture");
+    ui.borrow().markdown.set_images(true);
+    assert!(!ui.borrow().markdown.wanted().is_empty(), "images on asks again");
 }

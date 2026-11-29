@@ -13,12 +13,6 @@ fn a_hunk_starts_at_its_new_line_and_never_before_line_one() {
 }
 
 #[test]
-fn the_context_is_three_lines_normally_and_twelve_wide() {
-    assert_eq!(context(false), 3);
-    assert_eq!(context(true), 12);
-}
-
-#[test]
 fn a_split_needs_sixty_columns_and_no_more() {
     assert!(!can_split(59));
     assert!(can_split(60));

@@ -7,11 +7,12 @@ use icu_collator::{CollatorBorrowed, CollatorPreferences};
 
 use super::{Entry, Kind};
 
-/// Entries the tree never lists. The list is fixed, not configurable.
+/// The names the tree never lists, whatever the settings say.
 const NOISE: [&str; 7] = [".git", ".hg", ".svn", ".DS_Store", ".AppleDouble", "Thumbs.db", "desktop.ini"];
 
-pub fn is_noise(name: &str) -> bool {
-    NOISE.contains(&name)
+/// Whether the tree leaves `name` out: a built-in noise name, or one of the `hidden_names` the settings add. Since v0.14.0.
+pub fn is_noise(name: &str, hidden_names: &[String]) -> bool {
+    NOISE.contains(&name) || hidden_names.iter().any(|hidden| hidden == name)
 }
 
 /// Root collation, the order of `Intl.Collator()` under `en-US`: punctuation first, then case-insensitive letters with

@@ -1,3 +1,4 @@
+use fmc::settings::Settings;
 use std::fs;
 use std::path::Path;
 
@@ -322,7 +323,8 @@ fn the_first_and_last_finder_rows_open_their_file_in_compact() {
             {
                 // The index is walked on a worker in the app; here the walk runs at once and its answer is applied.
                 let mut m = model.borrow_mut();
-                let index = crate::services::find::index(dir.path(), |_| false, fmc::find::MAX_INDEXED);
+                let index =
+                    crate::services::find::index(dir.path(), |_| false, fmc::find::MAX_INDEXED, &Settings::default());
                 let session = m.find_session;
                 find::indexed(&mut m, session, index);
             }

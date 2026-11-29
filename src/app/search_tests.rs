@@ -1,6 +1,7 @@
 //! Search in the rendered Markdown view through the key path: `/` opens the prompt, the query counts
 //! the occurrences, `n` and `N` step through them, Esc clears the marks, and `m` clears the search.
 
+use fmc::reader::document::Limits;
 use std::path::PathBuf;
 
 use fmc::reader::document::decode;
@@ -32,7 +33,7 @@ pub(super) fn reading_text(columns: u16, markdown: &str) -> (TestApp, Rc<RefCell
         m.browser.listed(&root, vec![fmc::explorer::Entry::new(&root, "notes.md", fmc::explorer::Kind::File)]);
         m.browser.select(&notes);
     }
-    let document = decode(markdown.as_bytes()).expect("a text document");
+    let document = decode(markdown.as_bytes(), Limits::default()).expect("a text document");
     reader::show_text(&mut model.borrow_mut(), &ui.borrow(), &notes, document, String::new());
     model.borrow_mut().focus = Focus::Reader;
     paint(app.app(), &mut model.borrow_mut(), &mut ui.borrow_mut());

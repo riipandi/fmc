@@ -3,6 +3,7 @@
 //! matching comes from `settings.json` until the finder is flipped. Every file lives in a temporary folder, so no test
 //! touches the owner's `~/.config/fmc`.
 
+use fmc::reader::document::Limits;
 use std::cell::Cell;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -141,7 +142,7 @@ impl Session {
             m.browser.listed(&root, vec![fmc::explorer::Entry::new(&root, "notes.md", fmc::explorer::Kind::File)]);
             m.browser.select(&path);
         }
-        let document = decode(NOTES.as_bytes()).expect("a text document");
+        let document = decode(NOTES.as_bytes(), Limits::default()).expect("a text document");
         reader::show_text(&mut self.model.borrow_mut(), &self.ui.borrow(), &path, document, String::new());
         paint(self.app.app(), &mut self.model.borrow_mut(), &mut self.ui.borrow_mut());
         self.app.render();

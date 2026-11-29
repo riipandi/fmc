@@ -1,19 +1,9 @@
-//! The stacked diff's hunks, folds, and the split and context limits. Pure: the view measures the hunks' rows and
-//! passes them in.
+//! The stacked diff's hunks, folds, and the split limit. Pure: the view measures the hunks' rows and passes them in.
 
 use std::collections::HashSet;
 
-/// Context lines around each change, normal and wide.
-pub const NORMAL_CONTEXT: usize = 3;
-pub const WIDE_CONTEXT: usize = 12;
-
 /// The narrowest body that shows a split view.
 pub const SPLIT_MIN_COLUMNS: u32 = 60;
-
-/// The context lines a patch is read with.
-pub fn context(wide: bool) -> usize {
-    if wide { WIDE_CONTEXT } else { NORMAL_CONTEXT }
-}
 
 /// Whether a body of `columns` columns can show a split view. Going back to unified is always allowed.
 pub fn can_split(columns: u32) -> bool {

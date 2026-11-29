@@ -60,6 +60,9 @@ pub struct MarkdownView {
     cap: Rc<Cell<u32>>,
     /// The columns the text takes, which a picture takes at most (`fit`).
     pane: Rc<Cell<u32>>,
+    /// Whether the boxes draw their pictures (`images` in `settings.json`); off, a box keeps its header and rows only.
+    /// Since v0.14.0.
+    images: Rc<Cell<bool>>,
 }
 
 impl MarkdownView {
@@ -83,6 +86,7 @@ impl MarkdownView {
             dark: Rc::new(Cell::new(dark)),
             cap: Rc::new(Cell::new(markdown_pictures::row_cap(0))),
             pane: Rc::new(Cell::new(0)),
+            images: Rc::new(Cell::new(true)),
         };
         view.restyle(p, dark);
         view
@@ -132,12 +136,13 @@ impl MarkdownView {
         // A box fence (`reader/images.rs`): its picture or its box, from the header the worker read, with no I/O here. It
         // counts its fence like the search index does, so the slots of the marks hold (`markdown_search.rs`).
         let (paint, headers, colors) = (Rc::clone(&self.paint), Rc::clone(&self.headers), image_box::Colors::new(p));
-        let (pick, pictures, cap, dark, pane) = (
+        let (pick, pictures, cap, dark, pane, images) = (
             Rc::clone(&self.pick),
             Rc::clone(&self.pictures),
             Rc::clone(&self.cap),
             Rc::clone(&self.dark),
             Rc::clone(&self.pane),
+            Rc::clone(&self.images),
         );
         self.doc.code_block_renderer(images::FENCE, move |block| {
             count_code(&paint);
@@ -153,6 +158,7 @@ impl MarkdownView {
                 pane: pane.get(),
                 cap: cap.get(),
                 pick: Rc::clone(&pick),
+                images: images.get(),
             };
             Some(markdown_pictures::widget(block.app, &draw))
         });
@@ -200,6 +206,9 @@ impl MarkdownView {
 
     /// The pictures the boxes draw that the cache lacks, by path and modification time, each once: the app reads them.
     pub fn wanted(&self) -> Vec<(PathBuf, Option<SystemTime>)> {
+        if !self.images.get() {
+            return Vec::new();
+        }
         let (headers, pictures, boxes, dark) =
             (self.headers.borrow(), self.pictures.borrow(), self.boxes.borrow(), self.dark.get());
         let mut wanted: Vec<(PathBuf, Option<SystemTime>)> = Vec::new();
@@ -228,6 +237,15 @@ impl MarkdownView {
     fn store(&self, path: &Path, modified: Option<SystemTime>, slot: Slot) {
         self.pictures.borrow_mut().insert(path, modified, slot);
         self.apply();
+    }
+
+    /// Turns the pictures of the boxes on or off (`images`). A change draws the boxes again; turning them on asks for the
+    /// pictures the cache lacks (`app/picture.rs`). Since v0.14.0.
+    pub fn set_images(&self, on: bool) {
+        if self.images.get() != on {
+            self.images.set(on);
+            self.apply();
+        }
     }
 
     /// Sets the text's columns and the viewer's rows, which bound a picture (`markdown_pictures::Draw`). A change draws the

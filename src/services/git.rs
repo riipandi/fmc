@@ -16,7 +16,7 @@ use fmc::diff::{
     ALL_LIMIT, Change, ChangeKind, ChangeSet, FilePatch, Listing, PATCH_LIMIT, Patch, Sign, binary, change_set,
     from_diff, from_file, not_shown, order, parse_name_status, split, split_z, too_large, utf16_len,
 };
-use fmc::reader::document::{self, Document};
+use fmc::reader::document::{self, Document, Limits, MIB};
 
 use super::fs::describe;
 use super::{Output, capture};
@@ -147,7 +147,7 @@ impl Repository {
     /// The signs of `path`, a repository-relative file, against the change base with no context (`patch`).
     /// The whole tree's status is read with the listing's rename detection, so a renamed file diffs from its old
     /// path, and a pure rename has no signs, as the changes screen shows it. An untracked file is all added.
-    fn file_signs(&self, path: &str) -> Result<Vec<(u32, Sign)>, String> {
+    fn file_signs(&self, path: &str, limits: Limits) -> Result<Vec<(u32, Sign)>, String> {
         let change = {
             let mut queue = self.queue();
             queue.base = resolve_base(&self.root)?;
@@ -166,17 +166,17 @@ impl Repository {
                 }
             }
         };
-        Ok(fmc::diff::signs(&self.patch(&change, 0)?))
+        Ok(fmc::diff::signs(&self.patch(&change, 0, limits)?))
     }
 
     /// One change's patch against the base of the last listing. The copy is the one that listing made; a patch does not
     /// refresh it.
-    pub fn patch(&self, change: &Change, context: usize) -> Result<Patch, String> {
+    pub fn patch(&self, change: &Change, context: usize, limits: Limits) -> Result<Patch, String> {
         if change.binary {
             return Ok(binary());
         }
         if change.kind == ChangeKind::Untracked {
-            return Ok(self.new_file(change));
+            return Ok(self.new_file(change, limits));
         }
         let queue = self.queue();
         let unified = format!("-U{context}");
@@ -192,7 +192,7 @@ impl Repository {
 
     /// Every change's patch. One whole-tree diff of at most 4 MiB is split by file; the
     /// untracked files share a budget of the same size. A file past the budget, or past the cut, is `not_shown`.
-    pub fn patches(&self, changes: &[Change], context: usize) -> Result<Vec<FilePatch>, String> {
+    pub fn patches(&self, changes: &[Change], context: usize, limits: Limits) -> Result<Vec<FilePatch>, String> {
         let whole = if changes.iter().any(|change| change.kind != ChangeKind::Untracked && !change.binary) {
             let queue = self.queue();
             let unified = format!("-U{context}");
@@ -211,7 +211,7 @@ impl Repository {
             if budget <= 0 {
                 break;
             }
-            let patch = self.new_file(change);
+            let patch = self.new_file(change, limits);
             if let Patch::Text { text, .. } = &patch {
                 budget -= utf16_len(text) as i64;
             }
@@ -228,15 +228,15 @@ impl Repository {
             } else if cut {
                 not_shown()
             } else {
-                self.patch(change, context)?
+                self.patch(change, context, limits)?
             };
             result.push(FilePatch { change: change.clone(), patch });
         }
         Ok(result)
     }
 
-    fn new_file(&self, change: &Change) -> Patch {
-        from_file(&change.path, read_new_file(&self.root.join(&change.path)))
+    fn new_file(&self, change: &Change, limits: Limits) -> Patch {
+        from_file(&change.path, read_new_file(&self.root.join(&change.path), limits), limits.max_bytes / MIB)
     }
 
     /// Refreshes the copy of the index. A failure removes the copy, so a stale one is never read; git then reads an
@@ -313,13 +313,13 @@ pub fn branch(dir: &Path) -> Option<String> {
 
 /// The signs of the file at `path` against the change base. `Err` outside a repository and on a git
 /// failure; the reader clears its signs then, with no notice.
-pub fn signs(path: &Path) -> Result<Vec<(u32, Sign)>, String> {
+pub fn signs(path: &Path, limits: Limits) -> Result<Vec<(u32, Sign)>, String> {
     let folder = fs::canonicalize(path.parent().unwrap_or(Path::new("."))).map_err(|error| error.to_string())?;
     let repository = Repository::open(&folder)?;
     let root = fs::canonicalize(repository.root()).map_err(|error| error.to_string())?;
     let within = folder.strip_prefix(&root).map_err(|_| NOT_A_REPOSITORY.to_string())?;
     let file = within.join(path.file_name().unwrap_or_default());
-    repository.file_signs(&file.to_string_lossy().replace('\\', "/"))
+    repository.file_signs(&file.to_string_lossy().replace('\\', "/"), limits)
 }
 
 /// `HEAD` when the repository has a commit, else the empty tree, so a repository with no commits lists everything as
@@ -400,18 +400,17 @@ fn reusable(stamp: Option<Stamp>, source: Key, modified: SystemTime, copy: Optio
     stamp.source == source && settled && copy == Some(stamp.copy)
 }
 
-/// An untracked file, read with the reader's rules (a regular file, at most 1 MiB, and text only), so both views agree.
-fn read_new_file(path: &Path) -> Result<Document, String> {
+/// An untracked file, read with the reader's rules (a regular file, at most the text cap, and text only), so both views
+/// agree.
+fn read_new_file(path: &Path, limits: Limits) -> Result<Document, String> {
     let metadata = fs::metadata(path).map_err(|error| describe(&error, "open", Some(path)))?;
     if !metadata.is_file() {
         return Err("Only regular text files can be viewed.".into());
     }
     let file = File::open(path).map_err(|error| describe(&error, "open", Some(path)))?;
     let mut bytes = Vec::new();
-    file.take(document::MAX_BYTES as u64 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|error| describe(&error, "read", None))?;
-    document::decode(&bytes).map_err(|refusal| refusal.message().to_string())
+    file.take(limits.max_bytes as u64 + 1).read_to_end(&mut bytes).map_err(|error| describe(&error, "read", None))?;
+    document::decode(&bytes, limits).map_err(|refusal| refusal.message().to_string())
 }
 
 /// Runs git with the listing cap, and returns its text.

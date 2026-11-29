@@ -142,7 +142,14 @@ fn an_update_under_the_meta_lock_writes_its_keys_and_releases_the_lock() {
     assert!(text.contains("\"auto_preview\": false") && text.contains("\"sidebar_jump\": false"), "{text}");
     let meta = file.parent().unwrap().join("meta");
     let lock = std::fs::File::open(&meta).unwrap();
-    assert!(lock.try_lock().is_ok(), "the save released the meta lock");
+    // A child process forked by another test can hold the descriptor until it execs, so the release may lag a moment.
+    assert!(
+        (0..200).any(|_| lock.try_lock().is_ok() || {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            false
+        }),
+        "the save released the meta lock"
+    );
 }
 
 #[test]

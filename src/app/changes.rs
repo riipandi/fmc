@@ -14,7 +14,7 @@ use fmc::theme::{Hex, Palette};
 use opentui::prelude::*;
 
 use super::find::OpenAt;
-use super::poll::{self, Chain, POLL, Tick};
+use super::poll::{self, Chain, Tick};
 use super::{Model, Ui, tree};
 use crate::services::changes::{Listed, Shared};
 use crate::services::{self, Event};
@@ -163,11 +163,12 @@ fn show_listing(m: &mut Model, set: ChangeSet) {
 /// the body reads its patches again when a file it shows has a new stamp. The next tick follows while the screen shows
 /// the same session.
 pub fn polled(m: &mut Model, session: u64, result: Result<(ChangeSet, String), String>) {
-    let elapsed = m.diff_started.take().map_or(POLL, |started| started.elapsed());
+    let base = poll::interval(&m.settings.values);
+    let elapsed = m.diff_started.take().map_or(base, |started| started.elapsed());
     let Some(changes) = m.changes.as_ref().filter(|changes| changes.session == session) else { return };
     // A read in flight is left to finish: its stamp is checked on the next poll.
     let stale = changes.patched && result.as_ref().is_ok_and(|(_, stamp)| *stamp != changes.stamp);
-    m.ticks.push(Tick { chain: Chain::Diff(session), delay: poll::backoff(elapsed) });
+    m.ticks.push(Tick { chain: Chain::Diff(session), delay: poll::backoff(elapsed, base) });
     let Ok((set, _)) = result else { return };
     if set.changes != m.change_list.changes() || set.truncated != m.change_list.truncated() {
         show_listing(m, set);
@@ -195,7 +196,7 @@ pub fn listed(m: &mut Model, session: u64, result: Result<Listed, String>) {
 fn enter(m: &mut Model, session: u64, listed: Listed) {
     let Listed { repository, set, within } = listed;
     m.change_list.show(set.changes, set.truncated, None);
-    m.ticks.push(Tick { chain: Chain::Diff(session), delay: POLL });
+    m.ticks.push(Tick { chain: Chain::Diff(session), delay: poll::interval(&m.settings.values) });
     let return_focus = m.focus;
     m.focus = Focus::List;
     m.message = None;
@@ -222,10 +223,21 @@ fn enter(m: &mut Model, session: u64, listed: Listed) {
     }
 }
 
+/// A setting that changes the patches (`diff_context`, `diff_context_wide`, `max_text_size`) reads them again while the
+/// changes view shows; the body keeps the selected file. Since v0.14.0.
+pub fn patches_changed(m: &mut Model) {
+    if m.changes.is_some() {
+        read(m, false);
+    }
+}
+
 /// Reads the patches the body shows: the selected file in one-file scope, else every listed file. `jump` scrolls the
 /// body to the selected file once it shows. A reply for an older read is dropped.
 fn read(m: &mut Model, jump: bool) {
-    let context = fmc::diff::context(m.diff_options.wide);
+    let context =
+        if m.diff_options.wide { m.settings.values.diff_context_wide } else { m.settings.values.diff_context };
+    let context = context as usize;
+    let limits = m.settings.values.limits();
     let one_file = m.diff_options.one_file;
     let selected = m.change_list.selected().cloned();
     let all = m.change_list.changes().to_vec();
@@ -243,14 +255,14 @@ fn read(m: &mut Model, jump: bool) {
             session,
             request,
             stamp: repository.0.stamp(std::slice::from_ref(&change)),
-            result: Ok(vec![services::changes::patch(&repository, &change, context)]),
+            result: Ok(vec![services::changes::patch(&repository, &change, context, limits)]),
         });
     } else {
         services::spawn(&m.proxy, move || Event::ChangesPatched {
             session,
             request,
             stamp: repository.0.stamp(&all),
-            result: services::changes::patches(&repository, &all, context),
+            result: services::changes::patches(&repository, &all, context, limits),
         });
     }
 }

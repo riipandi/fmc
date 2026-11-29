@@ -16,10 +16,11 @@ pub fn request(m: &Model) {
     }
     let Shown::Text { path, serial, .. } = &m.shown else { return };
     let (work, serial) = (path.clone(), *serial);
+    let limits = m.settings.values.limits();
     services::spawn(&m.proxy, move || Event::Signed {
         path: work.clone(),
         serial,
-        result: services::git::signs(&work),
+        result: services::git::signs(&work, limits),
     });
 }
 

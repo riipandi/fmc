@@ -1,6 +1,7 @@
 //! `o`, `e`, `E`, and the menu rows through the model: the selected row, the shown file, a folder, a failure's footer,
 //! and the binary notice's line. The launcher is the test stand-in (`launch` in `open.rs`), so no test launches an app.
 
+use fmc::settings::Settings;
 use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -59,7 +60,7 @@ fn opening_sized(names: &[&str], columns: u16, rows: u16) -> Opening {
         });
     }
     let opening = Opening { app, model, ui, root: root.clone(), _dir: dir };
-    let entries = crate::services::fs::list(&root, &[]).unwrap();
+    let entries = crate::services::fs::list(&root, &[], &Settings::default()).unwrap();
     {
         let mut m = opening.model.borrow_mut();
         m.browser.listed(&root, entries);

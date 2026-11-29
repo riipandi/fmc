@@ -157,7 +157,7 @@ fn up_and_down_move_the_selection_within_the_rows_and_q_closes() {
     p.app.press("up");
     p.app.press("up");
     assert_eq!(p.selected(), 0, "the selection stops at the first row");
-    for _ in 0..10 {
+    for _ in 0..Row::ALL.len() + 5 {
         p.app.press("down");
     }
     assert_eq!(p.selected(), Row::ALL.len() - 1, "the selection stops at the last row");
@@ -232,10 +232,11 @@ fn a_missing_config_folder_refuses_the_save_and_the_value_goes_back() {
 fn a_theme_row_chooses_the_mode_at_once_and_saves_it() {
     let p = paged(None);
     p.open();
-    for _ in 0..5 {
+    let theme = Row::ALL.iter().position(|row| *row == Row::ThemeMode).expect("the page has a theme mode row");
+    for _ in 0..theme {
         p.app.press("down");
     }
-    assert_eq!(p.selected(), 5, "theme_mode is the sixth row");
+    assert_eq!(p.selected(), theme, "theme_mode is the row the page lists it at");
     p.app.press("space");
     assert_eq!(p.model.borrow().choice, ModeChoice::Dark, "the forced mode applies at once");
     p.await_saved("theme_mode", Value::from("dark"));

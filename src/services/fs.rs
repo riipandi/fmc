@@ -8,6 +8,7 @@ use std::time::SystemTime;
 use fmc::explorer::{Entry, Kind, is_noise, sort_entries};
 use fmc::reader::document::{self, Document};
 use fmc::reader::image;
+use fmc::settings::Settings;
 use imagesize::ImageType;
 
 /// What opening an entry found: a folder's listing, a text document, an image's header facts and bytes, or the size
@@ -29,7 +30,7 @@ pub enum Opened {
         size: u64,
         refusal: document::Refusal,
     },
-    /// A refused file read as text on request (`t`): its first MiB decoded lossily, and its size.
+    /// A refused file read as text on request (`t`): its first bytes up to the text cap, decoded lossily, and its size.
     Lossy {
         document: Document,
         size: u64,
@@ -38,11 +39,11 @@ pub enum Opened {
 
 /// Opens an entry. It follows a link and asks whether the target is a folder. A link to a folder lists it; an image
 /// extension reads an image; any other regular file is read as text, and one the reader refuses (binary, or not UTF-8)
-/// is reported by its size and why.
-pub fn open(path: &Path, loop_parents: &[PathBuf]) -> Result<Opened, String> {
+/// is reported by its size and why. The settings give the listing's hidden names and the text's limits.
+pub fn open(path: &Path, loop_parents: &[PathBuf], settings: &Settings) -> Result<Opened, String> {
     let metadata = fs::metadata(path).map_err(|error| describe(&error, "stat", Some(path)))?;
     if metadata.is_dir() {
-        return list(path, loop_parents).map(Opened::Folder);
+        return list(path, loop_parents, settings).map(Opened::Folder);
     }
     if image::is_image_path(path) {
         return read_image(path, &metadata);
@@ -51,7 +52,7 @@ pub fn open(path: &Path, loop_parents: &[PathBuf]) -> Result<Opened, String> {
     if !metadata.is_file() {
         return Err("Only regular text files can be viewed.".into());
     }
-    read(path, &metadata)
+    read(path, &metadata, settings)
 }
 
 /// A file's stamp: its modification time and size, which change when its text does.
@@ -72,12 +73,12 @@ pub enum Reread {
 }
 
 /// Checks the open text document shown with `shown` as its stamp: a changed file is read again.
-pub fn reread(path: &Path, shown: &str) -> Reread {
+pub fn reread(path: &Path, shown: &str, settings: &Settings) -> Reread {
     let Ok(metadata) = fs::metadata(path) else { return Reread::Missing };
     if stamp(&metadata) == shown {
         return Reread::Unchanged;
     }
-    match open(path, &[]) {
+    match open(path, &[], settings) {
         Ok(Opened::Text { document, stamp }) => Reread::Changed { document, stamp },
         _ => Reread::Unchanged,
     }
@@ -85,30 +86,32 @@ pub fn reread(path: &Path, shown: &str) -> Reread {
 
 /// Reads a text document. It reads one byte past the cap, so the cut can be told from a file that
 /// ends at it.
-fn read(path: &Path, metadata: &fs::Metadata) -> Result<Opened, String> {
-    match document::decode(&read_capped(path)?) {
+fn read(path: &Path, metadata: &fs::Metadata, settings: &Settings) -> Result<Opened, String> {
+    let limits = settings.limits();
+    match document::decode(&read_capped(path, limits.max_bytes)?, limits) {
         Ok(document) => Ok(Opened::Text { document, stamp: stamp(metadata) }),
         Err(refusal) => Ok(Opened::Binary { size: metadata.len(), refusal }),
     }
 }
 
-fn read_capped(path: &Path) -> Result<Vec<u8>, String> {
+/// The first `max_bytes` of a file, and one byte more when there is more, so the caller can tell the cut.
+fn read_capped(path: &Path, max_bytes: usize) -> Result<Vec<u8>, String> {
     let file = File::open(path).map_err(|error| describe(&error, "open", Some(path)))?;
     let mut bytes = Vec::new();
-    file.take(document::MAX_BYTES as u64 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|error| describe(&error, "read", None))?;
+    file.take(max_bytes as u64 + 1).read_to_end(&mut bytes).map_err(|error| describe(&error, "read", None))?;
     Ok(bytes)
 }
 
-/// Reads a file the reader refused as text anyway: its first MiB, with invalid UTF-8 and control bytes made visible
-/// (`document::decode_lossy`). A FIFO or a device is refused before its open, as `open` refuses it.
-pub fn open_lossy(path: &Path) -> Result<Opened, String> {
+/// Reads a file the reader refused as text anyway: its first `max_bytes`, with invalid UTF-8 and control bytes made
+/// visible (`document::decode_lossy`). A FIFO or a device is refused before its open, as `open` refuses it.
+pub fn open_lossy(path: &Path, settings: &Settings) -> Result<Opened, String> {
     let metadata = fs::metadata(path).map_err(|error| describe(&error, "stat", Some(path)))?;
     if !metadata.is_file() {
         return Err("Only regular text files can be viewed.".into());
     }
-    Ok(Opened::Lossy { document: document::decode_lossy(&read_capped(path)?), size: metadata.len() })
+    let limits = settings.limits();
+    let bytes = read_capped(path, limits.max_bytes)?;
+    Ok(Opened::Lossy { document: document::decode_lossy(&bytes, limits), size: metadata.len() })
 }
 
 /// Reads an image up to the cap and reads its header. A format the decoder does not report, or a header it cannot
@@ -138,24 +141,24 @@ fn read_image(path: &Path, metadata: &fs::Metadata) -> Result<Opened, String> {
     Ok(Opened::Image { info, bytes })
 }
 
-/// Lists a folder: noise dropped, folders first, names in collation order. A symbolic link is refused when it
-/// resolves to one of `loop_parents`, the folders above it in the tree.
-pub fn list(path: &Path, loop_parents: &[PathBuf]) -> Result<Vec<Entry>, String> {
+/// Lists a folder: noise and the `hidden_names` dropped, folders first, names in collation order. A symbolic link is
+/// refused when it resolves to one of `loop_parents`, the folders above it in the tree.
+pub fn list(path: &Path, loop_parents: &[PathBuf], settings: &Settings) -> Result<Vec<Entry>, String> {
     if fs::symlink_metadata(path).map_err(|error| describe(&error, "lstat", Some(path)))?.file_type().is_symlink() {
         reject_loop(path, loop_parents)?;
     }
-    let mut entries = read_entries(path)?;
+    let mut entries = read_entries(path, settings)?;
     sort_entries(&mut entries);
     Ok(entries)
 }
 
 /// A folder's entries with the noise dropped, in directory order. A link stays a link: a folder is not followed.
-pub fn read_entries(path: &Path) -> Result<Vec<Entry>, String> {
+pub fn read_entries(path: &Path, settings: &Settings) -> Result<Vec<Entry>, String> {
     let mut entries = Vec::new();
     for dirent in fs::read_dir(path).map_err(|error| describe(&error, "scandir", Some(path)))? {
         let dirent = dirent.map_err(|error| describe(&error, "scandir", Some(path)))?;
         let name = dirent.file_name().to_string_lossy().into_owned();
-        if is_noise(&name) {
+        if is_noise(&name, &settings.hidden_names) {
             continue;
         }
         let file_type = dirent.file_type().map_err(|error| describe(&error, "lstat", Some(&dirent.path())))?;

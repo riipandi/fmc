@@ -180,6 +180,10 @@ struct Model {
     bottom_pending: bool,
     /// The next polls to schedule, which `poll::schedule` runs after each event.
     ticks: Vec<poll::Tick>,
+    /// The timers of the browse and changes polls that are waiting to fire, so a new poll interval can cancel them
+    /// (`poll::retime`). Since v0.14.0.
+    browse_timer: Option<opentui::prelude::TimerId>,
+    diff_timer: Option<opentui::prelude::TimerId>,
     /// When the browse poll in flight started, and the changes poll's, for the back-off.
     browse_started: Option<std::time::Instant>,
     diff_started: Option<std::time::Instant>,
@@ -315,6 +319,8 @@ fn new_model(app: &App, root: PathBuf, pending: Option<Pending>) -> Model {
         changes_reload: None,
         changes_session: 0,
         ticks: Vec::new(),
+        browse_timer: None,
+        diff_timer: None,
         bottom_pending: false,
         browse_started: None,
         diff_started: None,
@@ -356,7 +362,7 @@ pub fn run(
 ) -> opentui::Result<()> {
     // The terminal's own background, not a theme color, so the app blends into the terminal it runs in.
     let [dark, light] = [Theme::dark(), Theme::light()].map(|t| Theme { background: Color::DEFAULT_BACKGROUND, ..t });
-    let options = AppOptions {
+    let mut options = AppOptions {
         palette_size: theme::PALETTE_SIZE,
         tab_focus: false,
         // A drag selects and keeps the selection; `y` copies it, so a release does not copy on its own.
@@ -365,6 +371,10 @@ pub fn run(
         light_theme: Some(light),
         ..AppOptions::default()
     };
+    // Mouse tracking is read here only: a change in `settings.json` applies at the next start.
+    if !settings.settings.mouse {
+        options.host.terminal.mouse = opentui::native::MouseTracking::Off;
+    }
     let app = App::new(options)?;
     syntax::register();
     // A file opens its folder, with the file revealed.
@@ -399,12 +409,17 @@ pub fn run(
         }
     }
     let ui = Rc::new(RefCell::new(build(&app, model.borrow().palette(), model.borrow().dark())));
+    ui.borrow().markdown.set_images(model.borrow().settings.values.images);
     #[cfg(debug_assertions)]
     overlay::debug_open(&mut model.borrow_mut(), &ui.borrow());
     paint(&app, &mut model.borrow_mut(), &mut ui.borrow_mut());
     tree::list(&mut model.borrow_mut(), root);
     tree::refresh_marks(&mut model.borrow_mut());
-    model.borrow_mut().ticks.push(poll::Tick { chain: poll::Chain::Browse, delay: poll::POLL });
+    {
+        let mut m = model.borrow_mut();
+        let delay = poll::interval(&m.settings.values);
+        m.ticks.push(poll::Tick { chain: poll::Chain::Browse, delay });
+    }
     poll::schedule(&app, &model, &ui);
 
     theme::watch(&app, {
@@ -740,6 +755,7 @@ fn paint(app: &App, m: &mut Model, ui: &mut Ui) {
         ui.changes.paint(app, &m.change_list, p);
     } else {
         let cut = m.clipboard.as_ref().filter(|clip| clip.cut).map(|clip| clip.paths.as_slice());
+        ui.tree.set_icons(m.settings.values.icons);
         ui.tree.paint(app, &m.browser, &m.marks, p, &root, cut);
     }
     // A preview names its file, with a `preview` pill in place of the reader's badges.
@@ -763,7 +779,7 @@ fn paint(app: &App, m: &mut Model, ui: &mut Ui) {
         _ if on_settings => Vec::new(),
         (Some(_), _) => vec![Badge { text: "preview".into(), kind: BadgeKind::Pill }],
         (None, Some((_, _, badges))) => badges,
-        (None, None) => reader::badges(&m.shown, m.wrap),
+        (None, None) => reader::badges(&m.shown, m.wrap, m.settings.values.max_text_size),
     };
     let viewer = HeaderState {
         title,

@@ -132,6 +132,8 @@ pub enum Event {
     Opened { path: PathBuf, result: Result<fs::Opened, String> },
     /// The picture a box opened (`app/picture.rs`), read as the tree reads a file.
     Picture { path: PathBuf, result: Result<fs::Opened, String> },
+    /// The shown text read again at once after a change of `tab_width` or `max_text_size` (`app/settings.rs`). Since v0.14.0.
+    Reread { path: PathBuf, result: fs::Reread },
     /// The image headers of a shown Markdown text's boxes (`app/picture.rs`), kept for the showing they were asked for.
     Headers { path: PathBuf, serial: u64, headers: Vec<(String, fmc::reader::images::Header)> },
     /// The bytes of a picture a box draws, read for its decode (`app/picture.rs`), by the file and its modification time.

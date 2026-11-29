@@ -9,6 +9,8 @@ use std::sync::Arc;
 use fmc::diff::{Change, ChangeSet, FilePatch, Patch};
 use opentui::prelude::AppProxy;
 
+use fmc::reader::document::Limits;
+
 use super::git::Repository;
 use super::{Event, spawn};
 
@@ -43,9 +45,15 @@ pub fn list(dir: &Path) -> Result<Listed, String> {
     Ok(Listed { repository: Shared(Arc::new(repository)), set, within })
 }
 
-/// The patches of `changes` with `context` lines, read from the listing's copy of the index.
-pub fn patches(repository: &Shared, changes: &[Change], context: usize) -> Result<Vec<FilePatch>, String> {
-    repository.0.patches(changes, context)
+/// The patches of `changes` with `context` lines, read from the listing's copy of the index. An untracked file is read
+/// up to `limits`.
+pub fn patches(
+    repository: &Shared,
+    changes: &[Change],
+    context: usize,
+    limits: Limits,
+) -> Result<Vec<FilePatch>, String> {
+    repository.0.patches(changes, context, limits)
 }
 
 /// The changes poll: lists the changes again on the listing's
@@ -66,7 +74,7 @@ pub fn poll(proxy: &AppProxy, session: u64, repository: Shared, all: bool, selec
 }
 
 /// One file's patch with `context` lines. A failed read is a notice, which the body shows in place of the diff.
-pub fn patch(repository: &Shared, change: &Change, context: usize) -> FilePatch {
-    let patch = repository.0.patch(change, context).unwrap_or_else(Patch::Notice);
+pub fn patch(repository: &Shared, change: &Change, context: usize, limits: Limits) -> FilePatch {
+    let patch = repository.0.patch(change, context, limits).unwrap_or_else(Patch::Notice);
     FilePatch { change: change.clone(), patch }
 }

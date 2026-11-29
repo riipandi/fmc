@@ -1,12 +1,14 @@
 //! The file tree's rows and scrollbar.
 //! The row text comes from `row_segments` and the thumb from `thumb`; both are pure, so tests run without a terminal.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 
 use fmc::diff::Marks;
 use fmc::explorer::{Browser, Entry, Kind, Row, relative};
 use fmc::find::text::Snippet;
 use fmc::layout::{Tier, tier};
+use fmc::settings::Icons;
 use fmc::text::display_label;
 use fmc::theme::{Hex, Palette};
 use opentui::prelude::*;
@@ -20,6 +22,8 @@ pub const LIST_TOP: u16 = 3;
 /// One row's text: the selection bar, depth guides, folder marker, icon, and name. A cut row is
 /// muted until its paste or Esc, even when it is selected, so the cut stays visible. A marked row
 /// takes a `✓` in the bar's cell; its background still shows the selection.
+// The flags are independent booleans: a struct would only rename them at every call.
+#[allow(clippy::too_many_arguments)]
 pub fn row_segments(
     row: &Row<'_>,
     selected: bool,
@@ -27,10 +31,11 @@ pub fn row_segments(
     name_first: bool,
     cut: bool,
     marked: bool,
+    icons: Icons,
     p: &Palette,
 ) -> Vec<Seg> {
     if let Some((line, snippet)) = row.hit {
-        return hit_segments(row.entry, line, snippet, selected, p);
+        return hit_segments(row.entry, line, snippet, selected, icons, p);
     }
     let folder = row.folder;
     let marker = match (folder, row.expanded) {
@@ -66,7 +71,10 @@ pub fn row_segments(
         segments.push(Seg::new("│ ".repeat(row.depth), p.ignored));
     }
     segments.push(Seg::new(marker, if selected { p.accent } else { p.dim }));
-    segments.push(Seg::new(format!("{} ", icon(row.entry, folder, row.expanded)), glyph_fg));
+    // The plain set draws no glyph: the folder marker above is the row's whole icon, and it takes the same two columns.
+    if icons == Icons::Nerd {
+        segments.push(Seg::new(format!("{} ", icon(row.entry, folder, row.expanded)), glyph_fg));
+    }
     // A finder row names the file first and its folder after it, dimmed, so a cut row keeps the name.
     let (parent, label) = match row.entry.name.rsplit_once('/') {
         Some((parent, label)) if name_first => (Some(parent), label),
@@ -115,13 +123,14 @@ fn run_seg(text: &str, marked: bool, fg: Hex, p: &Palette) -> Seg {
 }
 
 /// A text hit's row: the file's name and line, the snippet with the match in accent, and the folder dimmed at the end.
-fn hit_segments(entry: &Entry, line: usize, snippet: &Snippet, selected: bool, p: &Palette) -> Vec<Seg> {
+fn hit_segments(entry: &Entry, line: usize, snippet: &Snippet, selected: bool, icons: Icons, p: &Palette) -> Vec<Seg> {
     let (folder, name) = match entry.name.rsplit_once('/') {
         Some((folder, name)) => (Some(folder), name),
         None => (None, entry.name.as_str()),
     };
     let name_fg = if selected { p.accent } else { p.text };
-    let name = Seg::new(format!("{} {}", icon(entry, false, false), display_label(name)), name_fg);
+    let glyph = if icons == Icons::Nerd { format!("{} ", icon(entry, false, false)) } else { String::new() };
+    let name = Seg::new(format!("{glyph}{}", display_label(name)), name_fg);
     let mut segments =
         vec![Seg::new(if selected { "▎" } else { " " }, p.accent), if selected { name.bold() } else { name }];
     segments.push(Seg::new(format!(":{line}  "), p.dim));
@@ -249,6 +258,8 @@ pub struct TreeView {
     track: Slider,
     views: Vec<RowView>,
     thumbs: Vec<Text>,
+    /// The glyph set the rows draw (`icons` in `settings.json`), set by the app before each paint. Since v0.14.0.
+    icons: Cell<Icons>,
 }
 
 impl TreeView {
@@ -261,7 +272,12 @@ impl TreeView {
         bar.add(&track);
         body.add(&rows).add(&bar);
         root.add(&body);
-        Self { root, rows, bar, track, views: Vec::new(), thumbs: Vec::new() }
+        Self { root, rows, bar, track, views: Vec::new(), thumbs: Vec::new(), icons: Cell::new(Icons::Nerd) }
+    }
+
+    /// Sets the glyph set the next paint draws. Since v0.14.0.
+    pub fn set_icons(&self, icons: Icons) {
+        self.icons.set(icons);
     }
 
     /// The drag over the list's bar, for the app to wire its moves.
@@ -344,6 +360,7 @@ impl TreeView {
                         cut.is_some_and(|paths| paths.contains(&row.entry.path)),
                         // The finder's rows take no marks: the set is the tree's.
                         !browser.is_flat() && browser.is_marked(&row.entry.path),
+                        self.icons.get(),
                         p,
                     ),
                     selected,

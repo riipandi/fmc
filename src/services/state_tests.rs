@@ -73,7 +73,7 @@ fn a_held_meta_lock_makes_a_second_handle_wait_until_it_is_dropped() {
     let other = File::open(meta).unwrap();
     assert!(matches!(other.try_lock(), Err(TryLockError::WouldBlock)));
     drop(held);
-    assert!(other.try_lock().is_ok());
+    assert!(lock_released(&other));
 }
 
 #[test]
@@ -85,7 +85,18 @@ fn lock_folder_creates_the_folder_and_holds_the_lock_until_the_handle_drops() {
     let other = File::open(meta).unwrap();
     assert!(matches!(other.try_lock(), Err(TryLockError::WouldBlock)));
     drop(held);
-    assert!(other.try_lock().is_ok());
+    assert!(lock_released(&other));
+}
+
+/// Whether the folder's lock is free: a child process forked by another test can hold the descriptor until it execs, so
+/// a release may lag by a moment, and the check waits for it. A lock still held after that is a real failure.
+fn lock_released(folder: &File) -> bool {
+    (0..200).any(|_| {
+        folder.try_lock().is_ok() || {
+            thread::sleep(std::time::Duration::from_millis(10));
+            false
+        }
+    })
 }
 
 #[test]

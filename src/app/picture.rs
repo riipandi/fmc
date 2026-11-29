@@ -6,6 +6,7 @@ use std::time::SystemTime;
 
 use fmc::reader::image;
 use fmc::reader::images::Header;
+use fmc::settings::Settings;
 
 use super::reader::{self, Shown};
 use super::{Model, Ui, tree};
@@ -41,15 +42,32 @@ pub fn apply(m: &Model, ui: &Ui, path: &Path, serial: u64, headers: &[(String, H
         && *shown_serial == serial
     {
         ui.markdown.set_headers(headers.to_vec());
-        for (picture, modified) in ui.markdown.wanted() {
-            services::spawn(&m.proxy, move || Event::PictureBytes { result: bytes(&picture), path: picture, modified });
-        }
+        fetch(m, ui);
+    }
+}
+
+/// `images` changed on the Settings page or back by a failed save: the boxes draw or drop their pictures, and turning
+/// them on reads the ones the cache lacks. Since v0.14.0.
+pub fn images(m: &Model, ui: &Ui) {
+    ui.markdown.set_images(m.settings.values.images);
+    fetch(m, ui);
+}
+
+/// Reads on a worker each picture the boxes draw that the cache lacks (none while `images` is off). Since v0.14.0.
+fn fetch(m: &Model, ui: &Ui) {
+    for (picture, modified) in ui.markdown.wanted() {
+        let settings = m.settings.values.clone();
+        services::spawn(&m.proxy, move || Event::PictureBytes {
+            result: bytes(&picture, &settings),
+            path: picture,
+            modified,
+        });
     }
 }
 
 /// The bytes of a box's picture, read as the picture view reads its file, with the same size cap.
-fn bytes(path: &Path) -> Result<Vec<u8>, String> {
-    match fs::open(path, &[])? {
+fn bytes(path: &Path, settings: &Settings) -> Result<Vec<u8>, String> {
+    match fs::open(path, &[], settings)? {
         fs::Opened::Image { bytes, .. } => Ok(bytes),
         _ => Err(image::UNREADABLE.to_owned()),
     }
@@ -98,7 +116,11 @@ fn open(m: &mut Model, scroll: f64, header: Option<Header>) {
             m.jumps.leave(here);
             m.loading = true;
             let work = path.clone();
-            services::spawn(&m.proxy, move || Event::Picture { path: work.clone(), result: fs::open(&work, &[]) });
+            let settings = m.settings.values.clone();
+            services::spawn(&m.proxy, move || Event::Picture {
+                path: work.clone(),
+                result: fs::open(&work, &[], &settings),
+            });
         }
     }
 }

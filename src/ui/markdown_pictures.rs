@@ -90,6 +90,8 @@ pub struct Draw<'a> {
     pub pane: u32,
     pub cap: u32,
     pub pick: Rc<RefCell<Option<Header>>>,
+    /// Whether the box draws its picture; off, it draws the box alone (`images` in `settings.json`). Since v0.14.0.
+    pub images: bool,
 }
 
 /// The widget of one box fence: its picture when the cache holds it, else its box. The box keeps the picture's rows while the
@@ -107,7 +109,7 @@ pub fn widget(app: &App, draw: &Draw<'_>) -> AnyWidget {
         (None, pane) => (pane > 0).then_some(pane),
     };
     let slot = match draw.header {
-        Some(Header::Picture { path, modified, .. }) => draw.pictures.borrow_mut().get(path, *modified),
+        Some(Header::Picture { path, modified, .. }) if draw.images => draw.pictures.borrow_mut().get(path, *modified),
         _ => None,
     };
     match slot {

@@ -13,6 +13,15 @@ fmc reads one optional settings file when it starts. You can edit it by hand, an
 | `auto_preview` | `true` or `false` | `true` | Whether moving through the file list shows each file in the reader. |
 | `sidebar_jump` | whole number, 1 or more | `2` | How many rows `[` and `]` move the file list. |
 | `reader_jump` | whole number, 1 or more | `5` | How many lines `[` and `]` scroll the reader. |
+| `poll_seconds` | whole number, 1 to 60 | `2` | Seconds between checks of the open folder for changes made outside fmc. A check that takes long waits longer before the next one, up to fifteen times this. |
+| `tab_width` | whole number, 1 to 8 | `4` | How many spaces a tab takes in the text reader. |
+| `images` | `true` or `false` | `true` | Whether the rendered Markdown view draws the pictures in its image boxes. Off, a box keeps its name and its rows, without the picture. |
+| `icons` | `"nerd"` or `"plain"` | `"nerd"` | `nerd` draws a Nerd Font icon for each file and folder. `plain` draws only `▸` and `▾` for folders, for a terminal without a Nerd Font. |
+| `max_text_size` | whole number of MiB, 1 to 64 | `1` | The most of a text file the reader shows, in MiB. A longer file is cut, and the footer says `first N MiB`. |
+| `diff_context` | whole number, 0 to 50 | `3` | Lines of unchanged text shown around each change in the changes view. |
+| `diff_context_wide` | whole number, 0 to 200 | `12` | Lines of unchanged text shown around each change in the wide view, which `x` switches to. |
+| `hidden_names` | list of names | `[]` | Names the file list hides in every folder, such as `.Trash`, on top of the names fmc always hides (`.git`, `.DS_Store`, and a few more). Read at start: the Settings page does not edit it. |
+| `mouse` | `true` or `false` | `true` | Whether fmc turns on mouse tracking. Read at start, so a change applies the next time fmc starts. |
 | `git_gutter` | `true` or `false` | `true` | Whether the reader marks the lines that differ from `HEAD` in a file inside a git repository. The marks appear in a strip left of the line numbers, and beside the changed blocks of the rendered Markdown view. |
 | `file_associations` | object of pattern to filetype name | none | Which filetype a file is highlighted as, and whether `m` renders it as Markdown. See [File associations](#file-associations). |
 | `editor` | string: an app name or an app path | `""` | The app that `e` opens the browsed folder with. Empty opens the folder in Finder (macOS) or File Manager (Linux). See [Opening in other apps](#opening-in-other-apps). |
@@ -62,7 +71,7 @@ At each start, fmc writes a JSON Schema for the settings file to `$XDG_CONFIG_HO
 
 ## Saving from the Settings page
 
-The Settings page edits eight keys: `auto_preview`, `sidebar_jump`, `reader_jump`, `git_gutter`, `find_mode`, `theme_mode`, `dark_theme`, and `light_theme`. Edit `file_associations`, `editor`, and `open_with` by hand.
+The Settings page edits fifteen keys: `auto_preview`, `sidebar_jump`, `reader_jump`, `git_gutter`, `find_mode`, `poll_seconds`, `tab_width`, `images`, `max_text_size`, `diff_context`, `diff_context_wide`, `icons`, `theme_mode`, `dark_theme`, and `light_theme`. Edit `file_associations`, `hidden_names`, `mouse`, `editor`, and `open_with` by hand.
 
 - Each change saves when you make it. A save reads the file again and sets only the keys the page changed. Every other key stays as it is, including keys fmc does not know and hand edits made since fmc started.
 - A save writes the keys in alphabetical order, so the first save of a file that was in another order reorders it. Values keep their types.

@@ -1,5 +1,6 @@
 //! Change kinds, git's listings, the marks, and the patch text, on values: no git and no terminal.
 
+use crate::reader::document::Limits;
 use std::collections::HashMap;
 
 use super::*;
@@ -24,7 +25,7 @@ fn pairs(changes: &[Change]) -> Vec<(&str, ChangeKind)> {
 
 /// The document a worker reads for `from_file`: the refusal's message on error, as `services/git.rs` passes it.
 fn read(bytes: &[u8]) -> Result<Document, String> {
-    decode(bytes).map_err(|refusal| refusal.message().to_string())
+    decode(bytes, Limits::default()).map_err(|refusal| refusal.message().to_string())
 }
 
 #[test]
@@ -233,7 +234,7 @@ fn a_chunk_names_its_path_from_the_header_when_no_line_does() {
 
 #[test]
 fn an_untracked_file_is_one_hunk_of_additions() {
-    let patch = from_file("Hermione.md", read(b"Granger\nHermione\n"));
+    let patch = from_file("Hermione.md", read(b"Granger\nHermione\n"), 1);
     assert_eq!(
         patch,
         Patch::Text {
@@ -250,18 +251,21 @@ fn an_untracked_file_is_one_hunk_of_additions() {
 #[test]
 fn an_untracked_file_that_cannot_be_read_is_a_notice() {
     let notice = |message: &str| Patch::Notice(message.into());
-    assert_eq!(from_file("seal.bin", read(b"\0")), notice("New file: Binary files are not supported."));
+    assert_eq!(from_file("seal.bin", read(b"\0"), 1), notice("New file: Binary files are not supported."));
     assert_eq!(
-        from_file("note.txt", read(b"Katherine \xff")),
+        from_file("note.txt", read(b"Katherine \xff"), 1),
         notice("New file: Only UTF-8 text files are supported.")
     );
-    assert_eq!(from_file("empty.md", read(b"")), notice("New empty file."));
+    assert_eq!(from_file("empty.md", read(b""), 1), notice("New empty file."));
     let missing = Err("ENOENT: no such file or directory, open 'vault.md'".to_string());
-    assert_eq!(from_file("vault.md", missing), notice("New file: ENOENT: no such file or directory, open 'vault.md'"));
+    assert_eq!(
+        from_file("vault.md", missing, 1),
+        notice("New file: ENOENT: no such file or directory, open 'vault.md'")
+    );
     let mut cut = read(b"Teabing\n").unwrap();
     cut.truncated = true;
-    assert_eq!(from_file("long.md", Ok(cut)), notice("New file: File is too large (limit: 1 MiB)."));
-    let line = "a".repeat(document::MAX_BYTES);
-    assert_eq!(from_file("line.md", read(line.as_bytes())), too_large(), "the synthesized text is over the limit");
+    assert_eq!(from_file("long.md", Ok(cut), 1), notice("New file: File is too large (limit: 1 MiB)."));
+    let line = "a".repeat(document::MIB);
+    assert_eq!(from_file("line.md", read(line.as_bytes()), 1), too_large(), "the synthesized text is over the limit");
     assert_eq!(not_shown(), Patch::Notice("Too much to show at once. Press a to view this file alone.".into()));
 }

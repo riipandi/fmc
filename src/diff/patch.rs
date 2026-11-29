@@ -148,13 +148,13 @@ fn header_path(header: &str) -> Option<String> {
 
 /// A new file as one hunk of additions. `read` is the file's
 /// document, or the reason it could not be read.
-pub fn from_file(path: &str, read: Result<Document, String>) -> Patch {
+pub fn from_file(path: &str, read: Result<Document, String>, limit_mib: usize) -> Patch {
     let document = match read {
         Ok(document) => document,
         Err(message) => return Patch::Notice(format!("New file: {}", display_text(&message))),
     };
     if document.truncated {
-        return Patch::Notice("New file: File is too large (limit: 1 MiB).".into());
+        return Patch::Notice(format!("New file: File is too large (limit: {limit_mib} MiB)."));
     }
     if document.lines == 0 {
         return Patch::Notice("New empty file.".into());

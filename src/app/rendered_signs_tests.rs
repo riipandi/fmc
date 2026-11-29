@@ -1,6 +1,7 @@
 //! The git signs beside the rendered view's blocks on a real repository: an edited paragraph, an
 //! added section, a deletion, the setting off, and a bar that follows its block when the view scrolls.
 
+use fmc::reader::document::Limits;
 use std::cell::RefCell;
 use std::fs;
 use std::path::Path;
@@ -50,7 +51,7 @@ fn reading(dir: &Path, git_gutter: bool, rows: u16) -> (TestApp, Rc<RefCell<Mode
     let ui = Rc::new(RefCell::new(build(app.app(), model.borrow().palette(), true)));
     let path = dir.join("notes.md");
     let text = fs::read_to_string(&path).unwrap();
-    let document = decode(text.as_bytes()).expect("a text document");
+    let document = decode(text.as_bytes(), Limits::default()).expect("a text document");
     {
         let mut m = model.borrow_mut();
         m.browser.listed(&root, vec![Entry::new(&root, "notes.md", Kind::File)]);
@@ -63,7 +64,7 @@ fn reading(dir: &Path, git_gutter: bool, rows: u16) -> (TestApp, Rc<RefCell<Mode
         let mut m = model.borrow_mut();
         let serial = m.serial;
         if m.git_gutter && m.in_repo {
-            apply(&mut m, &path, serial, &git::signs(&path));
+            apply(&mut m, &path, serial, &git::signs(&path, Limits::default()));
         }
     }
     // The app repaints 20 ms after each layout (`repaint_after_layout`), so the marks follow the first frame.

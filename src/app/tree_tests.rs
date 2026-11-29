@@ -1,3 +1,4 @@
+use fmc::reader::document::Limits;
 use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
@@ -37,7 +38,10 @@ fn enter_on_a_file_opens_it_and_focuses_the_reader() {
     assert!(model.borrow().loading, "the file is read off the UI thread");
     let event = Event::Opened {
         path: path.clone(),
-        result: Ok(fs::Opened::Text { document: decode(b"Hedwig\n").unwrap(), stamp: String::new() }),
+        result: Ok(fs::Opened::Text {
+            document: decode(b"Hedwig\n", Limits::default()).unwrap(),
+            stamp: String::new(),
+        }),
     };
     apply(&mut model.borrow_mut(), &ui.borrow(), &event);
     assert!(model.borrow().shown.text().is_some(), "the file is shown");
@@ -61,7 +65,10 @@ fn a_browse_poll_names_the_branch_and_opening_a_file_keeps_the_browsed_root() {
     activate(&mut model.borrow_mut());
     let opened = Event::Opened {
         path: root.join("owls.txt"),
-        result: Ok(fs::Opened::Text { document: decode(b"Hedwig\n").unwrap(), stamp: String::new() }),
+        result: Ok(fs::Opened::Text {
+            document: decode(b"Hedwig\n", Limits::default()).unwrap(),
+            stamp: String::new(),
+        }),
     };
     apply(&mut model.borrow_mut(), &ui.borrow(), &opened);
     let m = model.borrow();

@@ -2,6 +2,7 @@
 //! strip's column, and the answers that are dropped. A text is shown as the app shows it, with its signs read the way
 //! the job reads them.
 
+use fmc::reader::document::Limits;
 use std::cell::RefCell;
 use std::fs;
 use std::path::Path;
@@ -49,7 +50,7 @@ fn reading(dir: &Path, git_gutter: bool) -> (TestApp, Rc<RefCell<Model>>, Rc<Ref
     let ui = Rc::new(RefCell::new(build(app.app(), model.borrow().palette(), true)));
     let path = dir.join("spells.txt");
     let text = fs::read_to_string(&path).unwrap();
-    let document = decode(text.as_bytes()).expect("a text document");
+    let document = decode(text.as_bytes(), Limits::default()).expect("a text document");
     {
         let mut m = model.borrow_mut();
         m.git_gutter = git_gutter;
@@ -68,7 +69,7 @@ fn reading(dir: &Path, git_gutter: bool) -> (TestApp, Rc<RefCell<Model>>, Rc<Ref
             lossy: None,
         };
         if m.git_gutter && m.in_repo {
-            apply(&mut m, &path, serial, &git::signs(&path));
+            apply(&mut m, &path, serial, &git::signs(&path, Limits::default()));
         }
     }
     paint(app.app(), &mut model.borrow_mut(), &mut ui.borrow_mut());
@@ -144,7 +145,7 @@ fn an_answer_for_another_showing_or_file_is_dropped() {
     let mut m = new_model(app.app(), dir.path().to_path_buf(), None);
     m.shown = Shown::Text {
         path: path.clone(),
-        document: decode(b"Hermione Granger\n").unwrap(),
+        document: decode(b"Hermione Granger\n", Limits::default()).unwrap(),
         language: None,
         markdown: None,
         stamp: Some(String::new()),

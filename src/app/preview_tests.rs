@@ -1,3 +1,4 @@
+use fmc::reader::document::Limits;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -38,7 +39,10 @@ fn browsing_at(columns: u16) -> (TestApp, Rc<RefCell<Model>>, Rc<RefCell<Ui>>) {
 }
 
 fn text(name: &str) -> Result<fs::Opened, String> {
-    Ok(fs::Opened::Text { document: decode(format!("{name}\n").as_bytes()).unwrap(), stamp: String::new() })
+    Ok(fs::Opened::Text {
+        document: decode(format!("{name}\n").as_bytes(), Limits::default()).unwrap(),
+        stamp: String::new(),
+    })
 }
 
 #[test]
@@ -67,7 +71,7 @@ fn a_file_the_reader_shows_is_not_read_again() {
     m.preview_generation = 1;
     m.shown = reader::Shown::Text {
         path: PathBuf::from("/hogwarts/owls.txt"),
-        document: decode(b"Hedwig\n").unwrap(),
+        document: decode(b"Hedwig\n", Limits::default()).unwrap(),
         language: None,
         markdown: None,
         stamp: Some(String::new()),
