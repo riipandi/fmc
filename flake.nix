@@ -47,7 +47,7 @@
             };
             # The Linux binary's only dynamic dependencies are glibc's (libc, libm, libdl, libpthread), so autoPatchelf
             # needs no buildInputs: it points the binary at the Nix glibc.
-            nativeBuildInputs = lib.optionals pkgs.stdenv.isLinux [ pkgs.autoPatchelfHook ];
+            nativeBuildInputs = lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.autoPatchelfHook ];
             dontConfigure = true;
             dontBuild = true;
             installPhase = ''
