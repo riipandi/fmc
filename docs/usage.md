@@ -82,7 +82,7 @@ Inside a git repository, the reader marks the lines that differ from `HEAD`. A s
 
 `/` in the file list opens the finder. Its matches replace the tree until you press `Esc`, and then the tree returns where it was. The query has a caret. `←` and `→` move it, and `Option` or `Ctrl` with them moves by word. The other [text field keys](keymaps.md#text-fields) also work.
 
-Typing filters by name. By default (`substring`), every word of the query must appear in the path, ignoring case, and the finder lists up to 200 matches with the total. `Ctrl+F` switches to fuzzy matching. The whole query is then one pattern whose letters must appear in order anywhere in the path. The best matches come first, and the matched letters are highlighted. The footer shows `fuzzy` while fuzzy matching is on, including before you type a letter. The `find_mode` setting picks the starting mode.
+Typing filters by name. By default (`substring`), every word of the query must appear in the path, ignoring case, and the finder lists up to 200 matches with the total. `Ctrl+F` switches to fuzzy matching. The whole query is then one pattern whose letters must appear in order anywhere in the path. The best matches come first, and the matched letters are highlighted. The footer shows `fuzzy` while fuzzy matching is on, including before you type a letter. The `find_mode` setting picks the starting mode, until you flip it with `Ctrl+F` in a folder; that flip is kept for the folder.
 
 `Enter` opens the file, or reveals the folder that matched. `Tab` switches to search inside the files. From two characters on, the finder lists the matching lines, and the highlighted line shows in the reader. `Enter` opens that file at the line, and `n` and `N` step through the matches.
 

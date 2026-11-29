@@ -47,7 +47,7 @@ The file keeps these choices:
 - the dotfiles (`Ctrl+.` or `.`), which stay as you set them when you go up a folder with `-`;
 - the finder's name matching (`Ctrl+F`), and a `find_mode` you set on the Settings page.
 
-Each folder keeps its own choices. A folder you open for the first time starts from the choices of the folder you used last, except the finder's matching, which starts from `find_mode` in `settings.json`.
+Each folder keeps its own choices. A folder you open for the first time starts from the choices of the folder you used last, except the finder's matching, which starts from `find_mode` in `settings.json`. fmc keeps the 50 folders you used most recently; a folder you have not used for longer than those is forgotten. A file from an earlier version of fmc is not read, so its choices reset once.
 
 Two choices are not kept. The file list's visibility (`Ctrl+/`) returns to automatic when a document opens or closes, and at the 80-column crossing. The folds of the changes screen reset as well.
 

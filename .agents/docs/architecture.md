@@ -1,6 +1,6 @@
 # Architecture
 
-updated: 2026-11-29T18:15:10+07:00
+updated: 2026-11-29T18:59:05+07:00
 
 The architecture and the reasoning behind it. The layout lives in `shape.md`; the binding rules derived from these decisions live in `rules.md` and `rust.md`. This file keeps the why, so a settled decision is not re-litigated.
 
@@ -878,7 +878,7 @@ Scouter baseline: v0.3.4, commit `434d000f0f934fb04fced8b1bc1d0e673c6ed4fe`.
 
 Context: Scouter has no configuration and no settings page (`scouter:docs/decision/0001-read-only-and-minimal.md:7`, "no configuration file"). RI-9 asks for saved settings, and the owner asked for a page that edits them (2026-11-27, plan-00015).
 
-Decision: `Ctrl+,` opens the Settings page over the content area (`app/settings.rs`, drawn by `ui/settings.rs`), and in the compact tier it is a page of the stack (`Page::Settings`). The page edits eight keys: `auto_preview`, `sidebar_jump`, `reader_jump`, `git_gutter`, `find_mode`, `theme_mode`, `dark_theme`, and `light_theme` (plan-00015, D2 (a)); `file_associations` is not on it. Each row is fmc's own, drawn like a tree row with a value column, not OpenTUI's `Select` (A6). Enter or Space changes a row: a setting flips, a choice steps to its next value, and a number opens the existing dialog's field, where a whole number of 1 or more is typed (D4 (a), D5 (a)). Left and Right (`h`, `l`) step a choice back and forward (plan-00015, A19). A choice stops at its ends and does not wrap (`fmc::settings::Settings::step`).
+Decision: `Ctrl+,` opens the Settings page over the content area (`app/settings.rs`, drawn by `ui/settings.rs`), and in the compact tier it is a page of the stack (`Page::Settings`). The page edits eight keys: `auto_preview`, `sidebar_jump`, `reader_jump`, `git_gutter`, `find_mode`, `theme_mode`, `dark_theme`, and `light_theme` (plan-00015, D2 (a)), and fifteen after the record "The settings file takes nine more keys" (plan-00026, D10); `file_associations` is not on it. Each row is fmc's own, drawn like a tree row with a value column, not OpenTUI's `Select` (A6). Enter or Space changes a row: a setting flips, a choice steps to its next value, and a number opens the existing dialog's field, where a whole number in the row's range is typed and the dialog names the range (D4 (a), D5 (a)). Left and Right (`h`, `l`) step a choice back and forward (plan-00015, A19). A choice stops at its ends and does not wrap (`fmc::settings::Settings::step`).
 
 Each change applies to the running app at once, and saves at once: the worker re-reads `settings.json`, sets the changed keys with `settings::merged` (A2), and writes the file with `services::save_atomic` (A1, D14). After start, the UI thread never reads or writes the file. One write is in flight at a time, and a change made during a write waits for the next batch, so two saves never race (plan-00015, A20). A refused or failed save takes back its changes and the queued ones, last first, and the footer says why. A file that does not parse is refused and keeps its bytes (D13, A2). A hand edit made while fmc runs applies on the next start, and the page's save re-reads the file, so it keeps that edit too (D13 (a)). A save writes the keys sorted (A3). The UI state RI-9 also names is saved in its own file, `meta/state.json`, not here ("Approved deviation: fmc remembers its UI state in meta/state.json"); the settings file keeps no UI state.
 
@@ -902,7 +902,7 @@ Alternatives considered:
 
 Scouter baseline: v0.3.4, commit `434d000f0f934fb04fced8b1bc1d0e673c6ed4fe`.
 
-Superseded in part (plan-00026, D6 to D9, 2026-11-29): the values are kept per browsed folder under `roots`; a save locks the `meta` folder, re-reads the file, and writes only the keys it changed, privately; and the file no longer overrides `find_mode` in `settings.json` (a hand edit applies until the finder is flipped). The rules below stand for the rest.
+Superseded in part (plan-00026, 2026-11-29, by the records "fmc remembers the UI state for each browsed folder", "A save takes one lock and writes only the keys it changed", "At most 50 folders are remembered, and the state file is owner-only", and "The old flat state file reads as empty"): the values are kept per folder under `roots`; a save locks the `meta` folder, re-reads the file, and writes only the keys it changed; and a folder the user has not flipped takes `find_mode` from `settings.json`. The rules below stand for the rest.
 
 Context: Scouter keeps the sidebar's width and the reader's wrap in memory and writes no state (`scouter:src/app/app.ts:73`, `scouter:src/explorer/sidebar-resizer.ts:10`, `scouter:docs/decision/0001-read-only-and-minimal.md:7`). RI-9 asked for saved settings, and the owner named the UI state to keep (plan-00020, 2026-11-28).
 
@@ -1623,7 +1623,7 @@ Scouter baseline: v0.3.4, commit `434d000f0f934fb04fced8b1bc1d0e673c6ed4fe`.
 
 Context: Scouter's finder matches a name by substring: every word of the query must appear in the lowercase path, in a fixed order (`scouter:src/find/search.ts:56-87`). RI-3 (`roadmap-00001-post-parity.md`) asked for a fuzzy option, and the owner chose how it starts and how it is switched (O3, plan-00006, 2026-11-27).
 
-Decision (owner, O3; D4 to D6 of the plan): `find_mode` in `settings.json` is `"substring"`, the default and Scouter's match, or `"fuzzy"`. `Ctrl+F` in the finder flips it for the rest of the run and runs the open query again. Fuzzy is `neo_frizbee` 0.13.3 (D4), with the whole query as one needle, spaces included (D5). Case is ignored, typos are off (`max_typos` 0), and the rows rank by the match's score, then by Scouter's order on a tie (the shorter path, then UTF-16 code units; `find/mod.rs` `fuzzy`). The matched characters take `accent_soft` in bold, the colour the text hits use for their match (`ui/tree.rs` `marked_text`). The footer's status puts the mode first, `fuzzy, 11 matches`, so a narrow sidebar still shows it; the first live run had the count first and cut the mode. Owner confirmed the scope on 2026-11-27: a flip lasts for the run, a restart returns to `find_mode`, and fmc never writes `settings.json`. A per-run flip is the only switch that keeps `find_mode` the one saved value. Superseded on 2026-11-28 (plan-00020, D5): a flip is saved in `meta/state.json`, which wins over `find_mode` once it holds one; a flip still never writes `settings.json`.
+Decision (owner, O3; D4 to D6 of the plan): `find_mode` in `settings.json` is `"substring"`, the default and Scouter's match, or `"fuzzy"`. `Ctrl+F` in the finder flips it for the rest of the run and runs the open query again. Fuzzy is `neo_frizbee` 0.13.3 (D4), with the whole query as one needle, spaces included (D5). Case is ignored, typos are off (`max_typos` 0), and the rows rank by the match's score, then by Scouter's order on a tie (the shorter path, then UTF-16 code units; `find/mod.rs` `fuzzy`). The matched characters take `accent_soft` in bold, the colour the text hits use for their match (`ui/tree.rs` `marked_text`). The footer's status puts the mode first, `fuzzy, 11 matches`, so a narrow sidebar still shows it; the first live run had the count first and cut the mode. Owner confirmed the scope on 2026-11-27: a flip lasts for the run, a restart returns to `find_mode`, and fmc never writes `settings.json`. A per-run flip is the only switch that keeps `find_mode` the one saved value. Superseded on 2026-11-28 (plan-00020, D5): a flip is saved in `meta/state.json`, which wins over `find_mode` once it holds one; a flip still never writes `settings.json`. Superseded again on 2026-11-29 (plan-00026, D6 and D7): a flip is saved for its folder, `find_mode` starts a folder that has no flip yet, and a change of `find_mode` on the Settings page is saved for its folder the same way.
 
 With an empty query the hint carries the mode too (`fuzzy, type to find a file, Tab to search inside files`): a Ctrl+F on an empty prompt changed the match and nothing drawn, which the owner read as "Ctrl+F does not work" (2026-11-27). Raw bytes were not the cause: `0x06` and `\e[102;5u` both reach the toggle (`app/find_tests.rs`). A value that is not `"substring"` or `"fuzzy"` keeps substring and shows a notice (D6). Text search, under `Tab`, is unchanged.
 
@@ -1928,3 +1928,103 @@ Consequences:
 Alternatives considered:
 
 - Keep the parity rule and tidy the comments only — rejected: the folder view, Markdown, and the update plans each break parity, so the rule would be broken in every release.
+
+### fmc remembers the UI state for each browsed folder
+
+Context: The state file held one set of values for every folder. Each instance wrote all of them from its start copy, so two fmc instances in different folders overwrote each other's choices, and the last one to quit won. The owner asked for state that is path-aware (plan-00026, 2026-11-29).
+
+Decision: `meta/state.json` holds `{ "roots": { "<root>": { "used": <unix seconds>, <the seven keys> } } }`, one entry per browsed folder, and each remembered key is kept per folder. The root is the folder's canonical path (`services::state::root_key`), so a folder opened through a link or another spelling has one entry. A folder with no entry starts from the six keys of the most recently used entry, and not from `find_mode`, so a new folder still starts at the `find_mode` in `settings.json`.
+
+Consequences:
+
+- (positive) Two instances in different folders keep their own values, and a new folder starts like the last one, so a new project does not reset every choice.
+- (positive) The entries are ordered by `used`, which is what the cap in the next record needs, with no second file.
+- (negative) A path that is not UTF-8 is written lossily, so two folders whose paths differ only in such bytes share one entry.
+- (negative) The file grows with each folder used, up to the cap in the next record.
+
+Alternatives considered:
+
+- Dotfiles only, per folder — rejected: the owner asked for path-aware state as a whole.
+- One state file per folder — rejected: more files, deletes, and a hash scheme.
+- A new folder starts from the defaults — rejected: every new project would lose the layout and the wrap the owner set.
+- Seeding `find_mode` too — rejected: a copied flip would reach a folder the owner never changed, so a hand edit of `settings.json` could not reach it.
+
+### A save takes one lock and writes only the keys it changed
+
+Context: A save wrote every remembered value from its instance's start copy, so a later save lost the changes another instance had made (a lost update). Also, a saved `find_mode` outranked `find_mode` in `settings.json` in every folder, so a hand edit had no effect once any state existed. The lock needs no crate: `std::fs::File::lock` is stable since Rust 1.89, and an exclusive lock on the `meta` folder's descriptor blocks a second process (a two-process check on macOS, plan-00026).
+
+Decision: a save of the state locks the `meta` folder exclusively (`services::lock_folder`), re-reads `state.json`, sets only the keys this instance changed since its last save, under its own folder, sets `used`, writes the file, and unlocks. The settings file's write (`services/settings.rs` `update`) takes the same lock, so the two never interleave. When the folder cannot be locked, the save goes ahead unlocked, as before. A Settings-page change of `find_mode` is saved for its folder the same way as a `Ctrl+F` flip (the coordinator's option 1 within the owner's go-ahead, 2026-11-29), so `find_mode` in `settings.json` applies only to folders where the user never changed it.
+
+Consequences:
+
+- (positive) Two instances that change different keys both keep them, and a hand edit of `find_mode` reaches every folder the user has not changed.
+- (positive) The save runs on a worker, so the lock never holds the UI.
+- (negative) Where the folder cannot be locked, a lost update can happen again, and nothing tells the user.
+- (negative) A folder that already holds a flip keeps it when `find_mode` changes on the Settings page.
+
+Alternatives considered:
+
+- A lock file beside `state.json` — rejected: it adds a file to `meta/`, and the folder's own descriptor locks the same place.
+- The saved state wins over `find_mode` for every folder (plan-00020, D5) — rejected: one save of a flip would stop every hand edit of `settings.json`.
+
+### At most 50 folders are remembered, and the state file is owner-only
+
+Context: The state file lists folder paths, which the flat file did not. Its size must stay bounded. A folder that is missing, such as one on an unmounted drive or a folder moved away, may be back later.
+
+Decision: `state::MAX_ROOTS` is 50. A save drops the least recently used entries past that count, by `used`. A folder whose path is missing keeps its entry, so an unmounted drive keeps its choices. `services::save_private` is the only writer of `state.json`, and it writes mode 0600 whatever the old file had. The settings file keeps its mode, since it lists no folder.
+
+Consequences:
+
+- (positive) The file has a fixed upper size, and only its owner can read the folder paths in it.
+- (negative) The fifty-first folder used forgets the least recently used one, with its choices.
+- (negative) A deleted folder keeps its entry until it ages out, because a save does not check that a folder exists.
+
+Alternatives considered:
+
+- Dropping the entries of missing folders at each save — rejected: an unmounted drive would lose its choices.
+- No cap — rejected: the file would grow with every folder ever opened.
+- Mode 0600 on `settings.json` as well — rejected: that file lists no folder, and a save keeps the mode the owner gave it (the record "fmc writes its settings.json, atomically").
+
+### The old flat state file reads as empty, with no migration
+
+Context: Until this change `state.json` held the seven values for the whole app, with no `roots`. The project is early-stage and keeps no backward compatibility (`rules.md`, "Dependencies").
+
+Decision: a text with no `roots` object holds no entries, so the first start after this change uses the defaults and the `find_mode` in `settings.json`, and the first save replaces the file. No migration code is written.
+
+Consequences:
+
+- (positive) No migration code to keep or test.
+- (negative) The choices kept from earlier runs (the widths, wrap, the changes view, dotfiles, and the finder's matching) reset once, for every folder.
+
+Alternatives considered:
+
+- Moving the flat values into one folder — rejected: the values belong to no folder, so the first folder would inherit choices made in another.
+- Keeping the flat keys as a fallback — rejected: a shim the early-stage rule removes.
+
+### The settings file takes nine more keys, and the Settings page edits fifteen
+
+Context: The settings file had eleven keys. Several behaviours the owner might want to change were constants: the changes view's context (3 and 12 lines), the tab width (4), the Markdown pictures (always on), the Nerd Font icons (always), mouse tracking (always on), the 1 MiB text cap, the 2-second poll, and the names the file list hides. The owner asked to complete the settings (2026-11-29).
+
+Decision: nine keys, each in the schema and the file, with its range or list:
+
+- `hidden_names` (list of names, `[]`): added to the built-in list in every folder. Read at start, and not on the page.
+- `diff_context` (0 to 50, `3`) and `diff_context_wide` (0 to 200, `12`): on the page, in the Reading group.
+- `tab_width` (1 to 8, `4`), `images` (`true`), and `max_text_size` (whole MiB, 1 to 64, `1`): on the page, in the Reading group. `images` off keeps each Markdown picture box with its name and rows, without the picture.
+- `icons` (`"nerd"` or `"plain"`, `"nerd"`): on the page, in Appearance. `plain` draws the folder marker and no file glyph, and the marker keeps the same two columns.
+- `mouse` (`true`): read at start, and not on the page.
+- `poll_seconds` (1 to 60, `2`): on the page, in Browsing. A check that takes long waits three times its own time, between the interval and fifteen times it (`app/poll.rs` `backoff`).
+
+The number dialog names the range ("Type a whole number from 1 to 60."). The defaults are the values the constants held, so the screens draw as before. Not exposed: the Trash confirmation (the one guard before a delete), the protective caps in `services/git.rs`, `diff/change.rs`, `services/launch.rs`, and `services/mod.rs`, and the keymap (`keymap.json`). The remembered choices (`wrap`, `dotfiles`, `sidebar_width`, the changes view) are state, not settings (the first record of this group).
+
+Consequences:
+
+- (positive) Each behaviour the owner asked to change has a key, and the defaults keep every screen as it was.
+- (positive) The schema lists each key, and the settings tests check each key against it.
+- (negative) The page has fifteen rows. At 80x24 it clips after the Reading group, so Icons and the theme rows are out of view (plan-00026, phase 4 open question in the handover).
+- (negative) `mouse` and `hidden_names` are not on the page, and `mouse` needs a restart.
+
+Alternatives considered:
+
+- Keeping the constants — rejected by the owner (plan-00026, D10).
+- Exposing the Trash confirmation or the protective caps — rejected: the confirmation is the one guard before a delete, and the caps stop a runaway read or subprocess.
+- A Settings-page editor for `hidden_names` — rejected: a list needs an editor the page does not have, and that is out of scope.

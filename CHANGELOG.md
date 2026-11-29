@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Settings for more of fmc's behaviour, in `settings.json`: `hidden_names` (names the file list hides in every folder), `diff_context` and `diff_context_wide` (lines of context in the changes view), `tab_width` (spaces a tab takes in the reader), `images` (pictures in the rendered Markdown view), `icons` (`plain` for a terminal without a Nerd Font), `mouse` (mouse tracking, read at start), `max_text_size` (how many MiB of a text file the reader shows), and `poll_seconds` (how often the open folder is checked). Most of them are on the Settings page, which applies each change at once; see [Configuration](docs/configuration.md).
 
+### Changed
+
+- The choices fmc remembers (the file list's width, the reader's wrap, the changes view's options, the dotfiles, and the finder's matching) are kept for each folder you browse, so two fmc windows in different folders no longer overwrite each other. A new folder starts from the choices of the folder you used last. fmc keeps the 50 most recent folders. The choices saved by an earlier version are not carried over.
+- The finder's matching is saved for the folder where you set it, with `Ctrl+F` or `find_mode` on the Settings page. A `find_mode` you set in `settings.json` still starts every folder you have not changed.
+
 ## [0.13.0] - 2026-11-29
 
 The welcome screen gets a new tagline, and the README lists fmc's features with screenshots.

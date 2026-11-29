@@ -1,7 +1,7 @@
 ---
 status: in-progress
 created: 2026-11-29T17:35:28+07:00
-updated: 2026-11-29T18:49:51+07:00
+updated: 2026-11-29T18:59:45+07:00
 phases:
     - id: 1
       title: Retire the parity rules
@@ -14,19 +14,19 @@ phases:
     - id: 3
       title: Remembered state per folder, locked and written key by key
       status: done
-      note: "Working tree, not committed (commit `feat(state): remember the UI state per folder` is the orchestrator's). Coordinator decision (option 1, 2026-11-29): a Settings-page change of find_mode is remembered per folder like a Ctrl+F flip. Resolutions: the root key is the canonical path (`services::state::root_key`, lossy for a non-UTF-8 path); a root's entry created at its first save takes the six keys from the snapshot and find_mode only when it changed; `services::lock_folder` creates the meta folder, so a settings save can create it too; `save_private` writes 0600 and is the only writer of state.json. Live run: two roots in one file, mode 0600. Suite: 1011 passed, 1 skipped (was 996)."
+      note: "Commit f23fb98 (feat(state): remember the UI state per folder). Coordinator decision (option 1, 2026-11-29): a Settings-page change of find_mode is remembered per folder like a Ctrl+F flip. Resolutions: the root key is the canonical path (`services::state::root_key`, lossy for a non-UTF-8 path); a root's entry created at its first save takes the six keys from the snapshot and find_mode only when it changed; `services::lock_folder` creates the meta folder, so a settings save can create it too; `save_private` writes 0600 and is the only writer of state.json. Live run: two roots in one file, mode 0600. Suite: 1011 passed, 1 skipped (was 996)."
     - id: 4
       title: New settings keys
       status: done
-      note: "Working tree, not committed (commit `feat(settings): hidden names, diff context, tab width, images, icons, mouse, text cap, poll interval` is the orchestrator's). Nine keys in the file and the schema; seven on the page (a Reading group added). Each number row is typed within its range. Live run in a new tab: icons plain, tab_width 2, diff_context 0, images off, each applied at once; settings.json holds them, the schema lists 21 properties. Deviations and open questions: the page at 80x24 clips the Appearance rows (see the phase's report); a source-to-rendered switch leaves image boxes at `reading the image…` (pre-existing, outside the plan). Suite: 1028 passed, 1 skipped (nextest; was 1011)."
+      note: "Commit a6615e1 (feat(settings): hidden names, diff context, tab width, images, icons, mouse, text cap, poll interval). Nine keys in the file and the schema; seven on the page (a Reading group added). Each number row is typed within its range. Live run in a new tab: icons plain, tab_width 2, diff_context 0, images off, each applied at once; settings.json holds them, the schema lists 21 properties. Deviations and open questions: the page at 80x24 clips the Appearance rows (see the phase's report); a source-to-rendered switch leaves image boxes at `reading the image…` (pre-existing, outside the plan). Suite: 1028 passed, 1 skipped (nextest; was 1011)."
     - id: 5
       title: Docs sync, agent docs sync, ledger close, handover
-      status: pending
-      note: —
+      status: done
+      note: "Commit: this commit (docs: rules, settings, and per-folder state). architecture.md: the records for per-folder state, the one lock, the 50-folder cap and 0600, no migration, and the nine keys; the plan-00020 state record marked superseded in part; rules.md Writes; configuration.md, usage.md, keymaps.md checked; CHANGELOG Unreleased; this plan archived; handover-00022. No code changed: suite 1028 passed, 1 skipped."
     - id: 6
       title: Final validation and the 0.14.0 release
       status: pending
-      note: —
+      note: "validation and PR by the orchestrator"
 ---
 
 ## Make fmc its own reference, complete the settings, and remember state per folder — release 0.14.0
