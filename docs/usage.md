@@ -16,7 +16,7 @@ fmc opens with the file list on the left and the reader on the right. Until you 
 
 The file list shows the folder as a tree. A changed file carries a git mark: a status letter, and a dot on a folder that holds changes. Ignored entries are dimmed. A scrollbar appears on long lists and long text.
 
-`Tab` moves focus between the file list and the reader. A click focuses the pane under the pointer. `Ctrl+←` and `Ctrl+→` change the width of the list two columns at a time, and dragging its edge does the same.
+`Tab` moves focus between the file list and the reader. A click focuses the pane under the pointer. A pointer that rests on a row of the file list or the folder table shades that row, and the table's header name under it is underlined when the column sorts. The shade selects and focuses nothing; a pointer that leaves the pane, or a key, clears it. `Ctrl+←` and `Ctrl+→` change the width of the list two columns at a time, and dragging its edge does the same.
 
 From 60 columns up, the footer shows the focused pane, the browsed root (with `~` for your home folder), and the git branch as `⎇ name`. A detached `HEAD` shows its short hash. In the reader, the footer also shows the file's size, line count, language, and position. While a notice shows, the size is left out until the notice clears. Below 60 columns, the bottom bar lists the keys that work on the current page, and it shows no root or branch.
 

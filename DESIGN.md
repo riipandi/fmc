@@ -15,7 +15,7 @@ colors:
     accent-soft: "#c7d2fe"
     accent-ink: "#0f1117"
     error: "#f2a1a1"
-    hover: "#343a42"
+    hover-bg: "#1a1f2e"
     added: "#8fd3a8"
     removed: "#f2a1a1"
     modified: "#e5b880"
@@ -49,7 +49,7 @@ colors:
     accent-soft: "#4338ca"
     accent-ink: "#ffffff"
     error: "#cf222e"
-    hover: "#d0d7de"
+    hover-bg: "#edf1fb"
     added: "#1a7f37"
     removed: "#cf222e"
     modified: "#9a6700"
@@ -108,8 +108,8 @@ Two complete palettes, dark and light, in the frontmatter. fmc picks one from th
 
 The pair above is the default for both modes, and `theme_mode`, `dark_theme`, and `light_theme` in the settings file choose another (`docs/configuration.md`, "Themes"). The catalog holds 16 bundled themes, from bjarneo/editor (MIT): nine dark and seven light. Each has 24 colour roles, and fmc takes its tokens from them:
 
-- `bg` to `fallback-background` and `match-fg`; `fg` to `text`; `fg2` to `muted`; `fg3` to `dim`; `bd` to `border`; `bg3` to `row-active-bg` and `hover`; `ac` to `accent`; `on` to `accent-ink`; `sel` to `selection-bg`; `err` to `error` and `removed`; `warn` to `modified` and `match-bg`; `ins` to `added`; and `kw`, `fn`, `str`, `num`, `com`, and `pun` to the six syntax tokens.
-- The other tokens are mixes of two roles, with fmc's own weights: `accent-soft`, `ignored`, `folder`, `added-bg`, `removed-bg`, `added-gutter`, `removed-gutter`, `target-bg`, `target-gutter`, and the first and last `wordmark`. The middle `wordmark` is `accent`.
+- `bg` to `fallback-background` and `match-fg`; `fg` to `text`; `fg2` to `muted`; `fg3` to `dim`; `bd` to `border`; `bg3` to `row-active-bg`; `ac` to `accent`; `on` to `accent-ink`; `sel` to `selection-bg`; `err` to `error` and `removed`; `warn` to `modified` and `match-bg`; `ins` to `added`; and `kw`, `fn`, `str`, `num`, `com`, and `pun` to the six syntax tokens.
+- The other tokens are mixes of two roles, with fmc's own weights: `accent-soft`, `ignored`, `folder`, `hover-bg` (`bg` mixed 30% toward `sel`), `added-bg`, `removed-bg`, `added-gutter`, `removed-gutter`, `target-bg`, `target-gutter`, and the first and last `wordmark`. The middle `wordmark` is `accent`.
 - `code-bg` is the code background of fenced blocks and inline code. A theme file may set it with a `code_bg` role; without one, it is `bg` mixed halfway toward `sel`.
 
 The page background is the terminal's, tinted as above. Not every bundled theme reaches the contrast the default pair does on its selection, tints, and match colours; the theme tests name which pairs fall short.
@@ -180,7 +180,7 @@ The width picks one of three layouts. The sketches are excerpts from live runs o
 
 ### Tree row
 
-`▎` on the selected row, depth guides `│ `, the folder chevron `▾` or `▸`, the icon, the name (folders end with `/`), and on the right a bold git letter or a `•` for a folder with changes. The selected row has the `row-active-bg` surface and an accent, bold name. Ignored files use `ignored`. A marked row (`s`) shows `✓` in `accent-soft` in the bar's cell, in place of `▎`, and keeps its name; a marked row that is also selected keeps the surface. The mark is fmc's own.
+`▎` on the selected row, depth guides `│ `, the folder chevron `▾` or `▸`, the icon, the name (folders end with `/`), and on the right a bold git letter or a `•` for a folder with changes. The selected row has the `row-active-bg` surface and an accent, bold name. A row under the pointer takes the `hover-bg` surface, and the selected row keeps its own; a pointer that leaves the list clears it. Ignored files use `ignored`. A marked row (`s`) shows `✓` in `accent-soft` in the bar's cell, in place of `▎`, and keeps its name; a marked row that is also selected keeps the surface. The mark is fmc's own.
 
 The footer's facts start with `N marked` in `accent-soft` while marks exist, and the compact bottom bar starts its Files page with the same text.
 
@@ -198,7 +198,7 @@ One column left of the line numbers in the text view, inside a git repository. `
 
 ### Folder table
 
-The folder table (the selected folder's contents in the reader) takes the reader's text inset, two cells, before its icon and name. The header and the summary are dim, and a thin rule in `border` runs under the header from the panel's inner left edge to its inner right edge, as the reader header's hairline does; a thumb takes the last cell where the table scrolls. Only the header's text keeps the inset. Each row has the tree's icon and colour; an ignored row dims in `ignored`. Columns have two cells between them, and size and items are right-aligned. The summary line closes the rows. The header of the column the table is ordered by takes an arrow, `↑` ascending or `↓` reversed. The row under the cursor takes the tree's selection: a `▎` bar in `accent`, an accent bold name, and the `row-active-bg` surface across the whole row. A marked row shows `✓` in `accent-soft` in its bar, as the tree does.
+The folder table (the selected folder's contents in the reader) takes the reader's text inset, two cells, before its icon and name. The header and the summary are dim, and a thin rule in `border` runs under the header from the panel's inner left edge to its inner right edge, as the reader header's hairline does; a thumb takes the last cell where the table scrolls. Only the header's text keeps the inset. Each row has the tree's icon and colour; an ignored row dims in `ignored`. Columns have two cells between them, and size and items are right-aligned. The summary line closes the rows. The header of the column the table is ordered by takes an arrow, `↑` ascending or `↓` reversed. The row under the cursor takes the tree's selection: a `▎` bar in `accent`, an accent bold name, and the `row-active-bg` surface across the whole row. The row under the pointer takes the `hover-bg` surface across its width, and the blank space below the rows takes it too; the selected row keeps its own. A sortable column's name is underlined under the pointer. A pointer that leaves the table clears the shade, and a key clears it as well. A marked row shows `✓` in `accent-soft` in its bar, as the tree does.
 
 A selected folder fills the reader with a table: a header line, then one line per entry in the tree's order, folders first. The header names `name` and each chosen column in bold `dim`. A row's name is `text`, a folder's name ends in `/`, and a name too long for its cells is cut in the middle, with `…`, so its extension stays. The git state colours a name: `M` changes in `modified`, `A` in `added`, `D` and `U` in `removed`, `R` in `accent-soft`, `T` and `?` in `muted`, and a folder with changes inside in `modified`. There is no git column. Every other cell is `muted`, and each column is as wide as its widest cell or its name, with one cell between columns. A narrow pane drops the columns from the end until the name keeps at least 16 cells, so the name is never dropped. A subfolder's count reads `1000+` past a thousand. Below the browsed root the first line is a dim `..` with no icon. A blank line follows the rows. Below it, two dim details lines give the selected row in full: its name, its size in bytes with a thin space every three digits (`819 237 bytes`), and its mode; then its created and modified times. A field drops, in the order created, mode, size, when the width needs it, and the name is cut in the middle last. The summary closes the table. A folder with no entries says `Empty folder · a new file · A new folder` in `muted`; a folder that cannot be read shows its error in `error` in place of the rows. While another folder's listing runs, the table is dimmed, and a listing past 150 ms reads `reading… N entries` in the summary. The filter's line takes the first details line's place while it takes keys: `filter` and the text in `text`, with a `▏` caret, and the summary appends `· filter <text>` while a filter is kept. The reader's header gives the folder's path as segments (`root › src › app`, with a leading `…` when the path is cut) and the quiet badges `folder` and `N entries`.
 

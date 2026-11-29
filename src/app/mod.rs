@@ -45,7 +45,7 @@ use fmc::reader::rendered_signs::block_marks;
 use fmc::settings::Parsed;
 use fmc::theme::SystemTheme;
 use fmc::theme::catalog::{self, Chosen};
-use model::{Model, Pending, new_model};
+use model::{Hover, Model, Pending, new_model};
 use mouse::wire_mouse;
 use opentui::prelude::*;
 use views::{Ui, build, restyle};
@@ -277,6 +277,10 @@ fn paint(app: &App, m: &mut Model, ui: &mut Ui) {
     } else {
         let cut = m.clipboard.as_ref().filter(|clip| clip.cut).map(|clip| clip.paths.as_slice());
         ui.tree.set_icons(m.settings.values.icons);
+        ui.tree.set_hover(match m.hover {
+            Some(Hover::Tree(line)) => Some(line),
+            _ => None,
+        });
         ui.tree.paint(app, &m.browser, &m.marks, p, &root, cut);
     }
     // A preview names its file, with a `preview` pill in place of the reader's badges.

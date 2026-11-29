@@ -26,7 +26,7 @@ fn tokens(p: &Palette) -> Vec<(&'static str, String)> {
         ("accent-soft", p.accent_soft),
         ("accent-ink", p.accent_ink),
         ("error", p.error),
-        ("hover", p.hover),
+        ("hover-bg", p.hover_bg),
         ("added", p.added),
         ("removed", p.removed),
         ("modified", p.modified),
@@ -90,6 +90,7 @@ const SHORT: &[(&str, &str)] = &[
     ("catppuccin-latte", "text/row-active-bg"),
     ("catppuccin-latte", "text/selection-bg"),
     ("catppuccin-latte", "text/code-bg"),
+    ("catppuccin-latte", "text/hover-bg"),
     ("catppuccin-latte", "match-fg/match-bg"),
     ("everforest", "text/added-bg"),
     ("everforest", "text/removed-bg"),
@@ -97,6 +98,7 @@ const SHORT: &[(&str, &str)] = &[
     ("everforest", "text/row-active-bg"),
     ("everforest", "text/selection-bg"),
     ("everforest", "text/code-bg"),
+    ("everforest", "text/hover-bg"),
     ("everforest", "match-fg/match-bg"),
     ("flexoki-light", "match-fg/match-bg"),
     ("gruvbox", "text/selection-bg"),
@@ -110,6 +112,7 @@ const SHORT: &[(&str, &str)] = &[
     ("one-dark", "text/row-active-bg"),
     ("one-dark", "text/selection-bg"),
     ("one-dark", "text/code-bg"),
+    ("one-dark", "text/hover-bg"),
     ("one-light", "match-fg/match-bg"),
     ("rose-pine-dawn", "text/added-bg"),
     ("rose-pine-dawn", "text/removed-bg"),
@@ -117,6 +120,7 @@ const SHORT: &[(&str, &str)] = &[
     ("rose-pine-dawn", "text/row-active-bg"),
     ("rose-pine-dawn", "text/selection-bg"),
     ("rose-pine-dawn", "text/code-bg"),
+    ("rose-pine-dawn", "text/hover-bg"),
     ("rose-pine-dawn", "match-fg/match-bg"),
     ("tokyo-night-day", "text/added-bg"),
     ("tokyo-night-day", "text/removed-bg"),
@@ -124,6 +128,7 @@ const SHORT: &[(&str, &str)] = &[
     ("tokyo-night-day", "text/row-active-bg"),
     ("tokyo-night-day", "text/selection-bg"),
     ("tokyo-night-day", "text/code-bg"),
+    ("tokyo-night-day", "text/hover-bg"),
     ("tokyo-night-day", "match-fg/match-bg"),
 ];
 
@@ -154,6 +159,7 @@ fn shortfalls(palette: &Palette) -> Vec<&'static str> {
         ("text/row-active-bg", palette.row_active_bg),
         ("text/selection-bg", palette.selection_bg),
         ("text/code-bg", palette.code_bg),
+        ("text/hover-bg", palette.hover_bg),
     ];
     for (label, tint) in tints {
         if contrast(palette.text, tint) < 7.0 {
@@ -177,6 +183,21 @@ fn text_is_readable_in_the_default_pair_and_every_bundled_theme() {
     for (name, palette) in shown_palettes() {
         let expected: Vec<&str> = SHORT.iter().filter(|(id, _)| *id == name).map(|(_, pair)| *pair).collect();
         assert_eq!(shortfalls(&palette), expected, "{name}");
+    }
+}
+
+/// The hover surface is lighter or darker than the page and the selection only by the mix, so it reads as a step between
+/// them in every palette the app can show. Since v0.19.1.
+#[test]
+fn the_hover_surface_lies_between_the_page_and_the_selection_in_every_palette() {
+    for (name, palette) in shown_palettes() {
+        let page = brightness(&palette.fallback_background);
+        let selection = brightness(&palette.selection_bg);
+        let hover = brightness(&palette.hover_bg);
+        assert!(
+            hover > page.min(selection) && hover < page.max(selection),
+            "{name}: the hover surface is not between the page and the selection"
+        );
     }
 }
 

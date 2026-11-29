@@ -17,6 +17,17 @@ use super::{changes, find, poll, reader, remember, settings, tree, write};
 use crate::services;
 use crate::ui::footer::Message;
 
+/// Where the pointer rests over a list or the folder table, in screen cells, as its last motion left it. A paint shades
+/// the row under it. Since v0.19.1.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Hover {
+    /// A sidebar row, by its visible line.
+    Tree(usize),
+    /// A cell of the folder table. `x` counts from the table's left edge and is kept on the header line only, so a motion
+    /// along a row is no change.
+    Table { x: u16, y: u16 },
+}
+
 /// A reveal in progress: list the folders on the way to `target`, then select it. `expand` also opens the target
 /// (going up keeps the old root open).
 pub(super) struct Pending {
@@ -50,6 +61,9 @@ pub(super) struct Model {
     /// since the user chose to read that one; a failed open clears it.
     pub(super) focus_reader_on_open: bool,
     pub(super) notice: Option<String>,
+    /// Where the pointer rests over the sidebar's list or the folder table: a motion sets it, a leave and a key clear it.
+    /// Since v0.19.1.
+    pub(super) hover: Option<Hover>,
     pub(super) message: Option<Message>,
     /// Wrapping, kept across files.
     pub(super) wrap: bool,
@@ -263,6 +277,7 @@ pub(super) fn new_model(app: &App, root: PathBuf, pending: Option<Pending>) -> M
         loading: false,
         focus_reader_on_open: false,
         notice: None,
+        hover: None,
         message: None,
         sidebar: None,
         visibility: Default::default(),

@@ -268,6 +268,8 @@ pub struct TreeView {
     thumbs: Vec<Text>,
     /// The glyph set the rows draw (`icons` in `settings.json`), set by the app before each paint. Since v0.14.0.
     icons: Cell<Icons>,
+    /// The visible line under the pointer, which shades its row unless it is selected. Since v0.19.1.
+    hover: Cell<Option<usize>>,
 }
 
 impl TreeView {
@@ -280,12 +282,26 @@ impl TreeView {
         bar.add(&track);
         body.add(&rows).add(&bar);
         root.add(&body);
-        Self { root, rows, bar, track, views: Vec::new(), thumbs: Vec::new(), icons: Cell::new(Icons::Nerd) }
+        Self {
+            root,
+            rows,
+            bar,
+            track,
+            views: Vec::new(),
+            thumbs: Vec::new(),
+            icons: Cell::new(Icons::Nerd),
+            hover: Cell::new(None),
+        }
     }
 
     /// Sets the glyph set the next paint draws. Since v0.14.0.
     pub fn set_icons(&self, icons: Icons) {
         self.icons.set(icons);
+    }
+
+    /// Sets the visible line the pointer rests on, which the next paint shades. Since v0.19.1.
+    pub fn set_hover(&self, line: Option<usize>) {
+        self.hover.set(line);
     }
 
     /// The drag over the list's bar, for the app to wire its moves.
@@ -319,13 +335,22 @@ impl TreeView {
             self.bar.add(&thumb);
             self.thumbs.push(thumb);
         }
-        for ((view, thumb), line) in self.views.iter().zip(&self.thumbs).zip(&lines) {
+        let hovered = self.hover.get();
+        for (index, ((view, thumb), line)) in self.views.iter().zip(&self.thumbs).zip(&lines).enumerate() {
             view.root.visible(true);
             thumb.visible(true);
             view.name.set_text(content(&line.segments, p.text));
             let (letter, color_hex) = line.mark.unwrap_or(("", p.text));
             view.mark.set_text(content(&[Seg::new(letter, color_hex).bold()], p.text));
-            view.root.bg(if line.selected { color(p.row_active_bg) } else { Color::TRANSPARENT });
+            // The selected row keeps its surface; a row under the pointer takes the hover surface.
+            let surface = if line.selected {
+                color(p.row_active_bg)
+            } else if hovered == Some(index) {
+                color(p.hover_bg)
+            } else {
+                Color::TRANSPARENT
+            };
+            view.root.bg(surface);
             thumb.set_text(match line.thumb {
                 Some(glyph) => content(&[Seg::new(glyph, p.muted)], p.text),
                 None => content(&[], p.text),

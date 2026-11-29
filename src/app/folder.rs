@@ -18,6 +18,7 @@ use fmc::reader::motion::{HALF_PAGE, PAGE};
 use fmc::text::display_label;
 use fmc::theme::Palette;
 
+use super::model::Hover;
 use super::reader::Shown;
 use super::{Model, Ui, tree};
 use crate::services::fs::Listing;
@@ -37,8 +38,8 @@ pub const SORT_ON_WORKER: usize = 5_000;
 /// Since v0.18.0.
 pub const ROWS_TOP: usize = crate::ui::tree::LIST_TOP as usize + 2;
 
-/// The screen row of the table's header line, which a click sorts by. Since v0.19.0.
-const HEADER_LINE: usize = ROWS_TOP - 2;
+/// The screen row of the table's header line, which a click sorts by and a motion over the header reads. Since v0.19.0.
+pub const HEADER_LINE: usize = ROWS_TOP - 2;
 
 /// The lines the table takes besides its rows: the header, its rule, a blank line, the two details lines, and the summary.
 /// Since v0.19.1.
@@ -369,6 +370,7 @@ pub fn sync(
     let icons = m.settings.values.icons;
     let sort = m.folder_sort;
     let list_focus = m.focus == Focus::List;
+    let pointer = m.hover;
     let load = m.folder_load.clone();
     let filter = m.shown.folder().and_then(|folder| m.folder_filters.get(&folder.path)).cloned().unwrap_or_default();
     let prompt = m.folder_filter.as_ref().map(|line| (line.before().to_owned(), line.after().to_owned()));
@@ -413,6 +415,7 @@ pub fn sync(
     let first = folder.first();
     let window: Vec<&Row> =
         (folder.top.saturating_sub(first)..end.saturating_sub(first)).map(|at| &folder.rows[folder.view[at]]).collect();
+    let rows = usize::from(parent_shown) + window.len();
     let note = match &folder.error {
         Some(text) => Some((text.clone(), p.error)),
         None if folder.rows.is_empty() => Some(("Empty folder · a new file · A new folder".to_string(), p.muted)),
@@ -448,6 +451,18 @@ pub fn sync(
         }
     };
     lines.push(table::summary(&text, width, p, measure));
+    // The row under the pointer is shaded, and the header's sortable name underlined; a dimmed table shows neither.
+    let under = match pointer {
+        Some(Hover::Table { x, y }) => usize::from(y).checked_sub(HEADER_LINE).map(|line| match line {
+            0 => table::Under::Header(usize::from(x)),
+            line => table::Under::Line(line),
+        }),
+        _ => None,
+    };
+    if let Some(under) = under {
+        let selected = selected.map(|index| index + 2);
+        table::hover(&mut lines, under, 2..2 + rows, selected, fit, &|column: Column| sort_of(column).is_some(), p);
+    }
     // A table left on screen by a folder change is dimmed until its listing arrives.
     if load.as_ref().is_some_and(|load| load.path != folder.path) {
         table::dim(&mut lines, p);

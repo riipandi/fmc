@@ -6,11 +6,11 @@ phases:
     - id: 1
       title: The header rule, the details block, the menu separator, and the sidebar toggle in the status bar
       status: done
-      note: "Verify 1315 passed (baseline 1301). Live at 80 (table, row menu, icon click), 140 (details), 60 (table), 40 (compact sheet), light 80 (colours, icon click both ways). The folder table has no page below 60 columns (`app/pages.rs` `reading` counts documents only), which predates this plan, so 40 checks the menu and the footer. Decisions taken: the rule runs one cell past the table to the inner edge (the bar's column; a thumb cuts it); the thin grouping is U+2009; the `hover` palette role, which nothing drew, becomes `hover_bg` in phase 2; the mark widget is removed, not hidden. Commit: pending, see phase 2's note."
+      note: "Verify 1315 passed (baseline 1301). Live at 80 (table, row menu, icon click), 140 (details), 60 (table), 40 (compact sheet), light 80 (colours, icon click both ways). The folder table has no page below 60 columns (`app/pages.rs` `reading` counts documents only), which predates this plan, so 40 checks the menu and the footer. Decisions taken: the rule runs one cell past the table to the inner edge (the bar's column; a thumb cuts it); the thin grouping is U+2009; the `hover` palette role, which nothing drew, becomes `hover_bg` in phase 2; the mark widget is removed, not hidden. Commit 94d5d27."
     - id: 2
       title: Hover on the folder table's rows and the sidebar's rows
-      status: pending
-      note: —
+      status: done
+      note: "Verify 1327 passed. Live at 80, 140, and light 80 (dark and light shade, header underline on size and modified, not on permissions at 140, blank rows and the separator shade, the summary and details do not, the shade clears on leave and on a key); mouse false: the tracking modes 1000, 1002, and 1003 stay unset, so no motion arrives (checked with the mode read, not by injected bytes). The shade repaints the whole frame on a change of row (the menu's hover does the same); it lists nothing. Decisions taken: the palette's unused `hover` role becomes `hover_bg` (derived `bg` mixed 30% toward `sel`, optional `hover_bg` role in a theme file); five bundled themes fall below 7:1 text on it (catppuccin-latte, everforest, one-dark, rose-pine-dawn, tokyo-night-day), and the shortfall list names them, as it does their row tint. Commit: pending, see phase 3's note."
     - id: 3
       title: Docs sync, agent docs sync, ledger close, handover
       status: pending

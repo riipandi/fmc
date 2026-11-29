@@ -364,3 +364,81 @@ fn a_long_name_is_cut_in_the_middle_and_keeps_its_extension() {
     assert_eq!(fit_middle("Gringotts", 4, &measure), "Gr…s", "no extension: the end keeps half the cells");
     assert_eq!(fit_middle("Gringotts", 0, &measure), "");
 }
+
+/// The rows of a folder and two files, with the header and the rule, as a table of `width` cells draws them.
+fn three_rows(width: usize) -> Vec<Vec<Piece>> {
+    let rows = [row("Hogsmeade", FOLDER, None), row("owls.txt", FILE, Some(12)), row("vault.txt", FILE, Some(2_930))];
+    draw(&rows, &[Column::Size, Column::Owner], width, &decor(Icons::Nerd))
+}
+
+/// The fit of a table with `columns` and `widths` in a pane `width` cells wide.
+fn fit_of<'a>(columns: &'a [Column], widths: &'a [usize], width: usize) -> Fit<'a> {
+    Fit { columns, widths, width }
+}
+
+/// A column's header cell, read from the table's own spans.
+fn header_at_column(fit: Fit<'_>, column: Column) -> usize {
+    let (_, placed) = spans(fit.columns, fit.widths, fit.width);
+    placed.iter().find(|&&(placed, ..)| placed == column).map_or(0, |&(_, start, _)| start)
+}
+
+#[test]
+fn a_row_under_the_pointer_takes_the_hover_surface_and_the_selected_row_keeps_its_own() {
+    let columns = [Column::Size, Column::Owner];
+    let widths = [7, 8];
+    let mut lines = three_rows(60);
+    hover(&mut lines, Under::Line(3), 2..5, Some(2), fit_of(&columns, &widths, 60), &|_| true, &DARK);
+    assert_eq!(lines[3][0].bg, Some(DARK.hover_bg), "the hovered row is shaded");
+    assert_eq!(lines[3][0].at, 0, "the shade starts at the table's left edge");
+    assert!(lines[3].iter().skip(1).all(|piece| piece.bg == Some(DARK.hover_bg)), "every piece takes the surface");
+    // The selected row is the one `lines` gives its own surface; a hover on it adds nothing.
+    let mut selected = three_rows(60);
+    for piece in selected[2].iter_mut() {
+        piece.bg = Some(DARK.row_active_bg);
+    }
+    hover(&mut selected, Under::Line(2), 2..5, Some(2), fit_of(&columns, &widths, 60), &|_| true, &DARK);
+    assert!(selected[2].iter().all(|piece| piece.bg == Some(DARK.row_active_bg)), "the selected row keeps its surface");
+}
+
+#[test]
+fn the_header_underlines_a_name_or_a_sortable_column_and_no_other() {
+    let columns = [Column::Size, Column::Owner];
+    let widths = [7, 8];
+    let fit = fit_of(&columns, &widths, 60);
+    let underlined = |lines: &[Vec<Piece>]| lines[0].iter().map(|piece| piece.underline).collect::<Vec<_>>();
+    let size_at = header_at_column(fit, Column::Size);
+    let mut lines = three_rows(60);
+    hover(&mut lines, Under::Header(size_at), 2..5, None, fit, &|column| column == Column::Size, &DARK);
+    assert_eq!(underlined(&lines), [false, true, false], "size is underlined, the name and owner are not");
+    let mut lines = three_rows(60);
+    hover(&mut lines, Under::Header(size_at), 2..5, None, fit, &|_| false, &DARK);
+    assert_eq!(underlined(&lines), [false, false, false], "a column that cannot sort is not underlined");
+    let mut lines = three_rows(60);
+    hover(&mut lines, Under::Header(INSET + 2), 2..5, None, fit, &|_| false, &DARK);
+    assert_eq!(underlined(&lines), [true, false, false], "the name always sorts");
+}
+
+#[test]
+fn the_rule_and_a_text_line_do_not_hover() {
+    let columns = [Column::Size, Column::Owner];
+    let widths = [7, 8];
+    let fit = fit_of(&columns, &widths, 60);
+    let mut lines = three_rows(60);
+    lines.push(vec![Piece::new(INSET, "2 folders · 3 files", DARK.dim)]);
+    hover(&mut lines, Under::Line(1), 2..5, None, fit, &|_| true, &DARK);
+    hover(&mut lines, Under::Line(5), 2..5, None, fit, &|_| true, &DARK);
+    assert_eq!(lines[1][0].bg, None, "the rule does not hover");
+    assert_eq!(lines[5][0].bg, None, "a text line does not hover");
+}
+
+#[test]
+fn the_blank_space_below_the_lines_takes_the_hover_surface() {
+    let columns = [Column::Size, Column::Owner];
+    let widths = [7, 8];
+    let mut lines = three_rows(60);
+    let below = lines.len() + 2;
+    hover(&mut lines, Under::Line(below), 2..5, None, fit_of(&columns, &widths, 60), &|_| true, &DARK);
+    assert_eq!(lines.len(), below + 1, "the blank line is added where the pointer rests");
+    assert_eq!(lines[below][0].bg, Some(DARK.hover_bg));
+    assert_eq!(lines[below][0].text.chars().count(), 60, "it spans the table");
+}

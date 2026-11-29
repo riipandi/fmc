@@ -77,7 +77,15 @@ pub fn parse(id: &str, text: &str) -> Result<Theme, String> {
         }
         Some(_) => return Err("role \"code_bg\" must be #rrggbb".into()),
     };
-    let palette = palette(role, code_bg)?;
+    // Optional too: without it the hover colour is `bg` mixed toward `sel`, as `code_bg` is without its role.
+    let hover_bg = match object.get("hover_bg") {
+        None => None,
+        Some(Value::String(value)) => {
+            Some(Hex::parse(value).ok_or_else(|| format!("role \"hover_bg\" must be #rrggbb, not \"{value}\""))?)
+        }
+        Some(_) => return Err("role \"hover_bg\" must be #rrggbb".into()),
+    };
+    let palette = palette(role, code_bg, hover_bg)?;
     Ok(Theme { id: id.to_string(), name, mode, palette })
 }
 
@@ -86,9 +94,13 @@ pub fn bundled() -> Vec<Theme> {
     BUNDLED.iter().filter_map(|(id, text)| parse(id, text).ok()).collect()
 }
 
-/// The palette from the 24 roles and the optional `code_bg`. The source value is the role the mapping names; a derived
-/// value is fmc's own formula (`mix`). Every role is read, so a missing one fails the file.
-fn palette(role: impl Fn(&str) -> Result<Hex, String>, code_bg: Option<Hex>) -> Result<Palette, String> {
+/// The palette from the 24 roles and the optional `code_bg` and `hover_bg`. The source value is the role the mapping names;
+/// a derived value is fmc's own formula (`mix`). Every role is read, so a missing one fails the file.
+fn palette(
+    role: impl Fn(&str) -> Result<Hex, String>,
+    code_bg: Option<Hex>,
+    hover_bg: Option<Hex>,
+) -> Result<Palette, String> {
     let (bg, bg3, bd, fg, fg2, fg3) = (role("bg")?, role("bg3")?, role("bd")?, role("fg")?, role("fg2")?, role("fg3")?);
     let (ac, ins, warn, err, sel, on) =
         (role("ac")?, role("ins")?, role("warn")?, role("err")?, role("sel")?, role("on")?);
@@ -111,7 +123,7 @@ fn palette(role: impl Fn(&str) -> Result<Hex, String>, code_bg: Option<Hex>) -> 
         accent_soft: mix(ac, fg, 0.35),
         accent_ink: on,
         error: err,
-        hover: bg3,
+        hover_bg: hover_bg.unwrap_or_else(|| mix(bg, sel, 0.3)),
         added: ins,
         removed: err,
         modified: warn,
