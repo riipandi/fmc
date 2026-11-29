@@ -1,10 +1,10 @@
 ---
 status: awaiting-approval
 created: 2026-11-30T03:17:18+07:00
-updated: 2026-11-30T03:17:18+07:00
+updated: 2026-11-30T03:40:00+07:00
 phases:
     - id: 1
-      title: The header rule, the details block, and the menu separator
+      title: The header rule, the details block, the menu separator, and the sidebar toggle in the status bar
       status: pending
       note: —
     - id: 2
@@ -25,7 +25,7 @@ phases:
 
 ### Objective
 
-The owner's screenshot of the 0.19.0 folder table (2026-11-30, `assets/screenshots/folder-table.png`) shows the header rule stopping short of the panel's edges, the details line packed against the rows and cut at its end (`modified 2…`), and the context menu's copy-path items in the same group as Open. The owner asked (2026-11-30) to run the rule edge to edge, give the details room and make them fit narrow terminals, separate the copy-path items, and add a mouse hover to the folder table, asking whether the sidebar should have one too. After this plan the table reads as one panel, the details fit any width, the menu groups read clearly, and both lists show the row under the pointer.
+The owner's screenshot of the 0.19.0 folder table (2026-11-30, `assets/screenshots/folder-table.png`) shows the header rule stopping short of the panel's edges, the details line packed against the rows and cut at its end (`modified 2…`), and the context menu's copy-path items in the same group as Open. The owner asked (2026-11-30) to run the rule edge to edge, give the details room and make them fit narrow terminals, separate the copy-path items, move the sidebar toggle (`«` on the sidebar's border) to the left end of the status bar on the desktop layout with a better icon, and add a mouse hover to the folder table, asking whether the sidebar should have one too. After this plan the table reads as one panel, the details fit any width, the menu groups read clearly, and both lists show the row under the pointer.
 
 ### Current state (verify before each phase)
 
@@ -42,6 +42,7 @@ The owner's screenshot of the 0.19.0 folder table (2026-11-30, `assets/screensho
 - **D4 (owner, 2026-11-30): hover on the folder table's rows.** The row under the pointer gets a subtle background (a theme token `hover_bg`, between the panel background and `selection_bg`; bundled themes derive it, user themes may set it); the selected row keeps its own colour; the `..` row and blank space hover too; the header row shows hover on sortable column names (underline). Hover never moves the selection or the focus, and clears when the pointer leaves the table or a key is pressed.
 - **D5 (coordinator recommendation, 2026-11-30, answering the owner's question): the sidebar gets the same hover**, for one consistent rule across both lists; same token, same clearing rules. Rejected: table only (two lists that behave differently under the same pointer).
 - **D6:** with `mouse: false` there is no hover. Motion events repaint only the two rows that changed (old and new hover), so moving the pointer costs no listing work.
+- **D8 (owner, 2026-11-30): the sidebar toggle moves to the status bar on the desktop tier.** At the widest layout tier (the one with the sidebar beside the reader, `src/layout.rs`), the `«` mark on the sidebar's top border goes, and the status bar's first cell (before the mode badge) holds a sidebar icon: the Nerd Font "layout sidebar left" glyph while the sidebar shows and its "off" variant while it is hidden (verify the code points against the Nerd Fonts cheat sheet for the codicons set before use); under `icons: "plain"` it is `◧` and `□`. A click toggles the sidebar as `Ctrl+/` does; the footer's text shifts right by the icon and one space; the narrower tiers keep today's chevrons. The footer tests at 80 and 140 columns and the click target follow.
 - **D7:** new items end their doc comment with `Since v0.19.1.` The release is a patch by the owner's choice (`ship` skill override `patch`), although D4–D5 add behaviour.
 
 ### Execution rules
@@ -54,11 +55,11 @@ The owner's screenshot of the 0.19.0 folder table (2026-11-30, `assets/screensho
 
 #### Phase 1 — Rule, details, menu separator
 
-D1–D3 in `src/ui/folder.rs` and `src/ui/menu.rs`.
+D1–D3 in `src/ui/folder.rs` and `src/ui/menu.rs`; D8 in `src/ui/footer.rs`, the sidebar border mark, and `src/app/mouse.rs`.
 
-Validation: tests: the rule's span equals the panel's inner width at 40, 80, and 140 columns; the details block at 140 (two lines, nothing cut), 80, 60, and 40 (fields dropped in order, never mid-field), the blank line above it, byte grouping; the separator sits between Show in the file manager and Copy Relative Path in each menu. Live run at 60, 80, and 140 columns.
+Validation: tests: the rule's span equals the panel's inner width at 40, 80, and 140 columns; the details block at 140 (two lines, nothing cut), 80, 60, and 40 (fields dropped in order, never mid-field), the blank line above it, byte grouping; the separator sits between Show in the file manager and Copy Relative Path in each menu; at the desktop tier the border mark is gone, the footer's first cell shows the icon for each state, a click on it toggles the sidebar, and the narrower tiers are unchanged. Live run at 60, 80, and 140 columns.
 
-Commit: `fix(folder): the header rule spans the panel, the details have room and fit narrow widths, and the menu groups copy paths`
+Commit: `fix(folder): the header rule spans the panel, the details fit narrow widths, the menu groups copy paths, and the sidebar toggle sits in the status bar`
 
 #### Phase 2 — Hover
 
@@ -84,6 +85,7 @@ Commit: `docs: folder table polish and hover`
 | --- | --- | --- |
 | Rule and details | spans, widths 40–140, drop order, grouping | 60/80/140 |
 | Menu | separator in each menu | right-click and Space |
+| Sidebar toggle | icon per state, click, tiers | click at 80 and 140 |
 | Hover | motion, clearing, no selection change, theme token | pointer over both lists |
 | E2E | n/a: no E2E harness | — |
 
