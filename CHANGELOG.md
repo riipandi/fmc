@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-11-29
+
+The rendered Markdown view follows GitHub's layout: code panels, alerts, badge chips, image tables, and simple HTML, and a setting names the language of each code block.
+
 ### Added
 
 - A `code_language` setting in `settings.json` (a boolean, `false` by default, on the Settings page under Reading): when `true`, a highlighted code block in the rendered Markdown view names its language in the top-right corner of its panel.
@@ -253,7 +257,8 @@ These differ from Scouter v0.3.4, which a Scouter user will notice. `docs/parity
 - The changes screen opens on one file's diff. `a` stacks all files.
 - `?` shows the key list in the reader, not as a card over the panes.
 
-[Unreleased]: https://github.com/riipandi/fmc/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/riipandi/fmc/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/riipandi/fmc/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/riipandi/fmc/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/riipandi/fmc/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/riipandi/fmc/compare/v0.11.0...v0.12.0
