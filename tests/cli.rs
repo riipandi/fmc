@@ -15,15 +15,25 @@ fn fmc() -> Command {
     command
 }
 
+/// A `script` command that runs fmc with `args` on a pseudo-terminal. BSD `script` takes the command after its
+/// file; util-linux `script` takes one shell line after `-c`.
+fn pty_command(args: &[&str]) -> Command {
+    let mut command = Command::new("script");
+    if cfg!(target_os = "linux") {
+        let line: Vec<String> = std::iter::once(cargo_bin("fmc").to_string_lossy().into_owned())
+            .chain(args.iter().map(|arg| arg.to_string()))
+            .map(|word| format!("'{}'", word.replace('\'', r"'\''")))
+            .collect();
+        command.args(["-qc", &line.join(" "), "/dev/null"]);
+    } else {
+        command.args(["-q", "/dev/null"]).arg(cargo_bin("fmc")).args(args);
+    }
+    command
+}
+
 /// Runs fmc on a pseudo-terminal, so the interactive-terminal check passes. Output arrives with `\r\n`.
 fn fmc_on_tty(arg: &str) -> std::process::Output {
-    Command::new("script")
-        .args(["-q", "/dev/null"])
-        .arg(cargo_bin("fmc"))
-        .arg(arg)
-        .env("XDG_CONFIG_HOME", NO_CONFIG)
-        .output()
-        .unwrap()
+    pty_command(&[arg]).env("XDG_CONFIG_HOME", NO_CONFIG).output().unwrap()
 }
 
 #[test]
@@ -91,10 +101,7 @@ fn session(env: &[(&str, &str)], input: &str) -> String {
     use std::sync::mpsc;
     const ALTERNATE_ON: &[u8] = b"\x1b[?1049h";
     let dir = tempfile::tempdir().unwrap();
-    let mut child = Command::new("script")
-        .args(["-q", "/dev/null"])
-        .arg(cargo_bin("fmc"))
-        .arg(dir.path())
+    let mut child = pty_command(&[dir.path().to_str().unwrap()])
         .envs(env.iter().copied())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

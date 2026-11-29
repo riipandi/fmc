@@ -1,38 +1,43 @@
 name: Release
 
-# A pushed tag `vX.Y.Z` builds the macOS Apple silicon binary and publishes a GitHub Release with it. The tag must
-# match the version in Cargo.toml, and the changelog must have a `## [X.Y.Z]` section: it becomes the release notes.
+# A pushed tag `vX.Y.Z` builds every archive and package and publishes a GitHub Release with them, plus the Homebrew
+# formula. The tag must match the version in Cargo.toml, and the changelog must have a `## [X.Y.Z]` section: it becomes
+# the release notes. The AUR package is published when AUR_SSH_KEY is set. A manual run builds the same files from the
+# branch it runs on and uploads them as workflow artifacts; it never publishes.
 
 on:
   push:
     tags: ["v*.*.*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-env:
-  CARGO_TERM_COLOR: always
-  ZIG_VERSION: 0.17.1
-  # Keep in step with .cargo/config.toml, scripts/opentui-native.sh, and ci.yml.
-  OPENTUI_VERSION: 0.9.9
-  TARGET: aarch64-apple-darwin
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  release:
-    runs-on: macos-15
-    permissions:
-      contents: write
+  # The version, and the release notes from the changelog section of that version.
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - name: Check the tag against Cargo.toml and CHANGELOG.md
+      - name: Read the version and the release notes
         id: version
         run: |
-          version="${GITHUB_REF_NAME#v}"
           crate=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
-          [ "$version" = "$crate" ] || { echo "::error::tag $GITHUB_REF_NAME does not match Cargo.toml version $crate"; exit 1; }
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            version="${GITHUB_REF_NAME#v}"
+            [ "$version" = "$crate" ] || { echo "::error::tag $GITHUB_REF_NAME does not match Cargo.toml version $crate"; exit 1; }
+          else
+            version="$crate"
+          fi
           awk -v v="$version" '
             $0 ~ "^## \\[" v "\\]" { on = 1; next }
             on && /^## \[/ { exit }
@@ -42,54 +47,120 @@ jobs:
           [ -s "$RUNNER_TEMP/notes.md" ] || { echo "::error::CHANGELOG.md has no ## [$version] section"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - name: Install the Rust toolchain from rust-toolchain.toml
-        run: rustup toolchain install
-
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+      - uses: actions/upload-artifact@v7
         with:
-          tool: cargo-about
+          name: release-notes
+          path: ${{ runner.temp }}/notes.md
+          if-no-files-found: error
 
-      - name: Restore the OpenTUI native library
-        id: native
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+  build:
+    needs: version
+    uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+      packages: true
+
+  # Publishes the release: the archives and packages, the Homebrew formula with its sums, and the notes.
+  publish:
+    needs: [version, build]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v8
         with:
-          path: ~/.cache/fmc/opentui-native/${{ env.OPENTUI_VERSION }}
-          key: opentui-native-${{ env.OPENTUI_VERSION }}-zig${{ env.ZIG_VERSION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/opentui-native.sh') }}
+          pattern: fmc-*
+          path: dist
+          merge-multiple: true
 
-      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
-        if: steps.native.outputs.cache-hit != 'true'
+      - uses: actions/download-artifact@v8
         with:
-          version: ${{ env.ZIG_VERSION }}
-          use-cache: false
+          name: release-notes
+          path: ${{ runner.temp }}/notes
 
-      - name: Build
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: packaging/homebrew/fmc.rb
+
+      - name: Render the Homebrew formula
         run: |
-          scripts/opentui-native.sh
-          cargo build --release --locked
-          ./target/release/fmc --version
-
-      - name: Package
-        id: package
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          name="fmc-$VERSION-$TARGET"
-          mkdir -p "dist/$name"
-          cp target/release/fmc README.md CHANGELOG.md LICENSE-MIT LICENSE-APACHE "dist/$name/"
-          cargo about generate about.hbs -o "dist/$name/THIRD_PARTY_LICENSES.html"
-          tar -C dist -czf "dist/$name.tar.gz" "$name"
-          (cd dist && shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256")
-          cat "dist/$name.tar.gz.sha256"
-          echo "archive=dist/$name.tar.gz" >> "$GITHUB_OUTPUT"
+          sum() { awk '{print $1}' "dist/fmc-$VERSION-$1.tar.gz.sha256"; }
+          sed -e "s/@VERSION@/$VERSION/g" \
+              -e "s/@SHA256_AARCH64_APPLE_DARWIN@/$(sum aarch64-apple-darwin)/" \
+              -e "s/@SHA256_X86_64_APPLE_DARWIN@/$(sum x86_64-apple-darwin)/" \
+              -e "s/@SHA256_AARCH64_UNKNOWN_LINUX_GNU@/$(sum aarch64-unknown-linux-gnu)/" \
+              -e "s/@SHA256_X86_64_UNKNOWN_LINUX_GNU@/$(sum x86_64-unknown-linux-gnu)/" \
+              packaging/homebrew/fmc.rb > "dist/fmc.rb"
+          ! grep -q '@' dist/fmc.rb
+          ruby -c dist/fmc.rb
 
       - name: Publish the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.version.outputs.version }}
-          ARCHIVE: ${{ steps.package.outputs.archive }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "$ARCHIVE" "$ARCHIVE.sha256" \
+          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/*.tar.gz.sha256 dist/*.deb dist/*.rpm dist/fmc.rb \
             --repo "$GITHUB_REPOSITORY" \
             --title "fmc $VERSION" \
-            --notes-file "$RUNNER_TEMP/notes.md" \
+            --notes-file "$RUNNER_TEMP/notes/notes.md" \
             --verify-tag
+
+  # Publishes fmc-bin to the AUR when AUR_SSH_KEY is set. The PKGBUILD is checked in an Arch container either way.
+  aur:
+    needs: [version, build]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    container: archlinux:latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      AUR_SSH_KEY: ${{ secrets.AUR_SSH_KEY }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: fmc-*
+          path: dist
+          merge-multiple: true
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: packaging/aur/PKGBUILD
+
+      - name: Render the PKGBUILD
+        run: |
+          sum() { awk '{print $1}' "dist/fmc-$VERSION-$1.tar.gz.sha256"; }
+          sed -e "s/@VERSION@/$VERSION/g" \
+              -e "s/@SHA256_X86_64@/$(sum x86_64-unknown-linux-gnu)/" \
+              -e "s/@SHA256_AARCH64@/$(sum aarch64-unknown-linux-gnu)/" \
+              packaging/aur/PKGBUILD > "$RUNNER_TEMP/PKGBUILD"
+          ! grep -q '@' "$RUNNER_TEMP/PKGBUILD"
+
+      - name: Check the PKGBUILD in an Arch container
+        run: |
+          pacman -Sy --noconfirm --needed base-devel namcap git openssh >/dev/null
+          useradd --create-home builder
+          cp "$RUNNER_TEMP/PKGBUILD" /home/builder/PKGBUILD
+          chown builder /home/builder/PKGBUILD
+          su builder -c 'cd ~ && makepkg --printsrcinfo > .SRCINFO && namcap PKGBUILD && cat .SRCINFO'
+          cp /home/builder/.SRCINFO "$RUNNER_TEMP/.SRCINFO"
+
+      - name: Push fmc-bin to the AUR
+        if: env.AUR_SSH_KEY != ''
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$AUR_SSH_KEY" > ~/.ssh/aur && chmod 600 ~/.ssh/aur
+          ssh-keyscan aur.archlinux.org >> ~/.ssh/known_hosts
+          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/aur -o UserKnownHostsFile=$HOME/.ssh/known_hosts"
+          git clone ssh://aur@aur.archlinux.org/fmc-bin.git aur
+          cp "$RUNNER_TEMP/PKGBUILD" "$RUNNER_TEMP/.SRCINFO" aur/
+          cd aur
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -am "fmc-bin $VERSION"
+          git push origin HEAD:master
+
+      - name: Say what was skipped
+        if: env.AUR_SSH_KEY == ''
+        run: "echo 'AUR_SSH_KEY is not set: the PKGBUILD was checked and not pushed.'"

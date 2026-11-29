@@ -1,3 +1,4 @@
 [env]
-# Built by scripts/opentui-native.sh (video off). Keep the version in step with the opentui crates.
-OPENTUI_LIB_DIR = { value = ".cache/opentui-native/0.9.9", relative = true }
+# Built by scripts/opentui-native.sh (video off): the host's target link. A cross build sets OPENTUI_LIB_DIR itself,
+# because cargo's [env] table has no per-target form. Keep the version in step with the opentui crates.
+OPENTUI_LIB_DIR = { value = ".cache/opentui-native/0.9.9/host", relative = true }

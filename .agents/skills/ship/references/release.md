@@ -31,34 +31,54 @@ Say which reason applied.
 5. **PR and merge.** Push, open `chore(release): X.Y.Z` with a one-line body naming the PRs it releases, wait for CI, merge with `--merge --delete-branch` (SKILL.md steps 5 to 8).
 6. **Tag.** `git switch <default> && git pull --ff-only`, confirm `grep -m1 '^version' Cargo.toml` shows `X.Y.Z`, then `git tag vX.Y.Z && git push origin vX.Y.Z`.
 7. **Workflow.** `gh run list --workflow release --limit 1`, then `gh run watch <id> --exit-status` in the background. It checks the tag against `Cargo.toml` and the changelog section, builds, packages, and publishes the GitHub Release. A failure: read `gh run view <id> --log-failed`; never delete or move a pushed tag without asking the owner.
-8. **Assets.** `gh release view vX.Y.Z --json assets` lists `fmc-X.Y.Z-aarch64-apple-darwin.tar.gz` and its `.sha256`.
+8. **Assets.** `gh release view vX.Y.Z --json assets` lists, for each of `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, and `aarch64-unknown-linux-gnu`, the archive `fmc-X.Y.Z-<target>.tar.gz` and its `.sha256`; the `.deb` and `.rpm` of both Linux targets; and `fmc.rb`, the Homebrew formula.
 
 ## Distribution
 
-The channels are the ones `docs/install.md` lists; check it for a channel added since this file was written.
+The channels are the ones `docs/install.md` lists; check it for a channel added since this file was written. The release workflow publishes the archives, packages, and formula. The rest are steps after it.
 
-### Release archive
+### Release archives
 
-Published by the workflow. Verify in a fresh `mktemp -d`:
+Published by the workflow. Verify one in a fresh `mktemp -d`, on a runner or Mac of that target:
 
 ```sh
-gh release download vX.Y.Z -R riipandi/fmc -D "$dir"
+gh release download vX.Y.Z -R riipandi/fmc -D "$dir" -p 'fmc-X.Y.Z-aarch64-apple-darwin.tar.gz*'
 cd "$dir" && shasum -a 256 -c fmc-X.Y.Z-aarch64-apple-darwin.tar.gz.sha256
 tar xzf fmc-X.Y.Z-aarch64-apple-darwin.tar.gz && ./fmc-X.Y.Z-aarch64-apple-darwin/fmc --version
 ```
 
-The archive holds `fmc`, `README.md`, `CHANGELOG.md`, `THIRD_PARTY_LICENSES.html`, and both licences.
+Each archive holds `fmc`, `README.md`, `CHANGELOG.md`, `THIRD_PARTY_LICENSES.html`, and both licences.
 
 ### Homebrew tap
 
-`riipandi/homebrew-tap`, file `Formula/fmc.rb`. The release does not update it (no `HOMEBREW_TAP_TOKEN` secret), so the skill does:
+`riipandi/homebrew-tap`, file `Formula/fmc.rb`. The release attaches the filled formula as `fmc.rb`, and does not push it (no `HOMEBREW_TAP_TOKEN` secret), so the skill does:
 
-1. `gh repo clone riipandi/homebrew-tap "$(mktemp -d)/tap"`.
-2. In `Formula/fmc.rb`, set `url` to `https://github.com/riipandi/fmc/releases/download/vX.Y.Z/fmc-X.Y.Z-aarch64-apple-darwin.tar.gz` and `sha256` to the first field of the `.sha256` asset. The formula has no `version` line; the URL carries it.
+1. `gh release download vX.Y.Z -R riipandi/fmc -p fmc.rb -D "$(mktemp -d)"`, then `gh repo clone riipandi/homebrew-tap "$(mktemp -d)/tap"`.
+2. Copy the downloaded `fmc.rb` over `Formula/fmc.rb` in the tap. The formula carries the version and the four URLs with their sums; do not edit it by hand.
 3. Commit `fmc X.Y.Z` (the tap's history uses that subject) with the trailer, and `git push origin HEAD` to the tap's default branch (the tap takes direct pushes).
-4. `brew update` and `brew info riipandi/tap/fmc` shows `stable X.Y.Z`.
+4. `brew update` and `brew info riipandi/tap/fmc` shows `stable X.Y.Z`; on Linux, `brew install riipandi/tap/fmc` installs the same formula.
 
 Upgrading the owner's own install (`brew upgrade riipandi/tap/fmc`) is the owner's step: list it under Owner check.
+
+### Packages (.deb and .rpm)
+
+Published by the workflow for the two Linux targets. The build job installs each package in a container (`ubuntu:24.04` for the .deb, `fedora:latest` for the .rpm) and runs `fmc --version` there. Nothing else to do.
+
+### AUR
+
+`fmc-bin` is pushed by the workflow's `aur` job when the `AUR_SSH_KEY` secret is set, after `makepkg --printsrcinfo` and `namcap` pass in an Arch container. Without the secret, the job says so and pushes nothing: the owner then publishes by hand or sets the secret. Report which happened.
+
+### Nix flake
+
+`flake.nix` names the release's version and the four archive hashes. After the release is published, run `packaging/nix/update.sh X.Y.Z` on a checkout of `main`, review `flake.nix`, and commit it with the release's follow-up change. The CI `nix` job builds the package once the archive for the flake's version exists.
+
+### Install script
+
+`scripts/install.sh` needs no step: its stable channel reads the newest release, and `--canary` the newest canary. Check `curl -fsSL https://raw.githubusercontent.com/riipandi/fmc/main/scripts/install.sh | bash -s -- --version X.Y.Z --dry-run` shows the expected archive.
+
+### Canaries
+
+The `canary` workflow publishes `vX.Y.Z-canary.N` on each push to `main` that changes shipped code. The skill does nothing for a canary, and a release never reads one.
 
 ## Report
 

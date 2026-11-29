@@ -14,6 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   CARGO_TERM_COLOR: always
   ZIG_VERSION: 0.17.1
   # Keep in step with .cargo/config.toml and scripts/opentui-native.sh.
@@ -28,7 +29,7 @@ jobs:
       rust: ${{ steps.filter.outputs.rust }}
       markdown: ${{ steps.filter.outputs.markdown }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -40,7 +41,7 @@ jobs:
           HEAD: ${{ github.sha }}
           # The Rust job's inputs: the code, the vendored grammar sources, the build script, the build and toolchain
           # files, the just tasks, and the Markdown files the tests read (palettes, key list). This file runs both jobs.
-          RUST: '^(src/|tests/|vendor/|\.cargo/|scripts/|build\.rs$|Cargo\.(toml|lock)$|rust-toolchain\.toml$|rustfmt\.toml$|justfile$|deny\.toml$|about\.(toml|hbs)$|DESIGN\.md$|docs/keymaps\.md$|\.github/workflows/ci\.yml$)'
+          RUST: '^(src/|tests/|vendor/|\.cargo/|scripts/|packaging/|build\.rs$|flake\.nix$|Cargo\.(toml|lock)$|rust-toolchain\.toml$|rustfmt\.toml$|justfile$|deny\.toml$|about\.(toml|hbs)$|DESIGN\.md$|docs/keymaps\.md$|\.github/workflows/)'
           MARKDOWN: '(\.md$|^\.github/workflows/ci\.yml$)'
         run: |
           if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
@@ -59,17 +60,29 @@ jobs:
   rust:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
-    # fmc supports macOS on Apple silicon only.
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            runner: macos-15
+          - target: x86_64-apple-darwin
+            runner: macos-15-intel
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-24.04
+          - target: aarch64-unknown-linux-gnu
+            runner: ubuntu-24.04-arm
+    name: rust (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       - name: Install the Rust toolchain from rust-toolchain.toml
         run: rustup toolchain install
 
-      - uses: kunobi-ninja/kache-action@061011817fd04b0e460f79d6bb3c115b1fc8f029 # v1
+      - uses: kunobi-ninja/kache-action@v1
         with:
           version: v2.4.0
           # The action's default is a sticky PR comment, which needs write access this job does not have.
@@ -79,20 +92,19 @@ jobs:
       - name: Check kache
         run: kache --version
 
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+      - uses: taiki-e/install-action@v2
         with:
-          tool: just,cargo-deny
+          tool: just,cargo-deny,cargo-zigbuild
 
       - name: Restore the OpenTUI native library
         id: native
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache@v6
         with:
           path: ~/.cache/fmc/opentui-native/${{ env.OPENTUI_VERSION }}
           key: opentui-native-${{ env.OPENTUI_VERSION }}-zig${{ env.ZIG_VERSION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/opentui-native.sh') }}
 
-      # Zig is needed only to build the library on a cache miss (`just verify` runs scripts/opentui-native.sh).
-      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
-        if: steps.native.outputs.cache-hit != 'true'
+      # Zig builds the native library on a cache miss and links the glibc floor below, so it is always installed.
+      - uses: mlugg/setup-zig@v2
         with:
           version: ${{ env.ZIG_VERSION }}
           use-cache: false
@@ -100,12 +112,34 @@ jobs:
       - name: Verify
         run: just verify
 
+      # The installer on this runner: the channels, a pinned version, a real install into a temporary folder, and the
+      # refusals. The archive is built from the debug binary the tests just built, with the release's name.
+      - name: Test the install script
+        env:
+          TARGET: ${{ matrix.target }}
+        run: scripts/test-install.sh target/debug/fmc "$TARGET"
+
+      # The release binary links glibc 2.17 through zig (D2); this build proves the link and the symbol floor.
+      - name: Check the glibc floor
+        if: runner.os == 'Linux'
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          cargo zigbuild --target "$TARGET.2.17"
+          bin="target/$TARGET/debug/fmc"
+          top=$(objdump -T "$bin" | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -V | tail -1)
+          echo "highest glibc symbol version: $top"
+          if [ "$(printf '%s\n%s\n' "$top" 2.17 | sort -V | tail -1)" != 2.17 ]; then
+            echo "error: $bin needs glibc $top, above the 2.17 floor" >&2
+            exit 1
+          fi
+
   markdown:
     needs: changes
     if: needs.changes.outputs.markdown == 'true'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
@@ -113,9 +147,70 @@ jobs:
       - name: Check the Markdown format
         run: pipx run rumdl==0.2.60 fmt --check --quiet .
 
+  # The Homebrew formula template renders and parses, with placeholder sums.
+  homebrew:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Render the formula with placeholder sums and parse it
+        run: |
+          zeros=$(printf '0%.0s' $(seq 64))
+          sed -e 's/@VERSION@/0.11.0/g' -e "s/@SHA256_[A-Z0-9_]*@/$zeros/g" packaging/homebrew/fmc.rb > "$RUNNER_TEMP/fmc.rb"
+          ruby -c "$RUNNER_TEMP/fmc.rb"
+
+  # The PKGBUILD template is checked in an Arch container the way the release checks it before the AUR push.
+  aur:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-24.04
+    container: archlinux:latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check the PKGBUILD template
+        run: |
+          pacman -Sy --noconfirm --needed base-devel namcap >/dev/null
+          useradd --create-home builder
+          sed -e 's/@VERSION@/0.11.0/' -e 's/@SHA256_[A-Z0-9_]*@/SKIP/' packaging/aur/PKGBUILD > /home/builder/PKGBUILD
+          chown builder /home/builder/PKGBUILD
+          su builder -c 'cd ~ && makepkg --printsrcinfo > .SRCINFO && namcap PKGBUILD && cat .SRCINFO'
+
+  # The flake evaluates. Its package is built once a release has the archive for the flake's version.
+  nix:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: DeterminateSystems/nix-installer-action@v23
+
+      - name: Check the flake
+        run: nix flake check --no-build
+
+      - name: Build and run the package when its release archive exists
+        run: |
+          version=$(sed -n 's/^  *version = "\(.*\)";$/\1/p' flake.nix | head -1)
+          url="https://github.com/riipandi/fmc/releases/download/v$version/fmc-$version-x86_64-unknown-linux-gnu.tar.gz"
+          if curl -fsIL "$url" >/dev/null 2>&1; then
+            nix build .#default
+            ./result/bin/fmc --version
+          else
+            echo "No release archive at $url yet: the flake evaluates, and its build waits for the release."
+          fi
+
   # One status for branch protection: green when every needed check passed or was skipped as not needed.
   ci:
-    needs: [changes, rust, markdown]
+    needs: [changes, rust, markdown, homebrew, aur, nix]
     if: always()
     runs-on: ubuntu-24.04
     steps:

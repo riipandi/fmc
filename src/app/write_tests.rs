@@ -13,6 +13,8 @@ use fmc::overlay::Stop;
 use opentui::testing::TestApp;
 use tempfile::TempDir;
 
+use fmc::settings::{FILE_MANAGER_NAME, RESTORE_MANY};
+
 use super::*;
 
 /// A folder that holds `names` (a name ending in `/` is a folder), browsed on a 120 by 40 screen with its listing read and
@@ -402,12 +404,13 @@ fn the_menu_on_a_file_row_lists_the_acts_with_paste_disabled_until_a_copy() {
     b.app.press("space");
     let items = b.menu().expect("the menu opens");
     let labels: Vec<(&str, bool)> = items.iter().map(|(label, on)| (label.as_str(), *on)).collect();
+    let show = format!("Show in {FILE_MANAGER_NAME}");
     assert_eq!(
         labels,
         [
             ("Open", true),
             ("Open With…", true),
-            ("Show in Finder", true),
+            (show.as_str(), true),
             ("New file…", true),
             ("New folder…", true),
             ("Rename…", true),
@@ -447,7 +450,7 @@ fn the_menu_enables_paste_once_a_row_is_copied() {
 fn a_menu_row_starts_the_act_it_names_and_a_disabled_row_is_skipped() {
     let b = browsing(&["robert-langdon.md"]);
     b.app.press("space");
-    // Open, Open With, Show in Finder, New file, then New folder: five moves down the menu, to Rename.
+    // Open, Open With, Show, New file, then New folder: five moves down the menu, to Rename.
     for _ in 0..5 {
         b.app.press("down");
     }
@@ -965,8 +968,9 @@ fn the_confirm_names_five_entries_and_counts_the_rest_and_cancel_keeps_them() {
     assert_eq!(dialog.title, "Move 7 items to the Trash?");
     assert_eq!(
         dialog.message,
-        "These go to the Trash. Finder's Put Back restores them:\n\
-         albus-dumbledore.md\ndiagon-alley.md\ngringotts.md\nharry-potter.md\nhermione-granger.md\nand 2 more"
+        format!(
+            "These go to the Trash. {RESTORE_MANY}\nalbus-dumbledore.md\ndiagon-alley.md\ngringotts.md\nharry-potter.md\nhermione-granger.md\nand 2 more"
+        )
     );
     b.app.press("return");
     assert!(b.dialog().is_none());
@@ -1009,6 +1013,7 @@ fn the_menu_names_the_delete_count() {
 }
 
 #[test]
+#[cfg(target_os = "macos")]
 fn a_link_is_refused_before_the_confirm_because_finder_cannot_trash_it() {
     let b = browsing(&["vittoria-vetra.md"]);
     symlink(b.root.join("vittoria-vetra.md"), b.root.join("robert-langdon-link.md")).unwrap();
@@ -1019,6 +1024,18 @@ fn a_link_is_refused_before_the_confirm_because_finder_cannot_trash_it() {
     assert!(b.dialog().is_none(), "no confirm opens for a link");
     assert_eq!(b.footer().as_deref(), Some("A link cannot go to the Trash through Finder, so nothing was moved."));
     assert!(b.root.join("robert-langdon-link.md").symlink_metadata().is_ok(), "the link stays");
+}
+
+#[test]
+#[cfg(not(target_os = "macos"))]
+fn a_link_goes_to_the_confirm_where_the_trash_takes_links() {
+    let b = browsing(&["vittoria-vetra.md"]);
+    symlink(b.root.join("vittoria-vetra.md"), b.root.join("robert-langdon-link.md")).unwrap();
+    let entries = crate::services::fs::list(&b.root, &[]).unwrap();
+    b.model.borrow_mut().browser.listed(&b.root, entries);
+    b.select("robert-langdon-link.md");
+    b.app.press("D");
+    assert!(b.dialog().is_some(), "the confirm opens for a link");
 }
 
 #[test]

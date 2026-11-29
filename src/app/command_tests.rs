@@ -29,6 +29,18 @@ fn type_text(m: &mut Model, text: &str) {
 }
 
 #[test]
+fn settings_and_set_open_the_settings_page() {
+    for word in ["settings", "set"] {
+        let model = model();
+        let mut m = model.borrow_mut();
+        open(&mut m);
+        type_text(&mut m, word);
+        assert!(!press(&mut m, "return", "\r"), ":{word} does not quit");
+        assert!(m.settings.page.is_some(), ":{word} opens the Settings page");
+    }
+}
+
+#[test]
 fn the_quit_words_quit_on_enter() {
     for word in ["q", "q!", "qa", "qa!", "quit"] {
         let model = model();

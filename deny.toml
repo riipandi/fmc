@@ -1,6 +1,11 @@
 # License gate: `cargo deny check licenses`. A dependency under any other licence fails the gate.
 [graph]
-targets = ["aarch64-apple-darwin"]
+targets = [
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+]
 
 [licenses]
 allow = [

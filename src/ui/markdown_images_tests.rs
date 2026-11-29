@@ -147,7 +147,7 @@ fn the_readme_head_is_one_box_and_the_file_keeps_its_line_count() {
     let out = boxed(&source);
     assert!(out.starts_with("```fmc-image <h1> <picture> <source media=\"(prefers-color-scheme: dark)\" srcset=\"assets/brand/png/logo-dark@2x.png\">"), "{out}");
     assert!(
-        out.contains("<img alt=\"fmc\" src=\"assets/brand/png/logo-light@2x.png\" width=\"392\"> </picture> </h1>\n"),
+        out.contains("<img alt=\"fmc\" src=\"assets/brand/png/logo-light@2x.png\" width=\"200\"> </picture> </h1>\n"),
         "{out}"
     );
     assert!(out.ends_with("```\n\nAfter.\n"), "{out}");

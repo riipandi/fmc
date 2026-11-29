@@ -1,7 +1,7 @@
 ---
 status: living
 created: 2026-11-26T04:09:25+07:00
-updated: 2026-11-28T19:47:10+07:00
+updated: 2026-11-28T23:30:00+07:00
 
 references: plan-00001-scouter-parity.md, research/dependency-survey.md, research/editor-study.md, research/sqltui-study.md, research/opentui-binding-risk.md
 ---
@@ -21,7 +21,7 @@ One row per entry; the entry's own `status` line carries the evidence. Statuses:
 | RI-3 | Fuzzy file finding | landed | plan-00006 phase 5 | 2026-11-27 |
 | RI-4 | Write operations | landed | plan-00012 phases 1 to 5 and the fix `872fd21` | 2026-11-27 |
 | RI-5 | SQLite and DuckDB viewer | parked | owner-deferred | 2026-11-26 |
-| RI-6 | Platforms beyond macOS aarch64 | parked | owner-deferred | 2026-11-26 |
+| RI-6 | Platforms: macOS Intel, Linux x86_64 and aarch64 | landed | plan-00025 phases 1 to 8 (four targets, archives, Homebrew, .deb, .rpm, Nix, AUR, canary builds, install script); Windows is RI-22 | 2026-11-28 |
 | RI-7 | An alternate Vim-style keymap | parked | owner-deferred | 2026-11-26 |
 | RI-8 | Event-based file watching | parked | unlock: a measured polling cost and MSRV 1.91 | 2026-11-26 |
 | RI-9 | Persistent settings | landed | plan-00015 phases 1 to 4 (`3f5673c`, `64c7aea`, `d68af26`): the Settings page writes `settings.json`; plan-00020 phases 1 and 2 (`c95faf0`, `676d439`): the UI state is kept in `meta/state.json`, and the sidebar's visibility is not | 2026-11-28 |
@@ -37,6 +37,7 @@ One row per entry; the entry's own `status` line carries the evidence. Statuses:
 | RI-19 | Multi-select and bulk operations | landed | plan-00014 phases 1 to 4 (`19d119d`, `b669168`, `4c7eac9`, `df88716`); the link refusal (plan-00014 D16) waits for the owner | 2026-11-27 |
 | RI-20 | The Settings page on `Ctrl+,` | landed | plan-00015 phase 3 (`d68af26`), the grouped layout `883577d`; owner checks: `Ctrl+,` in Ghostty and Terminal.app | 2026-11-27 |
 | RI-21 | The heavier and rarer common grammars | parked (unlock: an owner request) | plan-00024 wave 3 and its dropped set; `research/common-grammars.md` | 2026-11-28 |
+| RI-22 | Windows | parked | unlock: an owner request, and a Windows native library that links (upstream only compile-checks it) | 2026-11-28 |
 
 ## Rendering
 
@@ -94,13 +95,17 @@ A read-only database view for `.sqlite`/`.db` and DuckDB files. sqltui (GPL-3.0:
 
 ## Platforms
 
-### RI-6 — Platforms beyond macOS aarch64
+### RI-6 — Platforms: macOS Intel, Linux x86_64 and aarch64
 
-- status: parked (owner-deferred 2026-11-26; unlock: plan-00001 done) · updated 2026-11-26
+- status: landed (plan-00025, 2026-11-28; owner checks on a Linux desktop and an Intel Mac are in its handover) · updated 2026-11-28
 
-macOS x86_64 is unverified (test under Rosetta, then a `lipo` universal binary). Linux x86_64 musl built statically and ran in an Alpine container in the probe (`research/opentui-binding-risk.md` §3). Linux glibc and arm64 are untested. Windows is high risk: upstream only compile-checks it.
+fmc builds and tests on `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, and `aarch64-unknown-linux-gnu`. Each release publishes an archive per target, a Homebrew formula, a `.deb` and a `.rpm` for the Linux targets, the Nix flake, the AUR package (with its key), and `scripts/install.sh`. Canaries roll from `main`. The decisions are in `architecture.md`, "Platforms: macOS and Linux, on four targets".
 
-**Unlock:** plan-00001 done. **First move:** build the native library for `x86_64-macos` with zig and run the binary under Rosetta.
+### RI-22 — Windows
+
+- status: parked (owner-deferred 2026-11-28, split from RI-6; unlock: an owner request) · updated 2026-11-28
+
+Upstream only compile-checks the Windows native library (`research/opentui-binding-risk.md` §5), and the launch, the Trash, and the clipboard need Windows code of their own. The first move is building `x86_64-windows-gnu` with zig and linking fmc against it.
 
 ## Input and watching
 

@@ -1,5 +1,6 @@
 //! The `:` command line, where `:q` quits as in Neovim: one line in the footer. `q`, `q!`, `qa`, `qa!`, and
-//! `quit` quit on Enter; Esc or an empty Enter cancels; in the hex view any other line is an offset to go to, and
+//! `quit` quit on Enter, and `settings` and `set` open the Settings page on any terminal (`Ctrl+,` needs the kitty
+//! keyboard protocol). Esc or an empty Enter cancels; in the hex view any other line is an offset to go to, and
 //! elsewhere it is a notice.
 
 use fmc::keys::Key;
@@ -47,6 +48,10 @@ fn run(m: &mut Model, text: &str) -> bool {
     match text.trim() {
         "" => false,
         "q" | "q!" | "qa" | "qa!" | "quit" => true,
+        "settings" | "set" => {
+            super::settings::open(m);
+            false
+        }
         // In the hex view any other line is an offset to go to.
         other if super::hex::go_to(m, other) => false,
         other => {

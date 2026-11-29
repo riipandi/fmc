@@ -78,20 +78,23 @@ Alternatives considered:
 
 - MIT only — rejected: no explicit patent grant, for no saving.
 
-### The first and only platform in phase 1 is macOS aarch64
+### Platforms: macOS and Linux, on four targets
 
-Context: the probe built and ran a static binary on macOS arm64 (and Linux x86_64 musl); Intel macOS, Linux glibc, and Windows are unverified, and upstream only compile-checks most targets (`research/opentui-binding-risk.md` §5).
+Context: the first platform was macOS on Apple silicon only, since the probe built and ran one target and upstream compile-checks the rest (`research/opentui-binding-risk.md` §5). On 2026-11-28 the owner asked for macOS Intel, Linux x86_64, and Linux aarch64; 32-bit Linux and Windows are out. This record supersedes the 2026-11-26 one, which rejected x86_64.
 
-Decision: phase 1 targets `aarch64-apple-darwin` only. Other platforms are parked in `roadmap-00001-post-parity.md`.
+Decision (owner, 2026-11-28, plan-00025 D1 to D3): four targets, `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, and `aarch64-unknown-linux-gnu`. Each target's native library is built with its zig target (`aarch64-macos.13.0`, `x86_64-macos.13.0`, `x86_64-linux-gnu.2.17`, `aarch64-linux-gnu.2.17`), and Linux binaries link glibc 2.17, so they run on distributions from about 2014 and keep the native clipboard. Windows is deferred (RI-22).
 
 Consequences:
 
-- (positive) One native library, one CI target, no cross-compilation.
-- (negative) Scouter's Linux clipboard helpers (`wl-copy`, `xclip`, `xsel`) are ported but not exercised.
+- (positive) One binary per target runs on every supported platform, and CI builds and tests each one on its own runner (`ci.yml`).
+- (positive) The Linux archive keeps the native clipboard (X11, Wayland, OSC 52) without a musl fallback.
+- (negative) The native library is built for four targets, once per release and once per cache key; the first CI run of a target takes a few minutes more.
+- (negative) The macOS Intel and Linux paths are verified in CI and a container, not on a desktop until the owner checks them (`docs/install.md`).
 
 Alternatives considered:
 
-- macOS x86_64 and aarch64 — rejected by the owner on 2026-11-26 (a correction of an earlier pick): x86_64 is unverified.
+- A musl static Linux binary — rejected (plan-00025 D2): the clipboard falls back to OSC 52 only.
+- Building the native library from source in each release job — rejected (plan-00025 D9): one build, passed as an artifact.
 
 ### fmc is a single crate split into a pure core, I/O services, and the UI, with Scouter's areas inside
 
@@ -636,6 +639,8 @@ Alternatives considered:
 Note (2026-11-26, plan-00001 W5): a knock-on of the `Ctrl+q` record above. The footer hint `^q quit` is one column wider than Scouter's `q quit`, so Scouter's own fit (`scouter:src/ui/footer.ts` `fitHints`, width minus 2) drops one more hint at 80 columns; on the changes screen that is `a one file`. Accepted as a consequence of the approved key change; the key list always shows every key.
 
 ### Deleted entries go to the Trash through Finder, not through a direct move
+
+Amended for Linux (plan-00025, D5): see "Approved deviation: the Trash per platform" below.
 
 Context: plan-00012 D4 makes a delete recoverable, so Finder's Put Back is the undo. The `trash` crate (5.4.0) moves a macOS entry in one of two ways: its default `DeleteMethod::Finder` runs `osascript` with `tell application "Finder" to delete { POSIX file "…" }`, and `NsFileManager` calls `trashItemAtURL` (`trash-5.4.0/src/macos/mod.rs:13-22`, `:45-47`, `:85-110`). The crate's table says only Finder gives Put Back; `NsFileManager` is faster, makes no sound, and asks for no permission.
 
@@ -1678,9 +1683,19 @@ Consequences:
 
 - (positive) The apps are the ones macOS already offers, through Launch Services, so fmc keeps no list of its own.
 - (positive) Paths, app names, and the editor value reach `open` as argv, and the script takes its path as data; a test runs the script on a file whose name holds `$(touch …)` and checks that nothing runs (`services/launch_tests.rs`).
-- (negative) The launches are macOS only, as the rest of the file operations are (RI-6 stays out of scope).
+- (negative) The launches are macOS and Linux only; Windows stays out of scope (RI-22), as the rest of the file operations are.
 - (negative) `o` cannot name the app it used, so its footer has no app name.
 - (negative) The picker reads Launch Services at each `O` on a worker, about 0.1 s, and does not cache the list.
+
+Amended (plan-00025, D4; owner, 2026-11-28): Linux launches, in `services/launch/linux.rs`. `o` and `e` run `xdg-open <path>`, and `E` runs `xdg-open <parent>`, since Linux has no standard reveal. An `editor` value or a picker row that names a `.desktop` file (its id or its path) runs `gtk-launch <id> <path>`; any other value is a program on `PATH` that gets the path as its one argument. `O` lists the apps for the file's MIME type (`xdg-mime query filetype`) from `gio mime <type>`, in macOS's order: the default first, then the rest by name. Without `gio`, or when it fails, the `.desktop` files of the XDG application folders that name the type stand in, with `xdg-mime query default` as the default. Every program runs with argv only, and no shell.
+
+A Linux launch captures no output: a launched app keeps the stdio it is given, so a captured pipe would hold the worker until that app quits. The launcher is waited for up to 15 s and its exit status is the answer (`run`). A missing `xdg-open` or `gio` is a footer notice.
+
+Consequences:
+
+- (positive) The same picker, footer, and menu serve both platforms; only the argv and the listing differ, and both sets of argv and parsers are tested on every host (`services/launch_tests.rs`).
+- (negative) Linux has no selection in the file manager, so `E` opens the folder rather than selecting the file.
+- (negative) The app list depends on the desktop's MIME database and on `gio`; a desktop without either gets the fallback list, which can differ.
 
 Alternatives considered:
 
@@ -1688,6 +1703,41 @@ Alternatives considered:
 - A Launch Services binding through `core-foundation` or `objc2`: rejected, a new dependency (D7).
 - `lsregister -dump`: rejected, slow and undocumented.
 - An editor command line such as `zed {path}`: rejected by O3(c), which needs a shell or a quoting parser.
+
+### Approved decision: the file manager's name per platform
+
+Context: the Open With picker's last row, the context menu's Show row, and the key help name the file manager. On macOS it is Finder. Linux has no Finder, so its name there is File Manager.
+
+Decision (owner, 2026-11-29): `settings::FILE_MANAGER_NAME` is `Finder` on macOS and `File Manager` on Linux. It labels the picker row and the menu's Show row, and the picker's list drops an app of that name, as it drops Finder on macOS. `settings::FILE_MANAGER` stays the running-sentence form (`Finder`, `the file manager`). Windows' Explorer is not added. Rejected: a `cfg!` branch at each label. The key help is one neutral wording on every platform ("the file manager"): `docs/keymaps.md` must hold each help row exactly (`keys/tests.rs`, `keymaps_doc_lists_every_row`), and a per-platform label would need two rows there. So the macOS key page changes from "show the row in Finder" to "show the row in the file manager", and `docs/keymaps.md` says which app that is on each platform.
+
+- (positive) One constant per label; the Linux menus and picker say File Manager, the proper name for the app.
+- (negative) The macOS key help no longer names Finder.
+
+### Approved deviation: the Trash per platform
+
+Scouter baseline: v0.3.4, commit `434d000f0f934fb04fced8b1bc1d0e673c6ed4fe`.
+
+Context: the Trash is Finder's on macOS, and Finder refuses a link to the Trash (error -5000). On Linux, `trash` 5.4.0 with its default features uses the freedesktop Trash, which takes a link. Put Back is Finder's word; the file manager has its own restore.
+
+Decision (owner, 2026-11-28, plan-00025 D5): the link refusal stays on macOS only (`services/write.rs` and `app/write.rs`, `cfg!(target_os = "macos")`). On Linux a link goes to the freedesktop Trash. The dialog's restore sentence is `RESTORE_ONE` and `RESTORE_MANY` in `fmc::settings`: "Finder's Put Back restores it." on macOS, "The file manager's Restore brings it back." on Linux.
+
+Consequences:
+
+- (positive) A Linux user can trash a link, which macOS cannot do through Finder.
+- (negative) The Linux Trash is the freedesktop Trash in `~/.local/share/Trash`, not a file manager's own; a file manager without that Trash shows the entry only if it reads the standard location.
+
+### Approved deviation: `:settings` opens the Settings page
+
+Scouter baseline: v0.3.4, commit `434d000f0f934fb04fced8b1bc1d0e673c6ed4fe`.
+
+Context: `Ctrl+,` arrives only through the kitty keyboard protocol (`docs/install.md`). A terminal without it cannot open the Settings page at all.
+
+Decision (owner, 2026-11-28, plan-00025 D6): `:settings` and `:set` on the `:` command line open the Settings page on every terminal. `Ctrl+,` stays. Both open the same page (`app/command.rs`, `app/settings.rs` `open`).
+
+Consequences:
+
+- (positive) Every terminal reaches the settings page, and the page's writes stay the only writes to `settings.json`.
+- (negative) Two commands open one page; the `:` line gains two words that Neovim does not have as settings commands.
 
 ### Approved deviation: a file the reader refuses opens in a hex view, or as text
 

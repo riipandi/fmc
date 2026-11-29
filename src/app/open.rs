@@ -1,16 +1,17 @@
-//! Opens the selected row, the shown file, or the browsed folder in another app: `o` hands the target to
-//! macOS's default app, `O` offers the apps that open it (Open With), `e` opens the folder in the editor the settings
-//! name (Finder when none is set), and `E` reveals the target in Finder. The launch runs on a worker
-//! (`services/launch.rs`); this file picks the target, builds the picker's rows, and words the answer.
-
-use std::ffi::OsString;
+//! Opens the selected row, the shown file, or the browsed folder in another app: `o` hands the target to the
+//! platform's default app, `O` offers the apps that open it (Open With), `e` opens the folder in the editor the settings
+//! name (the file manager when none is set), and `E` reveals the target in the file manager (Finder on macOS, File
+//! Manager on Linux). The launch runs on a worker (`services/launch.rs`); this file picks the target, builds the
+//! picker's rows, and words the answer.
 
 use fmc::overlay::{Item, Menu, Overlay};
 use fmc::text::display_label;
 
 use super::write::Task;
 use super::*;
-use crate::services::launch::{self, How};
+use fmc::settings::{FILE_MANAGER, FILE_MANAGER_NAME};
+
+use crate::services::launch::{self, Call, How};
 use crate::ui::menu::MAX_ROWS;
 
 /// The rows of an Open With picker and the file they open. The menu's task keeps it until a row is picked.
@@ -20,11 +21,11 @@ pub struct Picker {
     pub choices: Vec<Choice>,
 }
 
-/// One row of the picker: an app by the value `open -a` takes, or Finder.
+/// One row of the picker: an app by the value `open -a` takes, or the file manager.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Choice {
     App { value: String, name: String, default: bool },
-    Finder,
+    FileManager,
 }
 
 /// Rows a menu keeps clear of the screen's edge, so a menu does not fill it.
@@ -36,7 +37,7 @@ pub fn shown_rows(rows: u16) -> usize {
     MAX_ROWS.min(usize::from(rows).saturating_sub(MENU_CHROME)).max(1)
 }
 
-/// `o`, and the menu's Open row: the target goes to its default app. A folder opens in Finder.
+/// `o`, and the menu's Open row: the target goes to its default app. A folder opens in the file manager.
 pub fn default_app(m: &mut Model) {
     let Some(target) = target(m) else { return };
     let done = format!("Opened {}.", write::label(&target));
@@ -56,7 +57,7 @@ pub fn with(m: &mut Model) {
 }
 
 /// The picker's list (`Event::Apps`). The picker opens when `target` is still the target, in this order: the apps the
-/// `open_with` pattern names, the apps macOS lists minus those, then Finder.
+/// `open_with` pattern names, the apps macOS lists minus those, then the file manager.
 pub fn listed(m: &mut Model, target: &Path, result: &Result<Vec<launch::App>, String>) {
     if self::target(m).as_deref() != Some(target) {
         return;
@@ -75,14 +76,14 @@ pub fn listed(m: &mut Model, target: &Path, result: &Result<Vec<launch::App>, St
         .collect();
     let listed: Vec<Choice> = apps
         .iter()
-        .filter(|app| app.name != "Finder" && !values.iter().any(|value| same(value, app)))
+        .filter(|app| app.name != FILE_MANAGER_NAME && !values.iter().any(|value| same(value, app)))
         .map(|app| Choice::App {
             value: app.path.to_string_lossy().into_owned(),
             name: app.name.clone(),
             default: app.default,
         })
         .collect();
-    let groups = [configured, listed, vec![Choice::Finder]];
+    let groups = [configured, listed, vec![Choice::FileManager]];
     let mut items = Vec::new();
     let mut choices = Vec::new();
     for rows in &groups {
@@ -99,8 +100,8 @@ pub fn listed(m: &mut Model, target: &Path, result: &Result<Vec<launch::App>, St
     m.overlay = Some(Overlay::Menu(Menu::scrolled(items, shown)));
 }
 
-/// Carries out the picker row `index` (`write::pick`): the target goes to the chosen app, or to Finder. Finder
-/// reveals a file and opens a folder.
+/// Carries out the picker row `index` (`write::pick`): the target goes to the chosen app, or to the file manager.
+/// The file manager reveals a file and opens a folder.
 pub fn run(m: &Model, picker: &Picker, index: usize) {
     let Some(choice) = picker.choices.get(index) else { return };
     let target = picker.target.as_path();
@@ -109,20 +110,22 @@ pub fn run(m: &Model, picker: &Picker, index: usize) {
         Choice::App { value, name, .. } => {
             spawn_open(m, target, How::App(value), format!("Opened {label} in {name}."));
         }
-        Choice::Finder if target.is_dir() => spawn_open(m, target, How::Default, format!("Opened {label} in Finder.")),
-        Choice::Finder => spawn_open(m, target, How::Reveal, format!("Showed {label} in Finder.")),
+        Choice::FileManager if target.is_dir() => {
+            spawn_open(m, target, How::Default, format!("Opened {label} in {FILE_MANAGER}."));
+        }
+        Choice::FileManager => spawn_open(m, target, How::Reveal, format!("Showed {label} in {FILE_MANAGER}.")),
     }
 }
 
-/// `E`, and the menu's Show in Finder row: the target is selected in its folder.
+/// `E`, and the menu's Show row: the target is selected in its folder.
 pub fn reveal(m: &mut Model) {
     let Some(target) = target(m) else { return };
-    let done = format!("Showed {} in Finder.", write::label(&target));
+    let done = format!("Showed {} in {FILE_MANAGER}.", write::label(&target));
     spawn_open(m, &target, How::Reveal, done);
 }
 
-/// `e`, and the menu's Open Folder in Editor row: the browsed folder goes to the editor the settings name, or to Finder
-/// when none is set.
+/// `e`, and the menu's Open Folder in Editor row: the browsed folder goes to the editor the settings name, or to the
+/// file manager when none is set.
 pub fn editor(m: &mut Model) {
     let root = m.browser.tree.root().to_path_buf();
     let label = write::label(&root);
@@ -152,15 +155,16 @@ fn target(m: &Model) -> Option<PathBuf> {
     }
 }
 
-/// The app's name as the footer shows it: `Zed` for `Zed` and for `/Applications/Zed.app`.
+/// The app's name as the footer shows it: `Zed` for `Zed` and for `/Applications/Zed.app`, `gedit` for
+/// `/usr/share/applications/gedit.desktop`.
 fn app_name(app: &str) -> &str {
     let file = app.rsplit('/').next().unwrap_or(app);
-    file.strip_suffix(".app").unwrap_or(file)
+    file.strip_suffix(".app").or_else(|| file.strip_suffix(".desktop")).unwrap_or(file)
 }
 
-/// Whether a configured value names `app`: its `.app` path, or, for a name, its name.
+/// Whether a configured value names `app`: its path (a `.app` on macOS, a desktop id on Linux), or its name.
 fn same(value: &str, app: &launch::App) -> bool {
-    if value.contains('/') { Path::new(value) == app.path } else { value == app.name }
+    value == app.name || Path::new(value) == app.path
 }
 
 /// A picker row's label: the default app is marked, as the list marks it.
@@ -168,14 +172,14 @@ fn label_of(choice: &Choice) -> String {
     match choice {
         Choice::App { name, default: true, .. } => format!("{name} (default)"),
         Choice::App { name, .. } => name.clone(),
-        Choice::Finder => "Finder".into(),
+        Choice::FileManager => FILE_MANAGER_NAME.into(),
     }
 }
 
 /// Hands `path` to `open` as `how` says, on a worker. `done` is what the footer says if the launch works.
 fn spawn_open(m: &Model, path: &Path, how: How, done: String) {
-    let args = launch::open_args(path, how);
-    crate::services::spawn(&m.proxy, move || Event::Launched { done, result: launch(&args) });
+    let call = launch::open_call(path, how);
+    crate::services::spawn(&m.proxy, move || Event::Launched { done, result: launch(&call) });
 }
 
 /// Lists the apps for `target`. The tests stand in for it (`list` below).
@@ -203,7 +207,7 @@ fn list(target: &Path, _home: &Path) -> Result<Vec<launch::App>, String> {
     Ok(vec![
         app("Pensieve", "/Applications/Pensieve.app", true),
         app("Zed", "/Applications/Zed.app", false),
-        app("Finder", "/System/Library/CoreServices/Finder.app", false),
+        app(FILE_MANAGER_NAME, "/System/Library/CoreServices/Finder.app", false),
     ])
 }
 
@@ -212,16 +216,16 @@ fn app(name: &str, path: &str, default: bool) -> launch::App {
     launch::App { name: name.into(), path: path.into(), default }
 }
 
-/// Hands the arguments to `open`. The tests stand in for it, so a test never launches an app (`write.rs`, `trash`).
+/// Runs the launch. The tests stand in for it, so a test never launches an app (`write.rs`, `trash`).
 #[cfg(not(test))]
-fn launch(args: &[OsString]) -> Result<(), String> {
-    launch::run_open(args)
+fn launch(call: &Call) -> Result<(), String> {
+    launch::run_open(call)
 }
 
-/// The test stand-in: the target must exist, as `open` requires, and no app opens.
+/// The test stand-in: the target, the call's last argument, must exist, as the launcher requires, and no app opens.
 #[cfg(test)]
-fn launch(args: &[OsString]) -> Result<(), String> {
-    let target = args.last().map(std::path::PathBuf::from).unwrap_or_default();
+fn launch(call: &Call) -> Result<(), String> {
+    let target = call.args.last().map(std::path::PathBuf::from).unwrap_or_default();
     if target.exists() {
         Ok(())
     } else {

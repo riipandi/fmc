@@ -1,30 +1,53 @@
 #!/bin/sh
-# Builds the OpenTUI native library without video (no FFmpeg, so no LGPL code in fmc's binary)
-# and links it at .cache/opentui-native/<version>, where .cargo/config.toml points OPENTUI_LIB_DIR.
-# The build is cached per version in ~/.cache/fmc/opentui-native/<version>; a second run is a no-op.
-# Usage: scripts/opentui-native.sh [version]   (default: the version .cargo/config.toml expects)
+# Builds the OpenTUI native library for one target without video (no FFmpeg, so no LGPL code in fmc's binary)
+# into ~/.cache/fmc/opentui-native/<version>/<target>, and links it at .cache/opentui-native/<version>/<target>.
+# The link `host` points at the host's target, where .cargo/config.toml points OPENTUI_LIB_DIR; a cross build
+# sets OPENTUI_LIB_DIR to its own target's link. A build is cached per version and target; a second run only links.
+# Usage: scripts/opentui-native.sh [target] [version]   (default: the host's target, version 0.9.9)
 set -eu
 
-VERSION=${1:-0.9.9}
 ZIG_VERSION=0.17.1
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/fmc/opentui-native/$VERSION"
-LINK="$ROOT/.cache/opentui-native/$VERSION"
+
+case "$(uname -s)-$(uname -m)" in
+    Darwin-arm64) HOST=aarch64-apple-darwin ;;
+    Darwin-x86_64) HOST=x86_64-apple-darwin ;;
+    Linux-x86_64) HOST=x86_64-unknown-linux-gnu ;;
+    Linux-aarch64) HOST=aarch64-unknown-linux-gnu ;;
+    *) echo "error: no fmc target for $(uname -s)-$(uname -m)" >&2; exit 1 ;;
+esac
+
+TARGET=${1:-$HOST}
+VERSION=${2:-0.9.9}
+
+# The zig target is the glibc or macOS floor: Linux binaries keep the native clipboard on old distributions
+# (glibc 2.17), and the Intel and Apple silicon libraries share the macOS 13 floor.
+case "$TARGET" in
+    aarch64-apple-darwin) ZIG_TARGET=aarch64-macos.13.0; OUT_NAME=aarch64-macos ;;
+    x86_64-apple-darwin) ZIG_TARGET=x86_64-macos.13.0; OUT_NAME=x86_64-macos ;;
+    x86_64-unknown-linux-gnu) ZIG_TARGET=x86_64-linux-gnu.2.17; OUT_NAME=x86_64-linux ;;
+    aarch64-unknown-linux-gnu) ZIG_TARGET=aarch64-linux-gnu.2.17; OUT_NAME=aarch64-linux ;;
+    *)
+        echo "error: unsupported target $TARGET (expected aarch64-apple-darwin, x86_64-apple-darwin, x86_64-unknown-linux-gnu, or aarch64-unknown-linux-gnu)" >&2
+        exit 2
+        ;;
+esac
+
+CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/fmc/opentui-native/$VERSION/$TARGET"
+LINKS="$ROOT/.cache/opentui-native/$VERSION"
 
 link() {
-    mkdir -p "$(dirname "$LINK")"
-    ln -sfn "$CACHE" "$LINK"
+    # The earlier layout linked the version folder itself; it has to become a folder of targets.
+    if [ -L "$LINKS" ]; then rm -f "$LINKS"; fi
+    mkdir -p "$LINKS"
+    ln -sfn "$CACHE" "$LINKS/$TARGET"
+    if [ "$TARGET" = "$HOST" ]; then ln -sfn "$CACHE" "$LINKS/host"; fi
 }
 
 if [ -f "$CACHE/libopentui.a" ] && [ -f "$CACHE/opentui.h" ]; then
     link
     exit 0
 fi
-
-case "$(uname -s)-$(uname -m)" in
-    Darwin-arm64) ;;
-    *) echo "error: only macOS aarch64 is supported for now" >&2; exit 1 ;;
-esac
 
 command -v zig >/dev/null || { echo "error: zig $ZIG_VERSION is required (brew install zig)" >&2; exit 1; }
 found=$(zig version)
@@ -40,10 +63,10 @@ curl -fsSL "https://codeload.github.com/anomalyco/opentui/tar.gz/refs/tags/v$VER
 NATIVE="$WORK/packages/native"
 sh "$NATIVE/scripts/prepare-zig-deps.sh"
 
-echo "Building libopentui (video off); this takes a few minutes"
-(cd "$NATIVE" && zig build -Doptimize=ReleaseFast -Dvideo=false)
+echo "Building libopentui for $TARGET (video off); this takes a few minutes"
+(cd "$NATIVE" && zig build -Doptimize=ReleaseFast -Dvideo=false -Dlibrary-target="$ZIG_TARGET")
 
-OUT="$NATIVE/lib/aarch64-macos"
+OUT="$NATIVE/lib/$OUT_NAME"
 [ -f "$OUT/libopentui.a" ] || { echo "error: $OUT/libopentui.a was not built" >&2; exit 1; }
 
 # The license exception in deny.toml holds only while the archive has no FFmpeg code.

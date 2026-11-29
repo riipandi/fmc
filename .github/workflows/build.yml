@@ -1,0 +1,210 @@
+name: Build
+
+# The archives for one version, built on each target's runner, and on request the .deb and .rpm of the Linux targets.
+# The release and canary workflows call it; nothing here publishes.
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: The version the archives are named with, without the v (X.Y.Z, or X.Y.Z-canary.N for a canary)
+        required: true
+        type: string
+      packages:
+        description: Build the .deb and .rpm of the Linux targets (stable releases only)
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  CARGO_TERM_COLOR: always
+  ZIG_VERSION: 0.17.1
+  # Keep in step with .cargo/config.toml, scripts/opentui-native.sh, and ci.yml.
+  OPENTUI_VERSION: 0.9.9
+
+jobs:
+  # Builds the OpenTUI native library for all four targets once, on one macOS runner (as upstream does), and passes it
+  # to the build jobs. A cache hit skips the zig build.
+  native:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Restore the OpenTUI native library
+        id: native
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/fmc/opentui-native/${{ env.OPENTUI_VERSION }}
+          key: opentui-native-${{ env.OPENTUI_VERSION }}-zig${{ env.ZIG_VERSION }}-all-${{ hashFiles('scripts/opentui-native.sh') }}
+
+      - uses: mlugg/setup-zig@v2
+        if: steps.native.outputs.cache-hit != 'true'
+        with:
+          version: ${{ env.ZIG_VERSION }}
+          use-cache: false
+
+      - name: Build the native library for each target
+        run: |
+          for target in aarch64-apple-darwin x86_64-apple-darwin x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu; do
+            scripts/opentui-native.sh "$target"
+          done
+
+      - name: Stage the native library for the build jobs
+        run: cp -R "$HOME/.cache/fmc/opentui-native/$OPENTUI_VERSION" "$RUNNER_TEMP/opentui-native"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: opentui-native
+          path: ${{ runner.temp }}/opentui-native
+          if-no-files-found: error
+
+  # One notices file covers all four targets (about.toml lists them), so it is generated once, on a runner where the
+  # installer has cargo-about.
+  notices:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install the Rust toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about
+
+      - name: Generate the third-party notices
+        run: cargo about generate about.hbs -o "$RUNNER_TEMP/THIRD_PARTY_LICENSES.html"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: notices
+          path: ${{ runner.temp }}/THIRD_PARTY_LICENSES.html
+          if-no-files-found: error
+
+  # One archive per target, and on request the Linux packages. The Linux binaries link glibc 2.17 through zig (D2), and
+  # the job checks the floor.
+  build:
+    needs: [native, notices]
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            runner: macos-15
+          - target: x86_64-apple-darwin
+            runner: macos-15-intel
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-24.04
+          - target: aarch64-unknown-linux-gnu
+            runner: ubuntu-24.04-arm
+    name: build (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    env:
+      TARGET: ${{ matrix.target }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install the Rust toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-zigbuild
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
+          use-cache: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: opentui-native
+          path: ${{ runner.temp }}/opentui-native
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: notices
+          path: ${{ runner.temp }}/notices
+
+      - name: Place the native library where the link reads it
+        run: |
+          mkdir -p "$HOME/.cache/fmc/opentui-native"
+          cp -R "$RUNNER_TEMP/opentui-native" "$HOME/.cache/fmc/opentui-native/$OPENTUI_VERSION"
+          scripts/opentui-native.sh
+
+      - name: Build
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            cargo zigbuild --release --locked --target "$TARGET.2.17"
+          else
+            cargo build --release --locked --target "$TARGET"
+          fi
+          "target/$TARGET/release/fmc" --version
+
+      - name: Check the glibc floor
+        if: runner.os == 'Linux'
+        run: |
+          bin="target/$TARGET/release/fmc"
+          top=$(objdump -T "$bin" | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -V | tail -1)
+          echo "highest glibc symbol version: $top"
+          if [ "$(printf '%s\n%s\n' "$top" 2.17 | sort -V | tail -1)" != 2.17 ]; then
+            echo "error: $bin needs glibc $top, above the 2.17 floor" >&2
+            exit 1
+          fi
+
+      - name: Package the archive
+        run: |
+          name="fmc-$VERSION-$TARGET"
+          mkdir -p "dist/$name"
+          cp "target/$TARGET/release/fmc" README.md CHANGELOG.md LICENSE-MIT LICENSE-APACHE "dist/$name/"
+          cp "$RUNNER_TEMP/notices/THIRD_PARTY_LICENSES.html" "dist/$name/"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+          (cd dist && shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256")
+          cat "dist/$name.tar.gz.sha256"
+
+      - name: Install the packaging tools
+        if: runner.os == 'Linux' && inputs.packages
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deb,cargo-generate-rpm
+
+      # Both tools read target/release/fmc, so the binary the Linux job built is copied to that path.
+      - name: Build the .deb and .rpm
+        if: runner.os == 'Linux' && inputs.packages
+        run: |
+          mkdir -p target/release
+          cp "target/$TARGET/release/fmc" target/release/fmc
+          cargo deb --no-build --output "dist/fmc-$VERSION-$TARGET.deb"
+          cargo generate-rpm --output "dist/fmc-$VERSION-$TARGET.rpm"
+          (cd dist && shasum -a 256 "fmc-$VERSION-$TARGET.deb" "fmc-$VERSION-$TARGET.rpm" > "packages-$TARGET.sha256")
+
+      # The packages install on the distributions they name, with fmc --version run from the installed binary.
+      - name: Install the .deb and .rpm in containers
+        if: runner.os == 'Linux' && inputs.packages
+        run: |
+          docker run --rm -v "$PWD/dist:/dist:ro" ubuntu:24.04 bash -c \
+            "apt-get update -qq >/dev/null && apt-get install -y -qq /dist/fmc-$VERSION-$TARGET.deb >/dev/null && fmc --version"
+          docker run --rm -v "$PWD/dist:/dist:ro" fedora:latest bash -c \
+            "dnf install -y -q /dist/fmc-$VERSION-$TARGET.rpm >/dev/null && fmc --version"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fmc-${{ inputs.version }}-${{ matrix.target }}
+          path: |
+            dist/fmc-${{ inputs.version }}-${{ matrix.target }}.tar.gz
+            dist/fmc-${{ inputs.version }}-${{ matrix.target }}.tar.gz.sha256
+            dist/fmc-${{ inputs.version }}-${{ matrix.target }}.deb
+            dist/fmc-${{ inputs.version }}-${{ matrix.target }}.rpm
+            dist/packages-${{ matrix.target }}.sha256
+          if-no-files-found: ignore

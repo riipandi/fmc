@@ -207,7 +207,7 @@ pub fn debug_open(m: &mut Model, ui: &Ui) {
     let dialog = match std::env::var("FMC_OVERLAY").as_deref() {
         Ok("confirm") => Dialog::new(
             "Move to Trash?",
-            "Hermione Granger's essay on house-elves goes to the Trash. Finder's Put Back restores it.",
+            &format!("Hermione Granger's essay on house-elves goes to the Trash. {}", fmc::settings::RESTORE_ONE),
             false,
             &["Cancel", "Delete"],
             0,

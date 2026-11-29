@@ -1,0 +1,115 @@
+name: Canary
+
+# A push to main that changes shipped code builds every archive and publishes a pre-release `vX.Y.Z-canary.N`: X.Y.Z
+# is the next minor after Cargo.toml's version, and N is this run's number. Its notes are the [Unreleased] section. The
+# newest five canaries are kept. Canaries publish from main only; a manual run builds and never publishes.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "vendor/**"
+      - ".cargo/**"
+      - "scripts/**"
+      - "build.rs"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - "rustfmt.toml"
+      - "justfile"
+      - "deny.toml"
+      - "about.toml"
+      - "about.hbs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: canary
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Compute the canary version and its notes
+        id: version
+        run: |
+          crate=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+          major=${crate%%.*}
+          rest=${crate#*.}
+          minor=${rest%%.*}
+          version="${major}.$((minor + 1)).0-canary.${GITHUB_RUN_NUMBER}"
+          awk '
+            $0 == "## [Unreleased]" { on = 1; next }
+            on && /^## \[/ { exit }
+            on && /^\[[^]]+\]: / { exit }
+            on { print }
+          ' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then
+            echo "Canary build of $GITHUB_SHA. The [Unreleased] section of the changelog is empty." > "$RUNNER_TEMP/notes.md"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/notes.md
+          if-no-files-found: error
+
+  build:
+    needs: version
+    uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+
+  # Publishes only from a push to main. The tag is created on the commit that was built.
+  publish:
+    needs: [version, build]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: fmc-*
+          path: dist
+          merge-multiple: true
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/notes
+
+      - name: Publish the canary
+        run: |
+          gh release create "v$VERSION" dist/*.tar.gz dist/*.tar.gz.sha256 \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --prerelease \
+            --title "fmc $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes/notes.md"
+
+      # Keeps the newest five canaries by run number, and deletes the rest with their tags.
+      - name: Prune the older canaries
+        run: |
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 200 --json tagName,isPrerelease \
+            --jq '.[] | select(.isPrerelease) | .tagName | select(test("-canary[.][0-9]+$"))' \
+            | awk -F'-canary[.]' '{print $2, $0}' | sort -rn | tail -n +6 | cut -d' ' -f2- \
+            | while read -r tag; do
+                echo "Deleting $tag"
+                gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes
+              done
