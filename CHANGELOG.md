@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.1] - 2026-11-30
+
+The folder table's header rule and details fit the panel, the context menus set their copy items apart, the folder table and the sidebar shade the row under the pointer, and the status bar's first cell shows and hides the sidebar.
+
 ### Changed
 
 - The folder table's rule under the header runs from the panel's left edge to its right edge, as the reader header's hairline does. Only the header text keeps its inset. A table that scrolls has its thumb in the last cell, which the rule stops before.
@@ -349,7 +353,8 @@ These differ from Scouter v0.3.4, which a Scouter user will notice. `docs/parity
 - The changes screen opens on one file's diff. `a` stacks all files.
 - `?` shows the key list in the reader, not as a card over the panes.
 
-[Unreleased]: https://github.com/riipandi/fmc/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/riipandi/fmc/compare/v0.19.1...HEAD
+[0.19.1]: https://github.com/riipandi/fmc/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/riipandi/fmc/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/riipandi/fmc/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/riipandi/fmc/compare/v0.16.0...v0.17.0
