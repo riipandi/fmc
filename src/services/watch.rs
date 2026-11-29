@@ -122,10 +122,10 @@ pub fn register(proxy: &AppProxy, watch: Watch, wanted: Vec<(PathBuf, bool)>) {
     spawn(proxy, move || Event::Registered { result: watch.sync(&wanted) });
 }
 
-/// The git directory of the repository that holds `root`, asked on a worker and answered as `Event::Repository`. Since
-/// v0.16.0.
+/// The git directories of the repository that holds `root`, asked on a worker and answered as `Event::Repository`.
+/// Since v0.16.0.
 pub fn repository(proxy: &AppProxy, root: PathBuf) {
-    spawn(proxy, move || Event::Repository { dir: git::git_dir(&root), root });
+    spawn(proxy, move || Event::Repository { dirs: git::git_dirs(&root), root });
 }
 
 /// Whether `path` is an index copy's folder: a read makes one in the temp folder and removes it, so the watch must not

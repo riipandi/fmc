@@ -1,12 +1,14 @@
-//! File events: the watches follow the expanded folders, the open document's folder, and the repository's `.git`, and
-//! an event refreshes what it names. Where no watcher runs, the browse poll does the refresh instead (`app/poll.rs`).
+//! File events: the watches follow the expanded folders, the shown folder, the open document's folder, and the
+//! repository's git directories, and an event refreshes what it names. Where no watcher runs, the browse poll does the
+//! refresh instead (`app/poll.rs`).
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use super::poll::{self, Chain, Tick};
-use super::{Model, gutter};
+use super::{Model, folder, gutter};
 use crate::services;
+use crate::services::git::GitDirs;
 use crate::ui::footer::Message;
 
 /// Starts the watcher at launch. A watcher that cannot start leaves the browse poll running. Since v0.16.0.
@@ -50,30 +52,54 @@ pub fn registered(m: &mut Model, result: &Result<(), String>) {
     sync(m);
 }
 
-/// The folders the watches should hold, each with whether it is recursive: the expanded folders, the open document's
-/// folder, and the git directory with its `refs`, which is recursive.
+/// The folders the watches should hold, each with whether it is recursive: the expanded folders, the shown folder, the
+/// open document's folder, and the git directories. A linked worktree's refs and `packed-refs` live in the common
+/// directory, so it is watched as well; the `refs` watch is recursive.
 fn wanted(m: &Model, root: &Path) -> Vec<(PathBuf, bool)> {
     let mut wanted: Vec<(PathBuf, bool)> = m.browser.tree.expanded().into_iter().map(|path| (path, false)).collect();
+    if let Some(shown) = shown_folder(m) {
+        wanted.push((shown, false));
+    }
     if let Some((document, _)) = poll::open_document(m)
         && let Some(folder) = document.parent()
     {
         wanted.push((folder.to_path_buf(), false));
     }
-    if let Some(dir) = git_dir(m, root) {
-        wanted.push((dir.join("refs"), true));
-        wanted.push((dir, false));
+    if let Some(dirs) = git_dirs(m, root) {
+        wanted.push((dirs.common.join("refs"), true));
+        if dirs.common != dirs.dir {
+            wanted.push((dirs.common.clone(), false));
+        }
+        wanted.push((dirs.dir, false));
     }
     wanted
 }
 
-/// The git directory of the repository that holds `root`, once a worker has answered for it.
-fn git_dir(m: &Model, root: &Path) -> Option<PathBuf> {
-    m.repo.as_ref().filter(|(repo, _)| repo.as_path() == root).and_then(|(_, dir)| dir.clone())
+/// The folder the folder table shows, if one is shown.
+fn shown_folder(m: &Model) -> Option<PathBuf> {
+    m.shown.folder().map(|folder| folder.path.clone())
+}
+
+/// The git directories of the repository that holds `root`, once a worker has answered for it.
+fn git_dirs(m: &Model, root: &Path) -> Option<GitDirs> {
+    m.repo.as_ref().filter(|(repo, _)| repo.as_path() == root).and_then(|(_, dirs)| dirs.clone())
+}
+
+/// Whether a file event under a git directory changes what the marks and the branch show: a ref or `packed-refs` in the
+/// common directory, which a linked worktree shares with the repository, or this worktree's `index` and `HEAD`.
+fn is_git_change(dirs: &GitDirs, path: &Path) -> bool {
+    if path.starts_with(dirs.common.join("refs")) {
+        return true;
+    }
+    let name = path.file_name().and_then(|name| name.to_str());
+    let parent = path.parent();
+    (parent == Some(dirs.common.as_path()) && name == Some("packed-refs"))
+        || (parent == Some(dirs.dir.as_path()) && matches!(name, Some("index" | "HEAD")))
 }
 
 /// A batch of file events (`Event::Watched`). Each path names what to refresh: a folder re-lists and the marks follow;
-/// `.git`'s index, HEAD, or refs refresh the marks and the branch; the open document re-reads. A rescan refreshes all.
-/// Since v0.16.0.
+/// a git change refreshes the marks and the branch; the shown folder's table re-lists; the open document re-reads. A
+/// rescan refreshes all. Since v0.16.0.
 pub fn changed(m: &mut Model, paths: &[PathBuf], rescan: bool) {
     // The browse poll skips the changes screen and a file that is opening, so events do the same; leaving the screen
     // refreshes the tree.
@@ -81,29 +107,34 @@ pub fn changed(m: &mut Model, paths: &[PathBuf], rescan: bool) {
         return;
     }
     let root = m.browser.tree.root().to_path_buf();
-    let git = git_dir(m, &root);
+    let git = git_dirs(m, &root);
     let document = poll::open_document(m);
+    let table = shown_folder(m);
     let mut folders = BTreeSet::new();
-    let (mut git_changed, mut document_changed) = (rescan, rescan);
+    let (mut git_changed, mut document_changed, mut table_changed) = (rescan, rescan, rescan);
     if rescan {
         folders.extend(m.browser.tree.expanded());
     }
     for path in paths {
-        if let Some(dir) = git.as_ref().filter(|dir| path.starts_with(dir)) {
-            let name = path.strip_prefix(dir).unwrap_or(path);
-            git_changed |=
-                path.starts_with(dir.join("refs")) || name == Path::new("index") || name == Path::new("HEAD");
+        if let Some(dirs) = git.as_ref().filter(|dirs| path.starts_with(&dirs.dir) || path.starts_with(&dirs.common)) {
+            git_changed |= is_git_change(dirs, path);
             continue;
         }
-        if let Some(parent) = path.parent().filter(|parent| m.browser.tree.is_expanded(parent)) {
+        let parent = path.parent();
+        if let Some(parent) = parent.filter(|parent| m.browser.tree.is_expanded(parent)) {
             folders.insert(parent.to_path_buf());
         }
+        // A table event names a folder the table no longer shows when the table has moved on, and is dropped.
+        table_changed |= table.as_deref().is_some_and(|shown| parent == Some(shown));
         document_changed |= document.as_ref().is_some_and(|(open, _)| open == path);
     }
-    // A folder's marks come from git too, so a listing of a folder reads git as well.
-    let read_git = git_changed || !folders.is_empty();
+    // A folder's marks come from git too, so a listing of a folder reads git as well, and so does the table's.
+    let read_git = git_changed || !folders.is_empty() || table_changed;
     if !read_git && !document_changed {
         return;
+    }
+    if let Some(shown) = table.filter(|_| table_changed) {
+        folder::list(m, shown);
     }
     let folders: Vec<(PathBuf, Vec<PathBuf>)> = folders
         .into_iter()
@@ -119,11 +150,11 @@ pub fn changed(m: &mut Model, paths: &[PathBuf], rescan: bool) {
     }
 }
 
-/// The git directory of the repository of `root` (`Event::Repository`). An answer for a root the tree has left is
+/// The git directories of the repository of `root` (`Event::Repository`). An answer for a root the tree has left is
 /// dropped. Since v0.16.0.
-pub fn repository(m: &mut Model, root: &Path, dir: Option<PathBuf>) {
+pub fn repository(m: &mut Model, root: &Path, dirs: Option<GitDirs>) {
     if root == m.browser.tree.root() {
-        m.repo = Some((root.to_path_buf(), dir));
+        m.repo = Some((root.to_path_buf(), dirs));
     }
 }
 

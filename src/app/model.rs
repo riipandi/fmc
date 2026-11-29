@@ -106,7 +106,7 @@ pub(super) struct Model {
     pub(super) watch_asked: Vec<(PathBuf, bool)>,
     /// The git directory of a root, as a worker answered for it, and the root the last question was for.
     /// Since v0.16.0.
-    pub(super) repo: Option<(PathBuf, Option<PathBuf>)>,
+    pub(super) repo: Option<(PathBuf, Option<services::git::GitDirs>)>,
     pub(super) repo_asked: Option<PathBuf>,
     /// The last session of a listing; each `d` takes the next.
     pub(super) changes_session: u64,

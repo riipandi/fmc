@@ -119,3 +119,19 @@ fn an_index_copy_folder_in_the_temp_folder_is_not_a_change() {
     assert!(!is_copy(&temp.join("Hogwarts.md")), "a name without the prefix is a change");
     assert!(!is_copy(&temp.join(git::COPY_PREFIX).join("index")), "a file inside a copy is not a copy folder");
 }
+
+#[test]
+fn a_pack_refs_in_a_linked_worktrees_common_directory_is_reported() {
+    let repo = git::tests::initialized();
+    let main = repo.path().canonicalize().unwrap();
+    let parent = tempfile::tempdir().unwrap();
+    let worktree = parent.path().canonicalize().unwrap().join("Gryffindor");
+    git::tests::git(&main, &["worktree", "add", "-q", "-b", "gryffindor", worktree.to_str().unwrap()]);
+    let dirs = git::git_dirs(&worktree).unwrap();
+    assert_ne!(dirs.dir, dirs.common, "a linked worktree has its own git directory");
+    let (watch, rx) = watching();
+    watch.sync(&[(dirs.common.join("refs"), true), (dirs.common.clone(), false)]).unwrap();
+    reported_within(&rx, Duration::from_secs(1));
+    git::tests::git(&main, &["pack-refs", "--all"]);
+    assert!(reported(&rx, Duration::from_secs(5), |path| path.ends_with("packed-refs")), "packed-refs is reported");
+}

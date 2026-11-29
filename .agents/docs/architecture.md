@@ -2225,7 +2225,7 @@ Consequences:
 
 - (positive) A selected folder shows what it holds, and each file's details are one glance away without a key.
 - (positive) A file or a folder selected after it replaces the table, so the reader always shows the selection.
-- (negative) The table shows the folder as it was listed. A change in the folder shows when the folder is selected again: file events refresh the tree, not the table ("Decision: file events replace the browse poll", Consequences).
+- (negative) The table shows the folder as it was listed until a file event in that folder re-lists it ("Decision: the shown folder's table and a linked worktree refresh on file events"); a change the watch does not report shows when the folder is selected again.
 - (negative) `o` and the jump history ignore a folder: `Shown::path` does not name a folder, so a folder table is not a place to jump back to.
 
 Alternatives considered:
@@ -2277,9 +2277,9 @@ Context: the browse poll (`app/poll.rs`, `services/poll.rs`) re-listed every exp
 
 Decision (owner, 2026-11-29; plan-00028 D8):
 
-- The watches (`app/watch.rs` `wanted`) are each expanded folder, non-recursive; the open text document's folder, non-recursive; and, in a repository, `.git` non-recursive (so `index` and `HEAD` show as entries of `.git`) and `.git/refs` recursive. A collapsed folder loses its watch at the next paint. The git directory is the one `git rev-parse --git-dir` names, asked once per root on a worker (`Event::Repository`).
+- The watches (`app/watch.rs` `wanted`) are each expanded folder, non-recursive; the shown folder's table, non-recursive; the open text document's folder, non-recursive; and, in a repository, `.git` non-recursive (so `index` and `HEAD` show as entries of `.git`) and `.git/refs` recursive. A linked worktree adds its common directory's `refs` (recursive) and the directory itself (for `packed-refs`). A collapsed folder loses its watch at the next paint. The git directories are the ones `git rev-parse --git-dir --git-common-dir` names, asked once per root on a worker (`Event::Repository`).
 - The backend is `notify` on the platform's watcher, debounced for 200 ms by `notify-debouncer-mini` (`services/watch.rs` `DEBOUNCE`). A batch of changed paths is one `Event::Watched`.
-- What a batch refreshes (`app/watch.rs` `changed`): a changed entry of an expanded folder re-lists that folder, and the marks follow, since a folder's marks come from git; `.git`'s `index`, `HEAD`, or anything under `refs` refreshes the marks and the branch; the open document is read again with the poll's check. A rescan refreshes all of them. The refresh is the browse refresh (`services/poll.rs` `browse`), one job for the batch.
+- What a batch refreshes (`app/watch.rs` `changed`): a changed entry of an expanded folder re-lists that folder, and the marks follow, since a folder's marks come from git; a changed entry of the shown folder re-lists the table; the git directories' `index`, `HEAD`, `packed-refs`, or anything under `refs` refreshes the marks and the branch; the open document is read again with the poll's check. A rescan refreshes all of them. The refresh is the browse refresh (`services/poll.rs` `browse`), one job for the batch.
 - With no events nothing runs: the timed browse poll does not start while the watcher runs. The theme poll reads no subprocess and stays. The changes screen keeps its own poll; while it shows, or a file is opening, the browse events are dropped as the browse poll skips those states, and leaving the screen refreshes the tree.
 - fmc's own writes (create, rename, paste, trash through `services/write.rs`) are events like any other, and fmc's git reads send none of their own: a read copies the index and never writes the repository's (`services/git.rs` `Repository`), and the copy's temp folder is dropped from the events. A test checks that reads report no change and that a `git add` reports the index.
 
@@ -2288,8 +2288,8 @@ Consequences:
 - (positive) An idle fmc in a repository runs no git. A change shows within one debounce; a file edited from another terminal shows its sign and the tree row (the live run of plan-00028 phase 3).
 - (positive) The paths the watcher reports are the spelling the watch was registered with (`notify` 9, `reported_path`), so the app matches them against the tree without a canonical form.
 - (negative) Linux holds one inotify watch per expanded folder, bounded by `max_user_watches`; past the limit the watcher fails and the poll takes over (the next record). macOS holds one FSEvents stream.
-- (negative) A worktree or submodule names its git directory with `--git-dir`, but a worktree's `refs` live in the common directory, which is not watched; a branch change made in another worktree shows at the next event of this one. A `packed-refs` rewrite is not watched either.
-- (negative) The reader's folder table (`Shown::Folder`) is not one of the watched things (the decision above names the tree), so it does not follow a change until its folder is selected again.
+- (negative) A linked worktree's `refs` and `packed-refs` live in the common directory; they are watched since the record "a linked worktree and the folder table refresh on file events", which adds that directory to the watches.
+- (negative) The reader's folder table is watched while it shows its folder (the record "a linked worktree and the folder table refresh on file events"); a change to a folder that is neither expanded nor shown waits until the folder is selected.
 - (negative) Each new watch is a syscall, and each wanted folder that is not watched yet gets an `is_dir` check (a stat, no read). Both run on a worker, one registration at a time (the record "the watches are registered on a worker").
 
 Measurement (release build, the same method and tree before and after; `plan-00028` phase 3): before (one run), the 20 001-file git tree cost 3.14 s over 30 s and the empty folder 0.93 s, both with the browse poll running; after (two runs), the git tree cost 0.06 s and 0.03 s, and the empty folder 0.01 s and 0.03 s, with nothing changed in the tree, so the window ran no git subprocess (a poll of the old kind spawns about eight per tick). The owner's target was the git tree within 10 % of the empty folder's baseline: 0.06 s is within 10 % of 0.93 s, and the git tree and the empty folder are both within the noise of the 4 s run that is subtracted.
@@ -2343,3 +2343,26 @@ Alternatives considered:
 - A dedicated watcher thread that owns the handle and takes a channel of requests — rejected: the same worker pattern as `services::spawn`, with a thread to keep alive.
 - Keeping the registration on the UI thread and timing it — rejected: `rust.md` forbids it, and a slow filesystem would show as a frozen frame.
 - Registering every wanted folder on each paint, with one job per paint — rejected: a paint runs on each event and each timer, so the jobs would pile up while a registration is still running.
+
+### Decision: a linked worktree and the folder table refresh on file events
+
+Context: two gaps of the file event decisions. The folder table showed its folder as it was listed until the folder was selected again (the record "a selected folder shows its contents as a table in the reader"). A linked worktree keeps its refs and `packed-refs` in the repository's common git directory, which the watch did not hold, so a branch moved from another worktree did not refresh this worktree's marks or branch (the record "file events replace the browse poll"). The coordinator's decisions after phase 3 (plan-00028, open questions 1 and 2, option a) settle both.
+
+Decision (coordinator, 2026-11-29):
+
+- The folder the table shows is watched like an expanded folder, non-recursively (`app/watch.rs` `wanted`). A changed entry of that folder re-lists the table through `folder::list`, on the table's generation guard, and the marks follow from git as the tree's do, so the table's refresh reads git too. A table event that names a folder the table does not show is dropped (`app/watch.rs` `changed`).
+- A listing of the folder the table already shows keeps the row the table was scrolled to (`app/folder.rs` `show`). A new selection still starts at the top.
+- The git directories come from one `git rev-parse --git-dir --git-common-dir` job (`services/git.rs` `git_dirs`, `GitDirs`). In a linked worktree the common directory's `refs` is watched recursively and the directory itself non-recursively, for `packed-refs`. A plain repository has one directory, so nothing is added to its watches.
+- A change of a ref, of `packed-refs` in the common directory, or of this worktree's `index` and `HEAD` refreshes the marks and the branch (`is_git_change`). `packed-refs` of a plain repository counts too, which the watch did not refresh before.
+
+Consequences:
+
+- (positive) A file created or removed in the shown folder shows in the table within one debounce, without selecting the folder again.
+- (positive) A branch moved from another worktree of the same repository refreshes this worktree's marks and branch.
+- (negative) A table re-list costs one listing and one git read per batch, as a tree re-list does.
+
+Alternatives considered:
+
+- Re-listing the table through the browse refresh's folders — rejected: those are the tree's expanded folders, and the shown folder need not be expanded; the table keeps its own generation guard.
+- Watching the whole common directory recursively — rejected: it would include `objects` and `logs`, one watch per object folder; the marks and the branch read only refs.
+- Watching `packed-refs` as a file — not possible with the watcher, which watches folders; git replaces `packed-refs` by a rename, so its folder is the watch (the reason the index's folder is watched in the record above).

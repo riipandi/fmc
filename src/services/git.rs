@@ -314,12 +314,22 @@ pub fn branch(dir: &Path) -> Option<String> {
         .filter(|name| !name.is_empty())
 }
 
-/// The git directory of the repository that holds `dir` (`.git`, or the one a worktree or submodule names), absolute.
-/// `None` outside a repository. The file watch uses it, so it runs no index copy. Since v0.16.0.
-pub fn git_dir(dir: &Path) -> Option<PathBuf> {
-    let output = run(dir, None, &["rev-parse", "--path-format=absolute", "--git-dir"]).ok()?;
-    let text = output.text.trim();
-    (!text.is_empty()).then(|| PathBuf::from(text))
+/// The git directories of the repository that holds `dir`, absolute. `dir` is this worktree's (`.git`, or the one a
+/// worktree or submodule names); `common` is the one a linked worktree shares with the repository, which holds the refs
+/// and `packed-refs`. Both are `.git` in a plain repository. `None` outside a repository. The file watch uses them, so
+/// it runs no index copy. Since v0.16.0.
+#[derive(Clone, Debug)]
+pub struct GitDirs {
+    pub dir: PathBuf,
+    pub common: PathBuf,
+}
+
+/// The git directories of the repository that holds `dir`, from one `rev-parse` (`GitDirs`).
+pub fn git_dirs(dir: &Path) -> Option<GitDirs> {
+    let output = run(dir, None, &["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"]).ok()?;
+    let mut lines = output.text.lines().map(str::trim);
+    let (git, common) = (lines.next()?, lines.next()?);
+    (!git.is_empty() && !common.is_empty()).then(|| GitDirs { dir: PathBuf::from(git), common: PathBuf::from(common) })
 }
 
 /// The signs of the file at `path` against the change base. `Err` outside a repository and on a git

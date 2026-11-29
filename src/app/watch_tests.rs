@@ -209,3 +209,92 @@ fn a_refused_watch_falls_back_to_the_poll_with_one_notice() {
     let text = h.model.borrow().message.as_ref().map(|message| message.text.clone()).unwrap_or_default();
     assert_eq!(text.matches("File events are off").count(), 1, "one notice: {text}");
 }
+
+#[test]
+fn a_file_created_in_the_shown_folder_relists_its_table() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let hogsmeade = root.join("Hogsmeade");
+    fs::create_dir(&hogsmeade).unwrap();
+    let h = harness(&root);
+    {
+        let mut m = h.model.borrow_mut();
+        m.browser.select(&hogsmeade);
+        folder::list(&mut m, hogsmeade.clone());
+    }
+    let shown = h.app.wait_until(Duration::from_secs(5), || h.model.borrow().shown.folder().is_some());
+    assert!(shown, "the folder table is shown");
+    attach(&h);
+    let watched = h.app.wait_until(Duration::from_secs(5), || {
+        let m = h.model.borrow();
+        !m.watch_busy && holds_in(&m, &hogsmeade, false)
+    });
+    assert!(watched, "the shown folder is watched");
+    fs::write(hogsmeade.join("Hedwig.txt"), "Hedwig\n").unwrap();
+    let listed = h.app.wait_until(Duration::from_secs(5), || {
+        let m = h.model.borrow();
+        m.shown.folder().is_some_and(|table| table.rows.iter().any(|row| row.name == "Hedwig.txt"))
+    });
+    assert!(listed, "the table lists the file created in it");
+}
+
+#[test]
+fn a_table_event_relists_only_the_folder_the_table_shows() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let hogsmeade = root.join("Hogsmeade");
+    let gringotts = root.join("Gringotts");
+    fs::create_dir(&hogsmeade).unwrap();
+    fs::create_dir(&gringotts).unwrap();
+    let h = harness(&root);
+    // Events need a watcher to be running; this one never registers a watch, so it only receives the events.
+    h.model.borrow_mut().watch = Some(Watch::with_backend(Box::new(Refusing)));
+    {
+        let mut m = h.model.borrow_mut();
+        m.browser.select(&hogsmeade);
+        folder::list(&mut m, hogsmeade.clone());
+    }
+    let shown = h.app.wait_until(Duration::from_secs(5), || h.model.borrow().shown.folder().is_some());
+    assert!(shown, "the folder table is shown");
+    let before = h.model.borrow().folder_generation;
+    watch::changed(&mut h.model.borrow_mut(), &[gringotts.join("Hedwig.txt")], false);
+    assert_eq!(h.model.borrow().folder_generation, before, "a folder the table does not show is not listed");
+    watch::changed(&mut h.model.borrow_mut(), &[hogsmeade.join("Hedwig.txt")], false);
+    assert_eq!(h.model.borrow().folder_generation, before + 1, "the shown folder's table is listed again");
+}
+
+#[test]
+fn a_branch_moved_in_the_common_directory_refreshes_a_linked_worktrees_marks() {
+    let repo = git::tests::initialized();
+    let main = repo.path().canonicalize().unwrap();
+    fs::write(main.join("Hedwig.txt"), "Hedwig\n").unwrap();
+    git::tests::git(&main, &["add", "Hedwig.txt"]);
+    git::tests::git(&main, &["commit", "-q", "-m", "Hedwig"]);
+    let parent = tempfile::tempdir().unwrap();
+    let worktree = parent.path().canonicalize().unwrap().join("Gryffindor");
+    let path = worktree.to_str().unwrap();
+    git::tests::git(&main, &["worktree", "add", "-q", "-b", "gryffindor", path]);
+    let h = harness(&worktree);
+    attach(&h);
+    let named = h
+        .app
+        .wait_until(Duration::from_secs(5), || h.model.borrow().repo.as_ref().is_some_and(|(_, dirs)| dirs.is_some()));
+    assert!(named, "the linked worktree names its git directories");
+    let common = h.model.borrow().repo.as_ref().and_then(|(_, dirs)| dirs.as_ref().map(|dirs| dirs.common.clone()));
+    let Some(common) = common else { panic!("the linked worktree names its common directory") };
+    assert_eq!(common, main.join(".git"), "the common directory is the repository's");
+    let watched = h.app.wait_until(Duration::from_secs(5), || {
+        let m = h.model.borrow();
+        !m.watch_busy && holds_in(&m, &common.join("refs"), true)
+    });
+    assert!(watched, "the common directory's refs are watched");
+    let marked = |h: &Harness| {
+        let m = h.model.borrow();
+        m.marks.mark("Hedwig.txt", m.palette()).is_some()
+    };
+    assert!(!marked(&h), "the committed file has no mark before the branch moves");
+    // The branch moves from the main worktree: only the common directory changes, and the linked worktree's HEAD
+    // follows it.
+    git::tests::git(&main, &["update-ref", "refs/heads/gryffindor", "HEAD~1"]);
+    assert!(h.app.wait_until(Duration::from_secs(5), || marked(&h)), "the marks follow the moved branch");
+}

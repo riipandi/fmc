@@ -73,14 +73,18 @@ pub fn relist(m: &mut Model) {
     list(m, path);
 }
 
-/// Shows a folder's listing as the table. The reader's notice and search go, as a file's do. Since v0.16.0.
+/// Shows a folder's listing as the table. The reader's notice and search go, as a file's do. A listing of the folder
+/// the table already shows keeps its scroll row, so a file event re-lists the table where it was. Since v0.16.0.
 pub fn show(m: &mut Model, path: &Path, generation: u64, rows: Vec<Row>) {
     m.message = None;
     m.notice = None;
     m.search = None;
     m.restore = None;
     let columns = m.settings.values.folder_columns.clone();
-    m.shown = Shown::Folder(Box::new(Folder::new(path, generation, rows, columns)));
+    let top = m.shown.folder().filter(|folder| folder.path == path).map_or(0, |folder| folder.top);
+    let mut folder = Folder::new(path, generation, rows, columns);
+    folder.top = top;
+    m.shown = Shown::Folder(Box::new(folder));
 }
 
 /// The `items` counts a worker read for the table's rows, as each row's index and count. An answer for another folder or

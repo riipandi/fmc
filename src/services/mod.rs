@@ -180,9 +180,9 @@ pub enum Event {
     /// The watches were registered on a worker (`services/watch.rs` `register`). An error means a watch is not in place,
     /// and the app falls back to the poll. Since v0.16.0.
     Registered { result: Result<(), String> },
-    /// The git directory of the repository that holds `root` (`None` outside one), for the watch of `.git`.
-    /// Since v0.16.0.
-    Repository { root: PathBuf, dir: Option<PathBuf> },
+    /// The git directories of the repository that holds `root` (`None` outside one), for the watch of `.git` and of a
+    /// linked worktree's common directory. Since v0.16.0.
+    Repository { root: PathBuf, dirs: Option<git::GitDirs> },
     /// The changes poll's answer for the listing of `session`: the listing and the stamp of the files the body shows.
     DiffPolled { session: u64, result: Result<(ChangeSet, String), String> },
     /// One item of a run finished (`app/write.rs`): `source` was copied, moved, or trashed as `kind` says. `result` is the
