@@ -1,0 +1,52 @@
+name: Clean up pull request caches
+
+on:
+  pull_request:
+    types: [closed]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Number of the pull request whose merge-ref caches to clean up
+        required: true
+        type: number
+      dry-run:
+        description: List the caches that would be deleted instead of deleting them
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  delete-pr-caches:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number || inputs.pr }}
+      DRY_RUN: ${{ inputs.dry-run == true }}
+    steps:
+      # Only the pull request's merge ref is listed. A branch's caches, main's included, never match, so the trigger
+      # cannot reach them.
+      - name: Delete the caches of the pull request's merge ref
+        run: |
+          case "$PR" in
+            ''|*[!0-9]*) echo "error: '$PR' is not a pull request number" >&2; exit 1 ;;
+          esac
+          ref="refs/pull/$PR/merge"
+          gh cache list --repo "$REPO" --ref "$ref" --limit 500 \
+            --json ref,id,key,sizeInBytes \
+            --jq ".[] | select(.ref == \"$ref\") | [.id, .key, .sizeInBytes] | @tsv" \
+            > "$RUNNER_TEMP/caches.tsv"
+          echo "$(wc -l < "$RUNNER_TEMP/caches.tsv" | tr -d ' ') cache(s) on $ref"
+          while IFS=$'\t' read -r id key bytes; do
+            if [ "$DRY_RUN" = true ]; then
+              echo "would delete $id $key ($bytes bytes)"
+            else
+              echo "deleting $id $key ($bytes bytes)"
+              gh api --method DELETE "repos/$REPO/actions/caches/$id" --silent
+            fi
+          done < "$RUNNER_TEMP/caches.tsv"

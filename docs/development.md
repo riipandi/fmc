@@ -67,6 +67,8 @@ CI runs on every push to `main`, on every pull request, and on demand. It first 
 
 The `ci` job reports one result for the whole run. A manual run, or a push with no earlier commit to compare against, runs every check.
 
+When a pull request closes, `cleanup.yml` deletes the caches its runs saved. To list them for a pull request by hand, run that workflow with the pull request number; it only lists them unless `dry-run` is turned off.
+
 ## Demo repository
 
 The demo repository is a small git repository with every kind of file and change that fmc shows. It has Markdown, code in several languages, an image, a binary file, and staged, unstaged, untracked, deleted, and renamed files. It also has ignored folders, a very large log, a very wide line, text that is not UTF-8, and symbolic links, one of them a loop. Build it with:
