@@ -1,12 +1,12 @@
 ---
-status: awaiting-approval
+status: in-progress
 created: 2026-11-29T17:35:28+07:00
-updated: 2026-11-29T17:35:28+07:00
+updated: 2026-11-29T21:40:12+07:00
 phases:
     - id: 1
       title: The folder listing model and its worker
-      status: pending
-      note: —
+      status: in-progress
+      note: In progress. app/mod.rs was split in its own refactor(app) commit into app/model.rs (the Model state and new_model), app/views.rs (Ui, build, restyle), and app/wiring.rs (pane press, bar drag, repaint and message timers); mod.rs keeps run and paint.
     - id: 2
       title: The folder view in the reader, and folder_columns
       status: pending

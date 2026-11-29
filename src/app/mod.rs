@@ -9,6 +9,7 @@ mod gutter;
 mod hex;
 mod keys;
 mod layout;
+mod model;
 mod mouse;
 mod open;
 mod overlay;
@@ -23,334 +24,41 @@ mod search;
 mod settings;
 mod theme;
 mod tree;
+mod views;
+mod wiring;
 mod write;
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use fmc::diff::{ChangeList, Marks};
-use fmc::explorer::{Browser, Tree};
-use fmc::keys::{Action, Focus, Parser, Screen, State, Step};
+use fmc::keys::{Action, Focus, Parser, Step};
 use fmc::layout::{Page, Tier, tier};
-use fmc::line_edit::Line;
 use fmc::reader::markdown::PARAGRAPH_REFUSED;
 use fmc::reader::position::scroll_label;
 use fmc::reader::rendered_signs::block_marks;
 use fmc::settings::Parsed;
+use fmc::theme::SystemTheme;
 use fmc::theme::catalog::{self, Chosen};
-use fmc::theme::{DARK, Hex, LIGHT, Mode, ModeChoice, Palette, SystemTheme, page_background};
+use model::{Model, Pending, new_model};
 use mouse::wire_mouse;
 use opentui::prelude::*;
+use views::{Ui, build, restyle};
+use wiring::{bar_box, clear_message_later, focus_on_press, repaint_after_layout, wire_bar};
 
 use crate::services::{self, Event};
-use crate::ui::binary::BinaryView;
-use crate::ui::changes::ChangesView;
-use crate::ui::diff::DiffBody;
 use crate::ui::find::{FindBar, PromptLine};
-use crate::ui::footer::{Footer, FooterState, Message, tildify};
-use crate::ui::header::{Badge, BadgeKind, HeaderState, PaneHeader};
-use crate::ui::hex::HexView;
+use crate::ui::footer::{FooterState, Message, tildify};
+use crate::ui::header::{Badge, BadgeKind, HeaderState};
 use crate::ui::hints::{self, Pane, Prompt};
-use crate::ui::markdown::MarkdownView;
-use crate::ui::markdown_signs::SignStrip;
-use crate::ui::picture::Picture;
-use crate::ui::reader::CodeView;
-use crate::ui::scrollbar::ScrollBar;
-use crate::ui::settings::SettingsView;
-use crate::ui::sidebar::Mark;
 use crate::ui::styled::color;
-use crate::ui::tree::{LIST_TOP, TreeView, line_at};
-use crate::ui::viewer::Viewer;
-use crate::ui::{syntax, welcome};
+use crate::ui::syntax;
+use crate::ui::tree::{LIST_TOP, line_at};
 
 /// Screen rows the list does not use: the footer (2), the panel's borders (2), and the header (2). Compact has a one-row
 /// footer, the bottom bar, and the same borders and header.
 const LIST_CHROME_ROWS: usize = 6;
 const COMPACT_CHROME_ROWS: usize = 5;
-
-struct Ui {
-    browser_panel: View,
-    browser_header: PaneHeader,
-    tree: TreeView,
-    changes: ChangesView,
-    find: FindBar,
-    handle: View,
-    mark: Mark,
-    viewer_panel: View,
-    viewer_header: PaneHeader,
-    welcome: welcome::Welcome,
-    /// The viewer body: the welcome, the code view, and the rendered view stacked (one shows at a time), beside the bar.
-    stack: View,
-    viewer: Viewer,
-    /// The changes screen's stacked body, in the same stack as the viewer.
-    diff: DiffBody,
-    reader: CodeView,
-    markdown: MarkdownView,
-    /// The git signs beside the rendered view's blocks, over the viewer's left edge.
-    markdown_signs: SignStrip,
-    picture: Picture,
-    /// The preview of a text hit, in its own view beside the reader while the finder shows.
-    preview: CodeView,
-    preview_viewer: Viewer,
-    /// What the preview shows, as the paint last drew it.
-    preview_at: Option<find::PreviewAt>,
-    binary: BinaryView,
-    hex: HexView,
-    /// Two bars: beside plain text the bar is the thumb's column alone; beside filled content it has two blanks before it.
-    bar: ScrollBar,
-    narrow_bar: ScrollBar,
-    footer: Footer,
-    /// The context menu and the dialog, above the page (`app/overlay.rs`).
-    overlay: overlay::Views,
-    /// The Settings page's rows and its value column, in the content stack (`app/settings.rs`).
-    settings: SettingsView,
-}
-
-/// A reveal in progress: list the folders on the way to `target`, then select it. `expand` also opens the target
-/// (going up keeps the old root open).
-struct Pending {
-    target: PathBuf,
-    expand: bool,
-    /// Read the target once it is revealed (a file on the command line).
-    open: bool,
-}
-
-struct Model {
-    focus: Focus,
-    /// The terminal's mode, from its background (`app/theme.rs`).
-    mode: Mode,
-    background: Option<String>,
-    /// The palettes the settings chose for each mode, and whether `theme_mode` forces one.
-    dark: Palette,
-    light: Palette,
-    choice: ModeChoice,
-    parser: Parser,
-    proxy: AppProxy,
-    /// The image headers the rendered view's boxes read, shared by the workers (`app/picture.rs`).
-    pictures: services::picture::Cache,
-    browser: Browser,
-    marks: Marks,
-    pending: Option<Pending>,
-    shown: reader::Shown,
-    /// A file or folder open is in flight; another open is refused.
-    loading: bool,
-    /// Set when the user chooses to read a file: Enter on it in the list, a pick in the finder or on the changes
-    /// screen, or the file named on the command line. The next file shown takes it and opens with the reader focused,
-    /// since the user chose to read that one; a failed open clears it.
-    focus_reader_on_open: bool,
-    notice: Option<String>,
-    message: Option<Message>,
-    /// Wrapping, kept across files.
-    wrap: bool,
-    /// The places opened, back and forward.
-    jumps: fmc::reader::jump::History,
-    /// The reader's viewport rows, and the row it last painted, for the motions and the jump history.
-    viewport: usize,
-    top: f64,
-    /// The place a jump opens at: applied when that file shows.
-    restore: Option<(PathBuf, usize)>,
-    /// The in-file search, while there is one.
-    search: Option<fmc::reader::search::Search>,
-    /// The `file_associations` table (`settings.json`), and the folder fmc opened: a path pattern matches from it.
-    associations: fmc::reader::associations::Associations,
-    opened: PathBuf,
-    /// The file finder, while it is open.
-    finder: Option<find::Finder>,
-    /// The text hit Enter opened, to show at its line once its file is read.
-    open_at: Option<find::OpenAt>,
-    /// The row the reader scrolls to once its file shows, and the paints left to set it in (`find::OPEN_SCROLL_TRIES`).
-    pending_top: Option<(usize, u8)>,
-    /// The last finder's number; its index worker answers to it.
-    find_session: u64,
-    /// The width the user set with Ctrl+←/→ or a drag; `None` keeps the default.
-    sidebar: Option<i64>,
-    /// Whether the sidebar shows: the 80-column rule and the user's choice (`fmc::layout`).
-    visibility: fmc::layout::Visibility,
-    /// The changes list, kept between visits.
-    change_list: ChangeList,
-    /// The changes screen, while it shows.
-    changes: Option<changes::Changes>,
-    /// The stacked body's scope, view, and context, kept between visits.
-    diff_options: changes::Options,
-    /// The listing in flight, by its session.
-    changes_load: Option<u64>,
-    /// The listing of a reload in flight, by its session (`r`); a reply for it refreshes the open screen.
-    changes_reload: Option<u64>,
-    /// A rebuilt stacked body was at its end: it scrolls to its new end once the frame has measured it.
-    bottom_pending: bool,
-    /// The next polls to schedule, which `poll::schedule` runs after each event.
-    ticks: Vec<poll::Tick>,
-    /// The timers of the browse and changes polls that are waiting to fire, so a new poll interval can cancel them
-    /// (`poll::retime`). Since v0.14.0.
-    browse_timer: Option<opentui::prelude::TimerId>,
-    diff_timer: Option<opentui::prelude::TimerId>,
-    /// When the browse poll in flight started, and the changes poll's, for the back-off.
-    browse_started: Option<std::time::Instant>,
-    diff_started: Option<std::time::Instant>,
-    /// The last session of a listing; each `d` takes the next.
-    changes_session: u64,
-    /// The file the body scrolls to once it is laid out, and the paints left to lay it out.
-    diff_jump: Option<(String, u8)>,
-    /// An edge drag in progress: the pointer's start column and the sidebar's width then.
-    drag: Option<(u16, u16)>,
-    /// Whether moving the list selection previews the file it selects (`p` turns it off; `settings.json` sets the start).
-    auto_preview: bool,
-    /// Counts the list's moves, so a preview is read only for the newest move (`app/preview.rs`).
-    preview_generation: u64,
-    /// How the finder matches names: `find_mode` in `settings.json` sets the start, and `Ctrl+F` flips it for the run.
-    matching: fmc::find::Matching,
-    /// The rows `]` and `[` move the list by, and the lines they scroll the reader by (`settings.json`).
-    sidebar_jump: u32,
-    reader_jump: u32,
-    /// Whether the reader marks git changes in its gutter (`settings.json`), and whether the list's root is a repository:
-    /// the strip shows only when both hold (`app/gutter.rs`).
-    git_gutter: bool,
-    in_repo: bool,
-    /// The branch of the browsed root, from the last browse poll (`None` outside a repository).
-    branch: Option<String>,
-    /// Counts each text shown, so a sign answer finds the showing it was asked for (`app/gutter.rs`).
-    serial: u64,
-    /// The `:` command line while it is open, with its caret (`app/command.rs`).
-    command: Option<Line>,
-    /// The terminal's width at the last paint: the tier reads it (`app/pages.rs`).
-    columns: u16,
-    /// The terminal's height at the last paint: a menu that scrolls sizes its window from it (`app/open.rs`).
-    rows: u16,
-    /// The page stack the compact tier draws.
-    pages: fmc::layout::Pages,
-    /// The open context menu or dialog, which takes every key and click until it closes (`app/overlay.rs`).
-    overlay: Option<fmc::overlay::Overlay>,
-    /// The cell a menu opened from the tree is anchored at.
-    overlay_at: (u16, u16),
-    /// What the open menu or dialog is for (`app/write.rs`); a dialog's task is kept while it reports an error.
-    overlay_task: Option<write::Task>,
-    /// The entries `c` or `x` put on the clipboard (`app/write.rs`); cut rows are drawn muted.
-    clipboard: Option<write::Clip>,
-    /// The run on the worker, while one is going: a second write is refused until it ends.
-    bulk: Option<write::Bulk>,
-    /// The Settings page's values, its page while it is open, and its saves (`app/settings.rs`).
-    settings: settings::Store,
-    /// The remembered UI state's file and its pending write (`app/remember.rs`).
-    saves: remember::Saves,
-}
-
-impl Model {
-    /// The mode in use: the one `theme_mode` forces, or the terminal's.
-    fn effective(&self) -> Mode {
-        match self.choice {
-            ModeChoice::Auto => self.mode,
-            ModeChoice::Dark => Mode::Dark,
-            ModeChoice::Light => Mode::Light,
-        }
-    }
-
-    /// Whether the dark palette is shown: a `<picture>` takes its dark source then (`reader/images.rs` `target_for`).
-    fn dark(&self) -> bool {
-        self.effective() == Mode::Dark
-    }
-
-    fn palette(&self) -> &Palette {
-        match self.effective() {
-            Mode::Dark => &self.dark,
-            Mode::Light => &self.light,
-        }
-    }
-
-    /// The page background: the terminal's tinted, unless a forced mode differs from the terminal's.
-    fn tint(&self) -> Hex {
-        page_background(self.background.as_deref(), self.mode, self.effective(), self.palette().fallback_background)
-    }
-
-    fn key_state(&self) -> State {
-        State {
-            // The changes keys hold while the body shows, and while the list has focus over a key page.
-            screen: if self.changes.is_some() && (self.focus == Focus::List || !self.shown.shows_keys()) {
-                Screen::Changes
-            } else {
-                Screen::Browse
-            },
-            focus: self.focus,
-            reader_ready: self.shown.has_document(),
-            previewing: self.shown.previewing(),
-            // Ctrl+o and Alt+i are left to a prompt: the finder and the search take text.
-            typing: self.finder.is_some()
-                || self.search.as_ref().is_some_and(|search| search.editing)
-                || self.command.is_some(),
-        }
-    }
-}
-
-/// The state a fresh app starts with: the browse root, the startup `pending` reveal, and the empty reader.
-fn new_model(app: &App, root: PathBuf, pending: Option<Pending>) -> Model {
-    Model {
-        focus: Focus::List,
-        mode: Mode::Dark,
-        background: None,
-        dark: DARK,
-        light: LIGHT,
-        choice: ModeChoice::Auto,
-        parser: Parser::default(),
-        proxy: app.proxy(),
-        pictures: Default::default(),
-        browser: Browser::new(Tree::new(root.clone())),
-        marks: Marks::default(),
-        pending,
-        shown: reader::Shown::None,
-        wrap: false,
-        jumps: Default::default(),
-        viewport: 0,
-        top: 0.0,
-        restore: None,
-        search: None,
-        finder: None,
-        open_at: None,
-        pending_top: None,
-        find_session: 0,
-        loading: false,
-        focus_reader_on_open: false,
-        notice: None,
-        message: None,
-        sidebar: None,
-        visibility: Default::default(),
-        drag: None,
-        change_list: ChangeList::default(),
-        changes: None,
-        changes_load: None,
-        changes_reload: None,
-        changes_session: 0,
-        ticks: Vec::new(),
-        browse_timer: None,
-        diff_timer: None,
-        bottom_pending: false,
-        browse_started: None,
-        diff_started: None,
-        diff_options: changes::Options::default(),
-        diff_jump: None,
-        auto_preview: fmc::settings::AUTO_PREVIEW,
-        preview_generation: 0,
-        matching: fmc::settings::FIND_MODE,
-        sidebar_jump: fmc::settings::SIDEBAR_JUMP,
-        reader_jump: fmc::settings::READER_JUMP,
-        git_gutter: fmc::settings::GIT_GUTTER,
-        in_repo: false,
-        branch: None,
-        serial: 0,
-        command: None,
-        columns: app.size().0,
-        rows: app.size().1,
-        pages: Default::default(),
-        overlay: None,
-        overlay_at: (0, 0),
-        overlay_task: None,
-        settings: Default::default(),
-        saves: Default::default(),
-        clipboard: None,
-        bulk: None,
-        associations: Default::default(),
-        opened: root,
-    }
-}
 
 /// Runs the app on `target` until the user quits.
 pub fn run(
@@ -502,202 +210,10 @@ pub fn run(
     result
 }
 
-/// Focuses `pane` on a left press anywhere in `panel`.
-fn focus_on_press(model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>, panel: &View, pane: Focus) {
-    panel.on_mouse({
-        let (model, ui) = (model.clone(), ui.clone());
-        move |cx, event| {
-            if event.kind != MouseEventKind::Down(MouseButton::Left) {
-                return;
-            }
-            let mut m = model.borrow_mut();
-            m.focus = pane;
-            paint(cx.app(), &mut m, &mut ui.borrow_mut());
-        }
-    });
-}
-
-/// Wires a bar's drag (the slider's press, drag, and track click), its wheel, and the press that focuses its pane. A
-/// wheel step scrolls the pane by one row and stops there, as the wheel does over the text.
-fn wire_bar(
-    model: &Rc<RefCell<Model>>,
-    ui: &Rc<RefCell<Ui>>,
-    track: &Slider,
-    pane: Focus,
-    step: fn(&mut Model, &Ui, isize),
-    to: fn(&mut Model, &Ui, usize),
-) {
-    track.on_mouse({
-        let (model, ui) = (model.clone(), ui.clone());
-        move |cx, event| {
-            let mut m = model.borrow_mut();
-            match event.kind {
-                MouseEventKind::Down(MouseButton::Left) => m.focus = pane,
-                MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
-                    let rows = if event.kind == MouseEventKind::ScrollUp { -1 } else { 1 };
-                    step(&mut m, &ui.borrow(), rows);
-                    cx.stop_propagation();
-                }
-                _ => return,
-            }
-            paint(cx.app(), &mut m, &mut ui.borrow_mut());
-        }
-    });
-    track.on_change({
-        let (model, ui) = (model.clone(), ui.clone());
-        move |cx, value| {
-            let mut m = model.borrow_mut();
-            to(&mut m, &ui.borrow(), value.round() as usize);
-            paint(cx.app(), &mut m, &mut ui.borrow_mut());
-        }
-    });
-}
-
-/// The scroll box the reader's bar moves: the preview while the finder shows one, the stacked body on the changes
-/// screen, and the viewer otherwise. Each is the box whose rows the bar's thumb counts.
-fn bar_box(m: &Model, ui: &Ui) -> ScrollBox {
-    let previewing = m.finder.as_ref().and_then(|finder| finder.preview.as_ref()).is_some_and(|p| p.shown.is_some());
-    if previewing {
-        ui.preview_viewer.widget()
-    } else if changes::body_shows(m) {
-        ui.diff.scroller.widget()
-    } else {
-        ui.viewer.widget()
-    }
-}
-
-/// Paints again once the frame has laid out the new text: a rendered Markdown document's rows, which the scrollbar
-/// and the footer count, exist only after that layout. The changes body's blocks are measured the same way, and a
-/// frame can land after the first repaint, so that repaint keeps going until the blocks have their rows.
-fn repaint_after_layout(app: &App, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) {
-    repaint_later(app, model, ui, LAYOUT_TRIES);
-}
-
-/// How many more repaints a changes body may take to be measured after its blocks are built.
-const LAYOUT_TRIES: u8 = 10;
-
-fn repaint_later(app: &App, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>, tries: u8) {
-    let (model, ui) = (model.clone(), ui.clone());
-    app.set_timeout(std::time::Duration::from_millis(20), move |cx| {
-        let (mut m, mut u) = (model.borrow_mut(), ui.borrow_mut());
-        paint(cx.app(), &mut m, &mut u);
-        if m.bottom_pending && u.diff.tops().is_some() {
-            m.bottom_pending = false;
-            u.diff.scroller.scroll_to_bottom();
-        }
-        let unmeasured = changes::body_shows(&m) && !m.change_list.changes().is_empty() && u.diff.tops().is_none();
-        drop((m, u));
-        if tries > 0 && unmeasured {
-            cx.app().request_redraw();
-            repaint_later(cx.app(), &model, &ui, tries - 1);
-        }
-    });
-}
-
-/// Clears the footer's message two seconds on, so a copy's confirmation does not linger. A message that lands in
-/// those two seconds is cleared early by this timer.
-fn clear_message_later(app: &App, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) {
-    let (model, ui) = (model.clone(), ui.clone());
-    app.set_timeout(std::time::Duration::from_secs(2), move |cx| {
-        // A run's status stays until its answer, whatever timer was set before it.
-        if model.borrow().bulk.is_none() {
-            model.borrow_mut().message = None;
-        }
-        paint(cx.app(), &mut model.borrow_mut(), &mut ui.borrow_mut())
-    });
-}
-
 /// The columns the reader's pane takes, which the stacked body fills and `s` measures.
 fn pane_columns(app: &App, m: &Model) -> u32 {
     let columns = app.size().0;
     u32::from(columns.saturating_sub(layout::width(m, columns) + 3))
-}
-
-fn build(app: &App, p: &Palette, dark: bool) -> Ui {
-    let layout = View::new(app).width(Length::percent(100.0)).height(Length::percent(100.0)).column();
-    let panes = View::new(app).width(Length::percent(100.0)).row().grow(1.0).min_height(0);
-    let browser_panel = View::new(app).shrink(0.0).column().border(BorderStyle::Rounded);
-    let browser_header = PaneHeader::new(app);
-    let tree = TreeView::new(app);
-    let changes_list = ChangesView::new(app);
-    let finder_bar = FindBar::new(app);
-    let handle = layout::handle(app);
-    let mark = Mark::new(app);
-    let viewer_panel = View::new(app).grow(1.0).min_width(0).column().border(BorderStyle::Rounded);
-    let viewer_header = PaneHeader::new(app);
-    let welcome = welcome::welcome(app, p);
-    let reader = CodeView::new(app, p);
-    let markdown = MarkdownView::new(app, p, dark);
-    let markdown_signs = SignStrip::new(app);
-    let viewer = Viewer::new(app);
-    let picture = Picture::new(app);
-    let binary = BinaryView::new(app);
-    let hex = HexView::new(app);
-    let preview = CodeView::new(app, p);
-    let preview_viewer = Viewer::new(app);
-    preview_viewer.visible(false);
-    preview_viewer.widget().add(&preview.widget());
-    preview_viewer.gutter().add(&preview.gutter());
-    let diff = DiffBody::new(app);
-    let footer = Footer::new(app);
-    browser_panel.add(&browser_header.root).add(&finder_bar.root).add(&tree.root).add(&changes_list.root);
-    let stack = View::new(app).grow(1.0).min_width(0).min_height(0).column().overflow(Overflow::Hidden);
-    let bar = ScrollBar::new(app, 2);
-    let narrow_bar = ScrollBar::new(app, 0);
-    let body = View::new(app).grow(1.0).min_height(0).row().overflow(Overflow::Hidden);
-    viewer.widget().add(&reader.widget()).add(&markdown.widget()).add(&picture.widget());
-    viewer.gutter().add(&reader.gutter());
-    let settings = SettingsView::new(app);
-    stack.add(&welcome.root).add(&binary.root()).add(&hex.widget()).add(&viewer.view()).add(&preview_viewer.view());
-    stack.add(&diff.root);
-    stack.add(&settings.root);
-    viewer.view().add(&markdown_signs.view());
-    body.add(&stack).add(&narrow_bar.root()).add(&bar.root());
-    viewer_panel.add(&viewer_header.root).add(&body);
-    panes.add(&browser_panel).add(&viewer_panel).add(&handle).add(&mark.root);
-    layout.add(&panes).add(&footer.root);
-    app.root().add(&layout);
-    let overlays = overlay::build_views(app);
-    overlay::mount(app, &overlays);
-    Ui {
-        browser_panel,
-        browser_header,
-        tree,
-        changes: changes_list,
-        find: finder_bar,
-        handle,
-        mark,
-        viewer_panel,
-        viewer_header,
-        welcome,
-        stack,
-        viewer,
-        diff,
-        reader,
-        markdown,
-        markdown_signs,
-        picture,
-        preview,
-        preview_viewer,
-        preview_at: None,
-        binary,
-        hex,
-        bar,
-        narrow_bar,
-        footer,
-        overlay: overlays,
-        settings,
-    }
-}
-
-/// Rebuilds the parts that bake colors in (welcome), then repaints.
-fn restyle(app: &App, m: &mut Model, ui: &mut Ui) {
-    ui.welcome.root.detach();
-    ui.welcome = welcome::welcome(app, m.palette());
-    ui.stack.add(&ui.welcome.root);
-    ui.reader.restyle(m.palette());
-    ui.markdown.restyle(m.palette(), m.dark());
-    paint(app, m, ui);
 }
 
 fn paint(app: &App, m: &mut Model, ui: &mut Ui) {
