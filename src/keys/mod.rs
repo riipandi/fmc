@@ -109,6 +109,10 @@ pub enum Action {
     FilterTable,
     /// `Y` on a sidebar row or a table row: copies the row's name. Since v0.19.0.
     CopyName,
+    /// `Alt+r` on a sidebar row or a table row: renames the marked entries, or the row, in one editor. Since v0.19.0.
+    BulkRename,
+    /// `Alt+a` on a sidebar row or a table row: creates several entries in one editor. Since v0.19.0.
+    BulkCreate,
     /// `,` and a letter in the folder table: orders its rows by a column, reversed for a capital. Since v0.18.0.
     Sort(Sort),
     /// `o` on a tree row or in the reader: opens the row, or the shown file, with the default app.
@@ -203,6 +207,8 @@ pub const KEY_SECTIONS: &[(&str, &[KeyRow])] = &[
             ("A", "new folder"),
             ("r", "rename"),
             ("R", "duplicate the row under a new name"),
+            ("Alt+r", "rename the marked rows, or the row, in one editor"),
+            ("Alt+a", "create several entries in one editor; a trailing / makes a folder"),
             ("c", "copy the marked rows, or the row"),
             ("x", "cut the marked rows, or the row; a paste moves them"),
             ("v", "paste into the folder, or beside the file"),

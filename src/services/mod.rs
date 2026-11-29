@@ -1,5 +1,6 @@
 //! I/O workers. Each one runs off the UI thread and sends an `Event` back through the app's proxy.
 
+pub mod bulk;
 pub mod changes;
 pub mod find;
 pub mod fs;
@@ -208,6 +209,10 @@ pub enum Event {
     FolderProgress { path: PathBuf, generation: u64, count: usize },
     /// The listing for `generation` has run past 150 ms, so the table's summary says it is still reading. Since v0.19.0.
     FolderSlow { path: PathBuf, generation: u64 },
+    /// A rename batch's answer: the changes it was asked to make, and how many it made, or why it stopped. Since v0.19.0.
+    BulkRenamed { changes: Vec<fmc::bulk::Change>, result: Result<usize, String> },
+    /// A create batch's answer for the folder it wrote in: what it made, and what it skipped as taken. Since v0.19.0.
+    BulkCreated { folder: PathBuf, result: Result<bulk::Created, String> },
 }
 
 /// Runs `work` on its own thread, which sends as many events as it likes through `send` (a search reports its

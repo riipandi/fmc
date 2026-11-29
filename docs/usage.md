@@ -116,6 +116,8 @@ The file list creates, renames, copies, moves, and deletes files. Each action wo
 
 - `a` creates a file. A name ending in `/` creates a folder, and `A` creates a folder.
 - `r` renames the row.
+- `Alt+r` renames the marked rows, or the selected row, in one editor with one name per line. Ctrl+s lists each `old → new`, and Enter renames them. A name that is taken, a line that is empty, and a line with a `/` stop the whole batch and say why; the editor keeps your lines. A rename that fails part way is undone.
+- `Alt+a` creates several entries in one editor, one name per line in the folder a new file would go to. A trailing `/` makes a folder. A name that already exists is skipped and listed, and nothing is overwritten.
 - `R` duplicates the row. A name dialog opens with the name a paste would give, such as `sophie-neveu copy.md`. `Return` copies the row into the same folder under the name you type. A copy of a folder keeps its links as links.
 - `c` copies the marked rows, or the selected row when none is marked. `x` cuts them, and `v` pastes them into the selected folder, or beside the selected file. A cut row stays dimmed until you paste it or press `Esc` to drop the cut. The menu's Copy, Cut, and Paste entries say how many rows they take, as in `Copy 3 items`.
 - `D` or `Delete` moves the marked rows, or the selected row, to the Trash. A dialog names them, up to five, then gives the count of the rest. fmc checks every entry before the first one moves. If one was replaced after the dialog opened, the whole delete stops. The dialog selects Cancel, so `Return` keeps the file.
@@ -128,7 +130,7 @@ fmc never overwrites a file. A name that is taken is refused with a notice, and 
 
 A paste runs in the background. The footer says `copying` or `moving` while it runs, and `copying 2 of 5…` for several rows. The rows move one at a time. The first error stops the paste, and the footer says how many rows landed. A second paste waits until the first one finishes.
 
-There is no undo beyond the Trash. `r`, `R`, and `a` work on one row. Copy, cut, paste, and delete work on every marked row.
+There is no undo beyond the Trash. `r`, `R`, and `a` work on one row. `Alt+r` and `Alt+a` work on several, and copy, cut, paste, and delete work on every marked row.
 
 ## Open in other apps
 

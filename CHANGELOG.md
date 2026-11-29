@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `f` in the folder table filters its rows by name as you type, with the finder's matching. Enter keeps the filter, Esc closes the line, and a second Esc clears it.
 - `Alt+v` in the folder table starts a range that unmarks its rows when it ends.
 - `Ctrl+f` and `Ctrl+b` page the folder table and the reader down and up.
+- `Alt+r` renames the marked entries, or the selected one, in one editor with one name per line. Ctrl+s lists each `old → new` for Enter to confirm. A batch that a taken name, an empty line, or a `/` makes impossible changes nothing.
+- `Alt+a` creates several files and folders in one editor, one name per line; a trailing `/` makes a folder, and a name that exists is skipped.
 - `Y` copies the name of the folder table's row, or of the sidebar's selected entry.
 
 ### Removed

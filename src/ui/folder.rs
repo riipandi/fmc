@@ -241,7 +241,9 @@ pub fn dim(lines: &mut [Vec<Piece>], p: &Palette) {
 /// The table's grid: each line's pieces, painted at their cells. Since v0.16.0.
 #[derive(Default)]
 pub struct Grid {
-    lines: Vec<Vec<Piece>>,
+    /// The pieces of each line, painted at their cells. The bulk editor's box draws its lines with the same grid. Since
+    /// v0.19.0.
+    pub lines: Vec<Vec<Piece>>,
 }
 
 impl Component for Grid {

@@ -561,7 +561,7 @@ fn relist_to(m: &mut Model, folder: PathBuf, target: PathBuf) {
     tree::relist_to(m, folder, target);
 }
 
-fn relist_shown(m: &mut Model, folder: PathBuf) {
+pub(super) fn relist_shown(m: &mut Model, folder: PathBuf) {
     folder::relist_if_shown(m, &folder);
     if m.browser.tree.is_expanded(&folder) {
         tree::list(m, folder);
@@ -729,7 +729,7 @@ fn ask(m: &mut Model, ui: &Ui, task: Task, dialog: Dialog, text: &str) {
 
 /// The folder a new entry goes into: the selected folder, the folder of the selected file (as paste does), or the
 /// root when no row is selected.
-fn target_folder(m: &Model, entry: Option<&Entry>) -> PathBuf {
+pub(super) fn target_folder(m: &Model, entry: Option<&Entry>) -> PathBuf {
     let root = m.browser.tree.root();
     match entry {
         Some(entry) if entry.kind == Kind::Directory => entry.path.clone(),

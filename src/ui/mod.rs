@@ -5,6 +5,7 @@ pub mod binary;
 pub mod changes;
 pub mod dialog;
 pub mod diff;
+pub mod editor;
 pub mod find;
 pub mod folder;
 pub mod footer;

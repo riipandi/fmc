@@ -40,6 +40,8 @@ The folder table is the reader's pane while a folder is selected: `Tab` moves to
 | invert the marks of the rows | `^r` |
 | sort by name, size, modified, or extension; a capital reverses it | `,n` `,s` `,m` `,e` |
 | new file, new folder, rename, duplicate | `a` `A` `r` `R` |
+| rename the marked rows, or the row, in one editor | `Alt+r` |
+| create several entries in one editor; a trailing / makes a folder | `Alt+a` |
 | move the marked rows, or the row, to the Trash | `D` `delete` |
 | copy, cut, and paste the marked rows, or the row | `c` `x` `v` |
 | mark the row and move down; clear the marks | `s` `S` |
@@ -286,6 +288,8 @@ The names are fixed; a name that changes is a breaking change to the file. A def
 | `visual_unset` | `alt-v` |
 | `filter_table` | `f` |
 | `copy_name` | `Y` |
+| `bulk_rename` | `alt-r` |
+| `bulk_create` | `alt-a` |
 | `open_default` | `o` |
 | `open_with` | `O` |
 | `open_image` | `enter` |

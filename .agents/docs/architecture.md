@@ -2606,6 +2606,36 @@ Alternatives considered:
 
 Recorded 2026-11-30.
 
+### Decision: several names are renamed or created from one multi-line editor, as a batch
+
+Context: the owner asked (2026-11-30, plan-00031 D5 to D7) for renaming and creating several names at once, as yazi's bulk rename does. yazi opens its list in an editor, shows `old → new` for each change, and asks to continue. The dialogs fmc had were one line, so a list needs its own editor.
+
+Decision (owner, 2026-11-30; plan-00031 D5 to D7):
+
+- One editor serves both: `Alt+r` on the sidebar or the table opens it with the marked entries' names, one per line in path order (the row's name when nothing is marked); `Alt+a` opens it empty. Ctrl+s saves, Esc cancels, and the caret keys, typing, Enter (a new line), and Backspace and Delete edit the lines. The lines and their caret are pure (`lines.rs`); the box is drawn from pieces with line numbers and a caret glyph (`ui/editor.rs`), and it is an overlay like the menu and the dialog, so it takes every key.
+- A rename save plans the lines (`bulk.rs` `rename_plan`) and refuses the whole batch with the reason when the line count differs from the names, a line is empty, a line is not one name (`.`, `..`, a `/`, or a NUL), or two lines name one entry in one folder. Entries in different folders may share a name. A plan with no change says `No name changed.`. A valid plan shows its review: `old → new` for each changed line, and Enter runs it, Esc goes back to the lines.
+- A taken name is refused on the worker, before the first move (`services/bulk.rs` `rename`): a new name held by an entry the batch does not move stops the batch, and nothing moves. The batch moves each changing entry to a temporary name in its folder first, then to its new name, so a swap or a cycle never needs a name another entry still holds. An error part way through undoes the moves made, in reverse. Renames stay in their folders: a `/` is refused, as a single rename refuses it.
+- The marks follow a rename: the old names are unmarked and the new names marked, when the batch succeeded.
+- A create save plans the lines (`create_plan`): a blank line is skipped, a trailing `/` makes a folder, and two lines that name one entry are refused. The entries are created on a worker in the folder a new file would go to; a name that is taken is skipped and listed in the footer, and nothing is overwritten. A create has no review: its names are the lines, and a skip is reported, not refused.
+- The editor's keys are `Alt+r` and `Alt+a` on the sidebar and the table, in the same contexts as the file actions. `Alt+r` and `Alt+a` were free in the key map (`keys/bindings.rs`).
+
+Consequences:
+
+- (positive) Several names change in one step, and a refusal names the line that caused it before anything moves.
+- (positive) A swap or a cycle works, and a batch that fails part way leaves every entry where it began.
+- (negative) A rename of an entry that is open in the reader leaves the reader on the old name until the selection moves, as a single rename does (owner check: whether the reader should follow the new name).
+- (negative) The undo is best effort: an undo that also fails leaves the batch partly applied, and the footer says which step failed. A create that fails part way keeps the entries it made, as a paste does.
+
+Measured: not measured here; a batch's cost is one rename per entry on the worker.
+
+Alternatives considered:
+
+- A dialog per entry — rejected: a rename of five files would ask five times, and the owner asked for one list.
+- OpenTUI's Textarea as the editor — rejected: its focus and keymap would need the same routing the single-line dialog field has, and the lines' rules are easier to test as pure data.
+- Renaming in place without temporary names — rejected: a swap would need one name held twice.
+
+Recorded 2026-11-30.
+
 ### Decision: a canary archive prints its canary version
 
 Context: `canary.yml` names a canary `X.Y.Z-canary.N` (`canary.yml:48-52`), but `build.yml` built the crate at `Cargo.toml`'s version (`build.yml:176-178`), so `fmc-0.14.0-canary.6` printed `fmc 0.13.0`. The version job and the build job run on separate checkouts, so an edit made in the version job never reaches the build.

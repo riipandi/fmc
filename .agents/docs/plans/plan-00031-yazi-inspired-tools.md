@@ -10,11 +10,11 @@ phases:
     - id: 2
       title: Filter the folder table, and the small keys (unset range, paging, copy name)
       status: done
-      note: "Commit: see the phase 2 line in git log (`feat(folder): filter the folder table, unset a range, page, and copy a name`). `just verify` 1237 passed, 2 skipped. Keys checked against bindings.rs: f, Alt+v, Ctrl+b, and Y were free in the table; Ctrl+f gets a no-prompt table row beside the finder's prompt row. Deviation: app/folder.rs passed 800 lines inside this phase's commit, so the filter moved to app/folder/filter.rs in the same commit (the code was new, so no separate refactor commit). Live: 80 and 140 columns, dark and light; filter typing, Enter, Esc, Esc."
+      note: "Commit 777b395. `just verify` 1237 passed, 2 skipped. Keys checked against bindings.rs: f, Alt+v, Ctrl+b, and Y were free in the table; Ctrl+f gets a no-prompt table row beside the finder's prompt row. Deviation: app/folder.rs passed 800 lines inside this phase's commit, so the filter moved to app/folder/filter.rs in the same commit (the code was new, so no separate refactor commit). Live: 80 and 140 columns, dark and light; filter typing, Enter, Esc, Esc."
     - id: 3
       title: A multi-line name editor; bulk rename and bulk create
-      status: pending
-      note: —
+      status: done
+      note: "`just verify` 1270 passed, 2 skipped (new: lines, bulk plans, the batch rename and create in services, the box, the editor flows). Live in a scratch folder under /tmp at 80 columns: five marked files renamed through the review, marks followed, three entries created (a folder and two files), footer `Created 3 entries.`; at 140 columns the review and the `No name changed.` notice; light theme at 80 columns. Keys checked: Alt+r and Alt+a free. Open: a renamed file open in the reader keeps its old name until the selection moves (as a single rename does)."
     - id: 4
       title: Bookmarks and frequent folders
       status: pending

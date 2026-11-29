@@ -250,6 +250,8 @@ pub const ACTION_NAMES: &[(&str, Action)] = &[
     ("visual_unset", VisualUnset),
     ("filter_table", FilterTable),
     ("copy_name", CopyName),
+    ("bulk_rename", BulkRename),
+    ("bulk_create", BulkCreate),
     ("sort_name", Action::Sort(Sort { by: SortBy::Name, desc: false })),
     ("sort_name_desc", Action::Sort(Sort { by: SortBy::Name, desc: true })),
     ("sort_size", Action::Sort(Sort { by: SortBy::Size, desc: false })),
@@ -388,6 +390,8 @@ pub const DEFAULTS: &[(Context, &str, Option<bool>, Action)] = &[
     (Context::Browse, "pagedown", ANY, MovePage(1)),
     (Context::Browse, "pageup", ANY, MovePage(-1)),
     (Context::Browse, "Y", ANY, CopyName),
+    (Context::Browse, "alt-r", ANY, BulkRename),
+    (Context::Browse, "alt-a", ANY, BulkCreate),
     // The folder table: its own keys come before the reader's, so `j` moves the table's row and `h` shows the folder
     // above. A shifted key comes before its plain row, as in the tree.
     (Context::Table, "shift-down", ANY, Scroll(5)),
@@ -431,6 +435,8 @@ pub const DEFAULTS: &[(Context, &str, Option<bool>, Action)] = &[
     (Context::Table, "alt-v", ANY, VisualUnset),
     (Context::Table, "f", ANY, FilterTable),
     (Context::Table, "Y", ANY, CopyName),
+    (Context::Table, "alt-r", ANY, BulkRename),
+    (Context::Table, "alt-a", ANY, BulkCreate),
     (Context::Table, "ctrl-f", NO_PROMPT, Page(1)),
     (Context::Table, "ctrl-b", NO_PROMPT, Page(-1)),
     (Context::Table, ", n", ANY, Action::Sort(Sort { by: SortBy::Name, desc: false })),

@@ -270,6 +270,8 @@ fn every_documented_key_is_bound() {
                     "Ctrl+o" => vec!["^o".into()],
                     "Alt+i" => vec!["M-i".into()],
                     "Alt+v" => vec!["M-v".into()],
+                    "Alt+r" => vec!["M-r".into()],
+                    "Alt+a" => vec!["M-a".into()],
                     "Ctrl+/" => vec!["^/".into()],
                     "Ctrl+." => vec!["^.".into()],
                     "Ctrl+," => vec!["^,".into()],

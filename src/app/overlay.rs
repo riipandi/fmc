@@ -12,6 +12,7 @@ use opentui::prelude::*;
 
 use super::*;
 use crate::ui::dialog::{self, DialogView, Scrim};
+use crate::ui::editor::{self, EditorView};
 use crate::ui::menu::{self, MenuView};
 
 /// The views above the page. The catcher takes the clicks an overlay leaves; the scrim dims the page under a dialog.
@@ -20,6 +21,8 @@ pub struct Views {
     scrim: Custom<Scrim>,
     pub menu: MenuView,
     pub dialog: DialogView,
+    /// The bulk name editor's box (`app/bulk.rs`). Since v0.19.0.
+    pub editor: EditorView,
 }
 
 /// Builds the overlay views above the page. Each is hidden until an overlay opens.
@@ -27,7 +30,7 @@ pub fn build_views(app: &App) -> Views {
     // The catcher and the scrim cover the screen; the menu and the dialog sit above them.
     let catcher = cover(View::new(app).absolute().z_index(i32::MAX - 1).visible(false));
     let scrim = cover(Custom::new(app, Scrim).absolute().z_index(i32::MAX - 1).visible(false));
-    Views { catcher, scrim, menu: MenuView::new(app), dialog: DialogView::new(app) }
+    Views { catcher, scrim, menu: MenuView::new(app), dialog: DialogView::new(app), editor: EditorView::new(app) }
 }
 
 /// Stretches an absolute widget over its parent, from each edge.
@@ -38,7 +41,12 @@ fn cover<W: Widget>(widget: W) -> W {
 
 /// Adds the overlay views to the root, beneath the menu and the dialog in paint order.
 pub fn mount(app: &App, views: &Views) {
-    app.root().add(&views.catcher).add(&views.scrim).add(&views.menu.root).add(&views.dialog.root);
+    app.root()
+        .add(&views.catcher)
+        .add(&views.scrim)
+        .add(&views.menu.root)
+        .add(&views.dialog.root)
+        .add(&views.editor.root);
 }
 
 /// Wires the catcher and the menu's and dialog's buttons to the model. The catcher takes every event: a press outside a
@@ -159,6 +167,8 @@ fn apply(app: &App, m: &mut Model, ui: &Ui, outcome: Outcome) {
             ui.overlay.dialog.field.perform(editor_action(edit));
             clear_error(m);
         }
+        Outcome::Save => super::bulk::save(app, m),
+        Outcome::Confirm => super::bulk::confirm(app, m),
     }
 }
 
@@ -233,9 +243,11 @@ pub fn draw(app: &App, m: &Model, ui: &Ui) {
     let dialog_open = matches!(open, Some(Overlay::Dialog(_)));
     // The Settings page is modal too: the catcher takes its clicks, so the panes beneath it do not act.
     views.catcher.visible(open.is_some() || m.settings.page.is_some());
-    views.scrim.visible(dialog_open);
+    let editor_open = matches!(open, Some(Overlay::Editor(_)));
+    views.scrim.visible(dialog_open || editor_open);
     views.menu.root.visible(matches!(open, Some(Overlay::Menu(_))));
     views.dialog.root.visible(dialog_open);
+    views.editor.visible(editor_open);
     match open {
         Some(Overlay::Menu(menu)) => {
             let rect = menu::frame(menu.window(), m.overlay_at, screen, tier(columns));
@@ -244,6 +256,16 @@ pub fn draw(app: &App, m: &Model, ui: &Ui) {
         Some(Overlay::Dialog(dialog)) => {
             let rect = dialog::frame(screen, tier(columns), &dialog.message, dialog.field);
             views.dialog.show(dialog, rect, p, tint);
+        }
+        Some(Overlay::Editor(editor)) => {
+            let rect = editor::frame(screen, editor);
+            let measure = |text: &str| {
+                app.session()
+                    .context()
+                    .text_width(text, app.width_method())
+                    .map_or(text.chars().count(), |w| w as usize)
+            };
+            views.editor.show(editor, rect, p, tint, &measure);
         }
         None => {}
     }

@@ -170,6 +170,9 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
                 clear_message_later(cx.app(), model, ui);
             }
         }
+        // The bulk editor acts on the sidebar's marks or row, or on the table's, as the file actions do.
+        Action::BulkRename if (m.focus == Focus::List || table) && m.changes.is_none() => bulk::open_rename(&mut m),
+        Action::BulkCreate if (m.focus == Focus::List || table) && m.changes.is_none() => bulk::open_create(&mut m),
         Action::CopyName => {
             if let Some(name) = folder::name_text(&m) {
                 let ok = cx.app().copy_to_clipboard(&name);
