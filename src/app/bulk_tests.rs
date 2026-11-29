@@ -120,8 +120,11 @@ fn alt_r_renames_the_marked_entries_after_a_review_and_the_marks_follow() {
     assert!(screen(&b).contains("key.txt → keys.txt"), "the review shows old to new:\n{}", screen(&b));
     assert!(b.root.join("key.txt").exists(), "nothing is renamed before Enter");
     b.app.press("return");
-    let done = b.app.wait_until(Duration::from_secs(5), || b.root.join("keys.txt").exists());
-    assert!(done, "the rename runs:\n{}", screen(&b));
+    // The file is renamed on the worker before its result moves the marks, so wait for both.
+    let done = b.app.wait_until(Duration::from_secs(5), || {
+        b.root.join("keys.txt").exists() && b.model.borrow().browser.is_marked(&b.root.join("keys.txt"))
+    });
+    assert!(done, "the rename runs and the marks follow:\n{}", screen(&b));
     assert!(!b.root.join("key.txt").exists());
     let m = b.model.borrow();
     assert!(m.browser.is_marked(&b.root.join("keys.txt")), "the new name is marked");
