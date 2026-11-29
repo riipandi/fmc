@@ -1,7 +1,7 @@
 ---
 status: living
 created: 2026-11-26T04:09:25+07:00
-updated: 2026-11-30T00:04:43+07:00
+updated: 2026-11-30T01:10:00+07:00
 
 references: plan-00001-scouter-parity.md, research/dependency-survey.md, research/editor-study.md, research/sqltui-study.md, research/opentui-binding-risk.md
 ---
@@ -36,7 +36,7 @@ One row per entry; the entry's own `status` line carries the evidence. Statuses:
 | RI-18 | Injected highlighting | landed | `1c3857e`, `d619868`, `d68a7e7`; plan-00013 | 2026-11-27 |
 | RI-19 | Multi-select and bulk operations | landed | plan-00014 phases 1 to 4 (`19d119d`, `b669168`, `4c7eac9`, `df88716`); the link refusal (plan-00014 D16) waits for the owner | 2026-11-27 |
 | RI-20 | The Settings page on `Ctrl+,` | landed | plan-00015 phase 3 (`d68af26`), the grouped layout `883577d`; owner checks: `Ctrl+,` in Ghostty and Terminal.app | 2026-11-27 |
-| RI-21 | The heavier and rarer common grammars | landed | plan-00029 phase 4 (`c4ad77f`): Scala, Haskell, OCaml, Objective-C, R, PowerShell, and Groovy | 2026-11-30 |
+| RI-21 | The heavier and rarer common grammars | landed | plan-00029 phase 4 (`c4ad77f`): Scala, Haskell, OCaml, Objective-C, R, PowerShell, and Groovy; shipped in 0.17.0 (tag `v0.17.0`) | 2026-11-30 |
 | RI-22 | Windows | parked | unlock: an owner request, and a Windows native library that links (upstream only compile-checks it) | 2026-11-28 |
 
 ## Rendering
@@ -234,7 +234,7 @@ The owner's grammars highlight their own tokens, but not the code they hold: hee
 
 ### RI-21 — The heavier and rarer common grammars
 
-- status: landed (plan-00029 phase 4, `c4ad77f`; the owner named all seven on 2026-11-29) · updated 2026-11-30
+- status: landed (plan-00029 phase 4, `c4ad77f`; shipped in 0.17.0; the owner named all seven on 2026-11-29) · updated 2026-11-30
 
 plan-00024 highlighted Dockerfiles, build and config files, the git family, and C++, C#, Ruby, PHP, Kotlin, Swift, and Dart. Its research loaded the rest on the locked `tree-sitter` 0.27.2 and measured them (`research/common-grammars.md`, sections 3 and 6): Scala (`tree-sitter-scala` 0.26.14), Haskell (`tree-sitter-haskell` 0.24.1), OCaml (`tree-sitter-ocaml` 0.26.0), Objective-C (`tree-sitter-objc` 3.0.2), R (`tree-sitter-r` 1.3.0), PowerShell (`tree-sitter-powershell` 0.26.6), and Groovy (`dekobon-tree-sitter-groovy` 0.6.0) all load, and together add about 21 MiB to the release binary. Scala, PowerShell, and Objective-C want nvim-treesitter's query (the crates' are thin or use unstyled names).
 
