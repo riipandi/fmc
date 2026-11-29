@@ -18,7 +18,7 @@ fmc was originally ported from [Scouter](https://github.com/indrazm/scouter). It
 
 It runs on macOS (Apple silicon and Intel) and Linux (x86_64 and aarch64).
 
-![fmc browsing its own repository: the file tree beside a Rust source file with syntax colours](assets/screenshots/browse-code.png)
+![fmc browsing its own repository: the file tree with src/main.rs selected, and the file open in the reader with syntax colours](assets/screenshots/browse-code.png)
 
 ## Features
 
