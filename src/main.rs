@@ -45,6 +45,7 @@ fn run() -> Result<(), String> {
     match args::parse(std::env::args_os().skip(1))? {
         Command::Help => println!("{}", args::help_text()),
         Command::Version => println!("{}", args::version_text()),
+        Command::Update { action, force } => services::update::command::run(action, force, &mut std::io::stdout())?,
         Command::Open(path) => {
             if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
                 return Err("Run fmc in an interactive terminal.".into());

@@ -151,6 +151,29 @@ fn every_capture_of_the_copied_queries_has_a_table_entry() {
 }
 
 #[test]
+fn every_capture_of_the_seven_new_queries_has_a_table_entry() {
+    let queries = [
+        ("scala", include_str!("queries/scala/highlights.scm")),
+        ("haskell", include_str!("queries/haskell/highlights.scm")),
+        ("ocaml", include_str!("queries/ocaml/highlights.scm")),
+        ("objc", include_str!("queries/objc/highlights.scm")),
+        ("r", include_str!("queries/r/highlights.scm")),
+        ("powershell", include_str!("queries/powershell/highlights.scm")),
+        ("groovy", include_str!("queries/groovy/highlights.scm")),
+    ];
+    let mut missing = Vec::new();
+    for (filetype, query) in queries {
+        for name in capture_names(query) {
+            if !(name.starts_with('_') || CAPTURE_NAMES.contains(&name.as_str()) || LEFT_PLAIN.contains(&name.as_str()))
+            {
+                missing.push(format!("{filetype}:{name}"));
+            }
+        }
+    }
+    assert!(missing.is_empty(), "captures not in the table: {missing:?}");
+}
+
+#[test]
 fn the_new_queries_capture_only_names_the_palette_styles() {
     let theme = theme(&DARK);
     for (filetype, query) in COPIED.into_iter().filter(|(filetype, _)| STYLED_ONLY.contains(filetype)) {
@@ -224,6 +247,13 @@ fn the_owners_grammars_style_a_token_of_their_sample() {
         ),
         ("swift", "struct Cryptex {\n    let code: String\n}\n", "struct", "keyword"),
         ("dart", "class Train {\n  final String platform;\n}\n", "class", "keyword"),
+        ("scala", "object Hogwarts { def sort(name: String): String = name }\n", "object", "keyword"),
+        ("haskell", "module Hogwarts where\nsort :: String -> String\nsort name = name\n", "module", "keyword"),
+        ("ocaml", "let sort name = name\nlet house = \"Gryffindor\"\n", "let", "keyword"),
+        ("objc", "@interface Hat : NSObject\n@end\n", "@interface", "keyword"),
+        ("r", "owl <- function(name) name\n", "function", "keyword"),
+        ("powershell", "function Get-Owl { param($name) $name }\n", "function", "keyword"),
+        ("groovy", "def house = 'Gryffindor'\n", "def", "keyword"),
     ];
     for (filetype, sample, token, expected) in cases {
         let start = sample.find(token).expect("the sample holds the token");
@@ -266,6 +296,18 @@ fn the_extensions_opentui_lacks_are_highlighted() {
     assert_eq!(language_for(&none, Path::new(""), Path::new("Hogwarts/justfile")), Some("just"));
     assert_eq!(language_for(&none, Path::new(""), Path::new("Hogwarts/Justfile")), Some("just"));
     assert_eq!(language_for(&none, Path::new(""), Path::new("Hogwarts/query.scm")), Some("query"));
+    assert_eq!(language_for(&none, Path::new(""), Path::new("Hogwarts/build.gradle")), Some("groovy"));
+    assert_eq!(language_for(&none, Path::new(""), Path::new("Hogwarts/Jenkinsfile")), Some("groovy"));
+    assert_eq!(language_for(&none, Path::new(""), Path::new("Louvre/build.sbt")), Some("scala"));
+    assert_eq!(language_for(&none, Path::new(""), Path::new("Louvre/Owl.scala")), Some("scala"));
+    assert_eq!(language_for(&none, Path::new(""), Path::new("Diagon/Owl.m")), Some("objc"));
+    assert_eq!(language_for(&none, Path::new(""), Path::new("Diagon/Owl.mm")), Some("objc"));
+    assert_eq!(language_for(&none, Path::new(""), Path::new("Ministry/Setup.psd1")), Some("powershell"));
+    assert_eq!(language_for(&none, Path::new(""), Path::new("Ministry/Owl.ps1")), Some("powershell"));
+    assert_eq!(language_for(&none, Path::new(""), Path::new("Hogwarts/Potter.hs")), Some("haskell"));
+    assert_eq!(language_for(&none, Path::new(""), Path::new("CERN/cipher.ml")), Some("ocaml"));
+    assert_eq!(language_for(&none, Path::new(""), Path::new("CERN/cipher.mli")), Some("ocaml"));
+    assert_eq!(language_for(&none, Path::new(""), Path::new("Hogwarts/owls.R")), Some("r"));
 }
 
 #[test]

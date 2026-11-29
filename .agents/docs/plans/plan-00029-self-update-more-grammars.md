@@ -1,28 +1,28 @@
 ---
-status: awaiting-approval
+status: in-progress
 created: 2026-11-29T17:35:28+07:00
-updated: 2026-11-29T17:35:28+07:00
+updated: 2026-11-30T00:05:17+07:00
 phases:
     - id: 1
       title: Canary builds report their canary version
-      status: pending
-      note: —
+      status: done
+      note: 506b21d
     - id: 2
       title: Release lookup and install-method detection
-      status: pending
-      note: —
+      status: done
+      note: b65350c
     - id: 3
       title: fmc update check, stable, and canary
-      status: pending
-      note: —
+      status: done
+      note: d5be89d
     - id: 4
       title: Scala, Haskell, OCaml, Objective-C, R, PowerShell, and Groovy
-      status: pending
-      note: —
+      status: done
+      note: c4ad77f
     - id: 5
       title: Docs sync, agent docs sync, ledger close, handover
-      status: pending
-      note: —
+      status: done
+      note: committed with this docs commit; the ledger archive waits for phase 6
     - id: 6
       title: Final validation and the 0.17.0 release
       status: pending

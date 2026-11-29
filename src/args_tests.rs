@@ -5,6 +5,25 @@ fn args(list: &[&str]) -> Vec<OsString> {
 }
 
 #[test]
+fn update_is_a_subcommand_only_as_the_first_argument() {
+    assert_eq!(parse(args(&["update"])), Ok(Command::Update { action: Action::Check, force: false }));
+    assert_eq!(
+        parse(args(&["update", "canary", "--force"])),
+        Ok(Command::Update { action: Action::Canary, force: true })
+    );
+    assert_eq!(parse(args(&["update", "stable"])), Ok(Command::Update { action: Action::Stable, force: false }));
+    assert_eq!(parse(args(&["./update"])), Ok(Command::Open(Some("./update".into()))));
+}
+
+#[test]
+fn update_refuses_an_unknown_action_and_a_force_without_an_install() {
+    assert!(parse(args(&["update", "nightly"])).is_err());
+    assert!(parse(args(&["update", "check", "stable"])).is_err());
+    assert!(parse(args(&["update", "stable", "stable"])).is_err());
+    assert!(parse(args(&["update", "--force"])).is_err());
+}
+
+#[test]
 fn help_wins_anywhere_then_version() {
     assert_eq!(parse(args(&["vault", "-h", "map"])), Ok(Command::Help));
     assert_eq!(parse(args(&["--version", "--help"])), Ok(Command::Help));

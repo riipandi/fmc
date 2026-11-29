@@ -61,6 +61,13 @@ pub const HIGHLIGHTED: &[&str] = &[
     "kotlin",
     "swift",
     "dart",
+    "scala",
+    "haskell",
+    "ocaml",
+    "objc",
+    "r",
+    "powershell",
+    "groovy",
 ];
 
 /// Extensions OpenTUI's table does not know, with the filetype fmc highlights them as. `.tf` and `.tfvars` are
@@ -89,6 +96,11 @@ const EXTENSIONS: &[(&str, &str)] = &[
     ("graphqls", "graphql"),
     ("gql", "graphql"),
     ("nix", "nix"),
+    ("gradle", "groovy"),
+    ("sbt", "scala"),
+    ("m", "objc"),
+    ("mm", "objc"),
+    ("psd1", "powershell"),
 ];
 
 /// File names OpenTUI's table does not know: the ignore files other tools copy from git's syntax are gitignore. A
@@ -112,6 +124,7 @@ const NAMES: &[(&str, &str)] = &[
     (".gitconfig", "gitconfig"),
     (".gitmodules", "gitconfig"),
     (".editorconfig", "editorconfig"),
+    ("jenkinsfile", "groovy"),
 ];
 
 /// File-name prefixes, for the names a variant suffix follows: `Dockerfile.dev`, `Containerfile.prod`, `.env.local`.
@@ -143,7 +156,10 @@ mod tests {
 
     #[test]
     fn highlights_the_listed_languages_and_no_others() {
-        assert_eq!(HIGHLIGHTED.len(), 55);
+        assert_eq!(HIGHLIGHTED.len(), 62);
+        assert!(
+            ["scala", "haskell", "ocaml", "objc", "r", "powershell", "groovy"].iter().all(|name| is_highlighted(name))
+        );
         assert!(is_highlighted("rust") && is_highlighted("javascriptreact") && is_highlighted("markdown_inline"));
         assert!(is_highlighted("elixir") && is_highlighted("hcl") && is_highlighted("vim"));
         assert!(!is_highlighted("perl") && !is_highlighted("sshconfig") && !is_highlighted("plain text"));

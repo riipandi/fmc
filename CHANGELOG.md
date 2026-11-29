@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `fmc update` shows the running version, how fmc was installed, and the newest stable and canary releases. `fmc update stable` and `fmc update canary` install one of them where the install allows it: a standalone copy is replaced after its checksum and its version are checked, and a Homebrew, Nix, package, or source install gets the command for its own tool. `--force` allows an install older than the running build. See the Update section of the install guide.
+- Syntax highlighting for Scala, Haskell, OCaml, Objective-C, R, PowerShell, and Groovy, by their extensions (`.scala`, `.sbt`, `.hs`, `.ml`, `.mli`, `.m`, `.mm`, `.R`, `.ps1`, `.psd1`, `.groovy`, `.gradle`) and by the `Jenkinsfile` name. The seven grammars add about 21 MiB to the release binary.
+
+### Fixed
+
+- A canary archive prints its canary version with `--version`. It printed the version of the last stable release before.
+
 ## [0.16.0] - 2026-11-29
 
 A selected folder shows its contents as a table in the reader, with the columns you choose in `settings.json`, and the tree, the git marks, and the open file refresh on file events instead of a two-second poll.
