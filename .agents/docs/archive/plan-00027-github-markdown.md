@@ -1,7 +1,7 @@
 ---
-status: in-progress
+status: done
 created: 2026-11-29T17:35:28+07:00
-updated: 2026-11-29T20:31:26+07:00
+updated: 2026-11-29T21:03:00+07:00
 phases:
     - id: 1
       title: Block styles - code panels, inline code, tables, quotes, links
@@ -24,8 +24,8 @@ phases:
       note: "Docs: docs/markdown.md (every element's look, the limits), docs/index.md, docs/usage.md (pointer), DESIGN.md (the Rendered Markdown section and code-bg), README.md (the Preview Markdown bullet), CHANGELOG.md (Unreleased). Architecture records for D2, D3, D5 to D10 and the coordinator's amendments; rust.md contracts for the panel, the line map, and the decoration. Ledger: index.md rows; handover-00023 (partial); handover-00020 to -00022 archived as done. Commit is recorded in phase 5's note."
     - id: 5
       title: Final validation and the 0.15.0 release
-      status: pending
-      note: —
+      status: done
+      note: "Released as 0.15.0, tag v0.15.0, at https://github.com/riipandi/fmc/releases/tag/v0.15.0. PR #59 merged (42970ea, from feat/github-markdown); release PR #60 merged (df8d98a, the version and changelog; merge d472fbd); `just verify` green on the release branch (1071 tests, licences ok); the release workflow succeeded, and its AUR job pushed nothing because AUR_SSH_KEY is not set. The arm64 archive's sum checks and `fmc --version` prints 0.15.0. Homebrew tap commit 7b992fb (stable 0.15.0). Nix flake PR #61 merged (60881e8, merge 490b029); flake.lock was not refreshed because nix is not installed on the release machine. Docs commit 8bd6279 (phase 4). The live terminal checks on the README and docs/markdown.md are the owner checks in handover-00023, not run in the release."
 ---
 
 ## Render Markdown the way GitHub does — release 0.15.0
