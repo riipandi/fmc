@@ -1,5 +1,5 @@
 ---
-status: partial
+status: done
 created: 2026-11-30T00:05:20+07:00
 plan: plan-00029-self-update-more-grammars
 ---
@@ -51,3 +51,21 @@ Ledger moves: none. `plan-00029` stays live because phase 6 is open; it archives
 - A bash command that names the worktree path is refused by the worktree guard, because the path contains `github`, which contains `git`. Use the relative path from the worktree root, or a symlink in `/tmp` as the live runs did (`/tmp/fmc-live-bin`).
 - The published canary 12 archive prints `fmc 0.16.0`. A standalone copy's `update` refuses it on purpose (nothing changes), so a test of the canary install needs a canary built after `506b21d`.
 - A stray `ln -sf … /dev/null` was run once by mistake while making the samples. It failed (root owns `/dev`) and changed nothing: `/dev/null` is the character device 3,2, checked after.
+
+## Closed with the 0.17.0 release (2026-11-30)
+
+- PR #70 merged as `feb74b6` (its CI was green on the head `271cd75`). Release PR #71 (`chore(release): 0.17.0`) merged as `527bd7f`; it also carries `edcdf17`, the `deny.toml` exception for RUSTSEC-2026-0543 that the owner decided on 2026-11-30 (rules.md, "Dependencies"). `cargo deny check` now passes in full.
+- Tag `v0.17.0` on `527bd7f`; the release workflow run `46289776520` passed, and the release is at <https://github.com/riipandi/fmc/releases/tag/v0.17.0> with all 13 assets.
+- Checked: the arm64 archive's SHA-256 matches its `.sha256`; `fmc --version` prints `fmc 0.17.0`; `fmc update check` runs from the extracted archive and reports the newest stable 0.17.0 and canary `0.18.0-canary.14`.
+- Homebrew tap: `riipandi/homebrew-tap` `e8d3d76` (`fmc 0.17.0`); `brew info riipandi/tap/fmc` shows `stable 0.17.0`.
+- Nix flake: PR #73 (`chore(nix): point the flake at 0.17.0`); the hashes match the tap's formula.
+- AUR: the `aur` job skipped the push, because `AUR_SSH_KEY` is not set.
+
+Still open, for the owner (also in the Owner check of the release report):
+
+1. The standalone self-update check: copy the 0.16.0 archive to a temp directory and run `fmc update stable` there; it should end at 0.17.0. Not run in this session.
+2. `brew upgrade riipandi/tap/fmc` on the owner's Mac (it is 0.16.0 there), then `fmc update check` from that install; not run, because it changes the owner's install.
+3. The canary path after this merge: the next canary's `fmc --version` prints its canary version, and `fmc update canary` from a standalone copy installs it.
+4. The advice text for Nix, `.deb`, `.rpm`, the AUR, and source builds (`services/update/plan.rs`, `advice`).
+5. The Homebrew canary advice, which installs into `~/.local/bin` (`plan.rs`, `advice`).
+6. `AUR_SSH_KEY`, if the AUR package should be pushed by the workflow.

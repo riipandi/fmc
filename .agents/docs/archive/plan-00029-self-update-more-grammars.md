@@ -1,7 +1,7 @@
 ---
-status: in-progress
+status: done
 created: 2026-11-29T17:35:28+07:00
-updated: 2026-11-30T00:05:17+07:00
+updated: 2026-11-30T01:10:00+07:00
 phases:
     - id: 1
       title: Canary builds report their canary version
@@ -25,8 +25,8 @@ phases:
       note: committed with this docs commit; the ledger archive waits for phase 6
     - id: 6
       title: Final validation and the 0.17.0 release
-      status: pending
-      note: —
+      status: done
+      note: tag `v0.17.0` on `527bd7f` (release PR #71); the standalone update and the Homebrew check are owner checks, see handover-00025—
 ---
 
 ## Update fmc from the command line, and highlight seven more languages — release 0.17.0
@@ -110,6 +110,8 @@ Commit: `docs: fmc update and seven more languages`
 #### Phase 6 — Final validation and the 0.17.0 release
 
 `just verify`; release 0.17.0; after it is published, `fmc update check` from the Homebrew install shows 0.17.0, and a standalone 0.16.0 copy updates itself to 0.17.0.
+
+Result (2026-11-30): `just verify` and `cargo deny check` green on `release/v0.17.0` (1160 tests); the advisory `RUSTSEC-2026-0543` is accepted in `deny.toml` by the owner's decision; release run `46289776520` passed; the arm64 archive checksum and `fmc --version` (0.17.0) were checked from a fresh download, and `fmc update check` ran. Not run here: the standalone 0.16.0 self-update and the Homebrew install's check, both listed in handover-00025.
 
 ### Test matrix
 
