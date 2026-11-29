@@ -24,7 +24,7 @@ It runs on macOS (Apple silicon and Intel) and Linux (x86_64 and aarch64).
 
 fmc reads first. It changes a file only when you ask, from the file list, and only inside the folder you opened.
 
-- **Browse.** A tree of the folder, with git marks on changed files and folders, icons, and ignored entries dimmed. Dotfiles can be hidden. The tree and the open file refresh about every two seconds, so a change by an editor or an agent shows up without a reload.
+- **Browse.** A tree of the folder, with git marks on changed files and folders, icons, and ignored entries dimmed. Dotfiles can be hidden. The tree, the folder table, and the open file refresh when the files change, so a change by an editor or an agent shows up without a reload. Selecting a folder shows its contents as a table, with the columns you choose.
 - **Read code.** Syntax colours for more than 50 languages and config formats, from Rust and Python to Dockerfile, Nix, and Terraform.
 - **Preview Markdown.** Headings, tables, task lists, code blocks on panels, GitHub alerts, and badges as chips, with YAML or TOML front matter. Mermaid diagrams are drawn as boxes, and local images and image tables as pictures. A terminal without image support shows them as coloured blocks.
 - **Find.** Find a file by name, with substring or fuzzy matching (`Ctrl+F`), or search the text inside files, with a preview of each match.

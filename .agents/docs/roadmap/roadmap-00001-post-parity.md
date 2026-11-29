@@ -1,7 +1,7 @@
 ---
 status: living
 created: 2026-11-26T04:09:25+07:00
-updated: 2026-11-29T17:35:28+07:00
+updated: 2026-11-29T22:49:25+07:00
 
 references: plan-00001-scouter-parity.md, research/dependency-survey.md, research/editor-study.md, research/sqltui-study.md, research/opentui-binding-risk.md
 ---
@@ -23,7 +23,7 @@ One row per entry; the entry's own `status` line carries the evidence. Statuses:
 | RI-5 | SQLite and DuckDB viewer | parked | owner-deferred | 2026-11-26 |
 | RI-6 | Platforms: macOS Intel, Linux x86_64 and aarch64 | landed | plan-00025 phases 1 to 8 (four targets, archives, Homebrew, .deb, .rpm, Nix, AUR, canary builds, install script); Windows is RI-22 | 2026-11-28 |
 | RI-7 | An alternate Vim-style keymap | parked | owner-deferred | 2026-11-26 |
-| RI-8 | Event-based file watching | taken (plan-00028) | plan-00028 phase 3 | 2026-11-29 |
+| RI-8 | Event-based file watching | landed | plan-00028 phases 1 to 4 (`92157fc`, `cd76180`, `b6cee5e`, `d5543c4`, `3f30cc8`, `4051bda`, `6c0188d`, and the docs commit); ships in 0.16.0, not yet cut | 2026-11-29 |
 | RI-9 | Persistent settings | landed | plan-00015 phases 1 to 4 (`3f5673c`, `64c7aea`, `d68af26`): the Settings page writes `settings.json`; plan-00020 phases 1 and 2 (`c95faf0`, `676d439`): the UI state is kept in `meta/state.json`, and the sidebar's visibility is not | 2026-11-28 |
 | RI-10 | Theme catalog | landed | plan-00015 phase 2 (`64c7aea`): 16 bundled themes, the theme mode, `dark_theme`, `light_theme`, and the `themes/` folder | 2026-11-27 |
 | RI-11 | Adaptive layout and a collapsible sidebar | landed | `55f9b45`, plan-00002 | 2026-11-27 |
@@ -119,11 +119,11 @@ The key table and pending-key parser (`architecture.md`) can carry a second keym
 
 ### RI-8 — Event-based file watching
 
-- status: taken (plan-00028 phase 3; the owner asked on 2026-11-29, the toolchain is 1.100, and a 30 s idle run on a 20 000-file git tree cost about 10 % of a core) · updated 2026-11-29
+- status: landed (plan-00028 phases 1 to 4: `92157fc`, `cd76180`, `b6cee5e`, `d5543c4`, `3f30cc8`, `4051bda`, `6c0188d`, and the docs commit; the tree, the folder table, and the git marks refresh on file events, and the poll at `poll_seconds` is the fallback; the measured idle cost on a 20 000-file git tree fell from 3.14 s to 0.06 s over 30 s; `architecture.md`, the file events records; it ships in 0.16.0, which is not yet cut) · updated 2026-11-29
 
-Scouter polls (`research/scouter-inventory.md` §12) and fmc copies it. `notify` 9 would cut idle work but raises the MSRV to 1.91.
+Scouter polls (`research/scouter-inventory.md` §12) and fmc copies it. `notify` 9 cut the idle work, and the toolchain at 1.100 meets its MSRV of 1.91.
 
-**Unlock:** a measured polling cost on a large tree, and the toolchain at 1.91 or later. **First move:** measure CPU per poll tick on a 20 000-file tree.
+**Unlock:** none; landed. **Follow-ups:** plan-00028 phase 5 runs the final validation (the live runs on macOS, the Linux suite in a container) and cuts 0.16.0; the owner's check on a Linux desktop.
 
 ## Settings and themes
 

@@ -3,6 +3,7 @@
 
 use serde_json::{Map, Value, json};
 
+use crate::explorer::folder::Column;
 use crate::find::Matching;
 use crate::reader::associations::{Associations, Language, OpenWith};
 use crate::reader::document::{Limits, MIB};
@@ -57,6 +58,9 @@ pub const MOUSE: bool = true;
 pub const MAX_TEXT_SIZE: u32 = 1;
 /// Seconds between the browse poll's checks, and the base of its back-off. Since v0.14.0.
 pub const POLL_SECONDS: u32 = 2;
+/// The columns a folder's table shows after its name, in order, when `folder_columns` is not set. Since v0.16.0.
+pub const FOLDER_COLUMNS: [Column; 5] =
+    [Column::Git, Column::Size, Column::Modified, Column::Permissions, Column::Owner];
 
 /// The tree's glyphs: `Nerd` draws a Nerd Font icon per row, `Plain` draws folder markers only, for a terminal
 /// without a Nerd Font. Since v0.14.0.
@@ -110,6 +114,8 @@ pub struct Settings {
     pub max_text_size: u32,
     /// Seconds between the browse poll's checks (`poll_seconds`). Since v0.14.0.
     pub poll_seconds: u32,
+    /// The columns after the name in a folder's table, in display order (`folder_columns`). Since v0.16.0.
+    pub folder_columns: Vec<Column>,
     /// An app's name or path that `e` opens the folder with; empty opens the folder in the file manager.
     pub editor: String,
     /// The apps the Open With picker offers for a file, by the pattern that wins for it.
@@ -139,6 +145,7 @@ impl Default for Settings {
             mouse: MOUSE,
             max_text_size: MAX_TEXT_SIZE,
             poll_seconds: POLL_SECONDS,
+            folder_columns: FOLDER_COLUMNS.to_vec(),
             editor: String::new(),
             open_with: OpenWith::default(),
             find_mode: FIND_MODE,
@@ -191,6 +198,7 @@ pub fn parse(text: &str) -> Parsed {
         mouse: boolean(&object, "mouse", MOUSE, notices),
         max_text_size: whole(&object, Row::MaxTextSize, MAX_TEXT_SIZE, notices),
         poll_seconds: whole(&object, Row::PollSeconds, POLL_SECONDS, notices),
+        folder_columns: folder_columns(&object, notices),
         editor: editor(&object, notices),
         open_with: open_with(&object, notices),
         find_mode: finding(&object, notices),
@@ -204,7 +212,7 @@ pub fn parse(text: &str) -> Parsed {
 /// The keys `parse` reads: the Settings page's rows and `file_associations`. Every lookup goes through `field`, which
 /// asserts its key is here, and the schema's properties are tested against this list, so a key cannot be parsed
 /// without a schema property.
-pub const KEYS: [&str; 21] = [
+pub const KEYS: [&str; 22] = [
     "auto_preview",
     "sidebar_jump",
     "reader_jump",
@@ -220,6 +228,7 @@ pub const KEYS: [&str; 21] = [
     "mouse",
     "max_text_size",
     "poll_seconds",
+    "folder_columns",
     "editor",
     "open_with",
     "find_mode",
@@ -318,6 +327,15 @@ pub fn schema() -> String {
         }),
     );
     properties.insert(
+        "folder_columns".into(),
+        json!({
+            "type": "array",
+            "items": { "type": "string", "enum": Column::ALL.map(Column::name) },
+            "default": FOLDER_COLUMNS.map(Column::name),
+            "description": "The columns of a folder's table in the reader, in order, after its name: git, size, modified, permissions, owner, group, kind, or items. Names that do not fit the width are dropped from the end.",
+        }),
+    );
+    properties.insert(
         "editor".into(),
         json!({ "type": "string", "default": "", "description": format!("An app name or path, such as Zed or /Applications/Zed.app, that e opens the folder with. Empty opens the folder in {FILE_MANAGER}.") }),
     );
@@ -409,6 +427,37 @@ fn associations(object: &Map<String, Value>, notices: &mut Vec<String>) -> Assoc
         Some(_) => notices.push("settings.json: file_associations must be an object; no association is used.".into()),
     }
     table
+}
+
+/// `folder_columns`: the columns of a folder's table, in order. An unknown name is skipped with a notice that names
+/// it; `[]` shows the names alone, and a value that is not a list keeps the default. Since v0.16.0.
+fn folder_columns(object: &Map<String, Value>, notices: &mut Vec<String>) -> Vec<Column> {
+    match field(object, "folder_columns") {
+        None => FOLDER_COLUMNS.to_vec(),
+        Some(Value::Array(items)) => items
+            .iter()
+            .filter_map(|item| {
+                let Some(name) = item.as_str() else {
+                    notices.push(
+                        "settings.json: folder_columns holds a value that is not a column name; it is skipped.".into(),
+                    );
+                    return None;
+                };
+                let column = Column::named(name);
+                if column.is_none() {
+                    let notice = format!("settings.json: folder_columns \"{name}\" is not a column; it is skipped.");
+                    notices.push(display_label(&notice));
+                }
+                column
+            })
+            .collect(),
+        Some(_) => {
+            notices.push(
+                "settings.json: folder_columns must be a list of column names; the default columns are used.".into(),
+            );
+            FOLDER_COLUMNS.to_vec()
+        }
+    }
 }
 
 /// `editor`: the app `e` opens the folder with, as `open -a` takes it. Empty, the default, opens the folder in the file

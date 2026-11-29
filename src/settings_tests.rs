@@ -1,6 +1,7 @@
 use serde_json::json;
 
 use super::*;
+use crate::explorer::folder::Column;
 use crate::find::Matching;
 use crate::reader::associations::Language;
 use crate::reader::document::{Limits, MIB};
@@ -373,8 +374,8 @@ fn the_schema_has_a_property_for_each_key_parse_reads_and_for_dollar_schema() {
     expected.sort_unstable();
     assert_eq!(names, expected);
     for key in KEYS {
-        // An empty list is what `hidden_names` takes, so it reads a number for its wrong type.
-        let wrong = if key == "hidden_names" { "1" } else { "[]" };
+        // An empty list is a valid value for the two list keys, so a number is their wrong type.
+        let wrong = if matches!(key, "hidden_names" | "folder_columns") { "1" } else { "[]" };
         let parsed = parse(&format!(r#"{{"{key}": {wrong}}}"#));
         assert_eq!(parsed.notices.len(), 1, "parse reads {key}");
         assert!(parsed.notices[0].contains(key), "{key}: {:?}", parsed.notices);
@@ -700,4 +701,40 @@ fn a_new_number_row_is_typed_and_never_stepped() {
     let typed = settings.with_number(Row::TabWidth, 8);
     assert_eq!(typed.tab_width, 8);
     assert_eq!(typed.diff_context, settings.diff_context, "only the typed row changes");
+}
+
+#[test]
+fn folder_columns_read_their_names_in_the_order_given() {
+    let parsed = parse(r#"{"folder_columns": ["owner", "git", "items"]}"#);
+    assert!(parsed.notices.is_empty(), "{:?}", parsed.notices);
+    assert_eq!(parsed.settings.folder_columns, [Column::Owner, Column::Git, Column::Items]);
+    assert_eq!(parse("{}").settings.folder_columns, FOLDER_COLUMNS, "the default is the five columns");
+}
+
+#[test]
+fn an_unknown_folder_column_is_skipped_with_a_notice_that_names_it() {
+    let parsed = parse(r#"{"folder_columns": ["size", "Hogsmeade", "group"]}"#);
+    assert_eq!(parsed.settings.folder_columns, [Column::Size, Column::Group]);
+    assert_eq!(parsed.notices.len(), 1, "{:?}", parsed.notices);
+    assert_eq!(parsed.notices[0], r#"settings.json: folder_columns "Hogsmeade" is not a column; it is skipped."#);
+    let parsed = parse(r#"{"folder_columns": [3]}"#);
+    assert!(parsed.settings.folder_columns.is_empty());
+    assert!(parsed.notices[0].contains("not a column name"), "{:?}", parsed.notices);
+}
+
+#[test]
+fn an_empty_folder_columns_shows_names_only_and_a_value_that_is_not_a_list_keeps_the_default() {
+    let parsed = parse(r#"{"folder_columns": []}"#);
+    assert!(parsed.settings.folder_columns.is_empty() && parsed.notices.is_empty());
+    let parsed = parse(r#"{"folder_columns": "size"}"#);
+    assert_eq!(parsed.settings.folder_columns, FOLDER_COLUMNS);
+    assert!(parsed.notices[0].contains("folder_columns must be a list of column names"));
+}
+
+#[test]
+fn the_schema_lists_the_folder_column_names_and_their_default() {
+    let schema = schema_value();
+    let property = &schema["properties"]["folder_columns"];
+    assert_eq!(strings(&property["items"]["enum"]), Column::ALL.map(Column::name));
+    assert_eq!(strings(&property["default"]), FOLDER_COLUMNS.map(Column::name));
 }

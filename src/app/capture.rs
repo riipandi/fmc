@@ -156,6 +156,15 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
         {
             hex::motion(&mut m, action)
         }
+        Action::Scroll(_) | Action::Page(_) | Action::HalfPage(_) | Action::Top | Action::Bottom
+            if m.focus == Focus::Reader && m.shown.folder().is_some() && !body =>
+        {
+            folder::motion(&mut m, action)
+        }
+        Action::Jump(step) if m.focus == Focus::Reader && m.shown.folder().is_some() && !body => {
+            let rows = i32::try_from(m.reader_jump).unwrap_or(i32::MAX) * i32::from(step);
+            folder::motion(&mut m, Action::Scroll(rows))
+        }
         Action::Jump(step) if m.focus == Focus::Reader && m.shown.is_hex() && !body => {
             let rows = i32::try_from(m.reader_jump).unwrap_or(i32::MAX) * i32::from(step);
             hex::motion(&mut m, Action::Scroll(rows))

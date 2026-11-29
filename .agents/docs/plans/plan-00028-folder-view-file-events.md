@@ -1,28 +1,28 @@
 ---
-status: awaiting-approval
+status: in-progress
 created: 2026-11-29T17:35:28+07:00
-updated: 2026-11-29T17:35:28+07:00
+updated: 2026-11-29T22:49:25+07:00
 phases:
     - id: 1
       title: The folder listing model and its worker
-      status: pending
-      note: —
+      status: done
+      note: Done. The app/mod.rs split is commit 92157fc (app/model.rs, app/views.rs, app/wiring.rs; mod.rs keeps run and paint). explorer/folder.rs holds the row, the column names, the cell text, the permission string, the local time, the items cap, and the fitting. services/users.rs holds the cached owner and group names and the local offset from libc. services/fs.rs folder_rows lists one folder with one lstat per entry. The row type and the columns leave git out until the marks come in phase 2. A release run of the 10 000-entry listing with formatting measured 46.7 ms.
     - id: 2
       title: The folder view in the reader, and folder_columns
-      status: pending
-      note: —
+      status: done
+      note: Done. Phase 1 is cd76180 and the split is 92157fc. The folder view is reader::Shown::Folder (app/folder.rs), with the table in ui/folder.rs; the listing and counts run on workers with a generation guard, and the counts are cached in services/fs.rs by path, modification time, and dotfiles. folder_columns is read at start (settings.json is read once), so a hand edit applies at the next start. The kind column and link size are provisional, as phase 1 left them. Tests: 8 TestApp tests in app/folder_tests.rs, unit tests for the layout in ui/folder_tests.rs, the settings and worker tests. Live run on the fmc repo at 80 and 140 columns in a new tab, closed afterwards.
     - id: 3
       title: File events replace the browse poll
-      status: pending
-      note: —
+      status: done
+      note: Done. Earlier commits are 92157fc (the app split), cd76180 (phase 1), and b6cee5e (phase 2). The watch is services/watch.rs (notify 9.0.0 with notify-debouncer-mini 0.8.0, a 200 ms debounce) and app/watch.rs (the watches and what each event refreshes); app/poll.rs is the fallback. Measured with the release build over 30 s idle, counting fmc and the git children it reaped: before, the 20 001-file git tree 3.14 s and the empty folder 0.93 s; after, the git tree 0.06 s and 0.03 s (two runs) and the empty folder 0.01 s and 0.03 s. The target holds. The live run edited README.md and created a file from another tab: the sign and the tree row appeared, and a git add moved the row from ? to A. Coordinator decisions after phase 3 (below): the registration moved to a worker in 3f30cc8 (`fix(watch): register watches on a worker`); the folder table and a linked worktree's common directory are watched in the next commit (`feat(watch): refresh the folder table and linked worktrees on events`).
     - id: 4
       title: Docs sync, agent docs sync, ledger close, handover
-      status: pending
-      note: —
+      status: done
+      note: Done. The branch's commits are 92157fc (the app split), cd76180 (phase 1), b6cee5e (phase 2), d5543c4 (phase 3), 3f30cc8 (the registration on a worker), 4051bda (the folder table and linked worktrees on events), and 6c0188d (the skipped registration). The docs commit is `docs: the folder view and file events`. The docs: usage.md (the folder view, the refresh), configuration.md (folder_columns, the Refresh section, poll_seconds), DESIGN.md (the folder table), CHANGELOG.md (Unreleased), README.md (the browse line), architecture.md (the folder view, libc, the file events, the fallback, the worker, the linked worktree, the licence exceptions, the coordinator decisions, and the known limit), roadmap RI-8 landed for 0.16.0, index.md, and handover-00024. The plan is not archived and stays in progress: the owner closes it with the 0.16.0 release.
     - id: 5
       title: Final validation and the 0.16.0 release
       status: pending
-      note: —
+      note: Pending. Its validation runs next: `just verify`, the live runs on macOS (the folder view and the events), and the Linux suite in a container (the inotify path). The 0.16.0 release is not cut by the docs commit; the owner closes the plan with it.
 ---
 
 ## Show a selected folder's contents in the reader, and refresh on file events — release 0.16.0
@@ -53,6 +53,12 @@ Selecting a folder in the sidebar leaves the reader as it was, and fmc re-lists 
 - **D9: fallback.** If the watcher cannot start or reports `MaxFilesWatch`, fmc falls back to today's poll at `poll_seconds` (plan-00026) and says so once in the footer. Events from fmc's own writes are handled like any other.
 - **D10 (owner, 2026-11-29): licence exceptions** in `deny.toml`: `CC0-1.0` for `notify` and `BSL-1.0` for `xxhash-rust` only, as crate-scoped exceptions; `about.toml` accepts both so the notices list them; `rules.md` "Dependencies" records `notify`, `notify-debouncer-mini`, and `libc`.
 - **D11:** new items end their doc comment with `Since v0.16.0.`
+
+### Decisions after phase 3 (coordinator, under the owner's standing go-ahead, 2026-11-29)
+
+- **C1: the watches are registered on a worker.** The `is_dir` checks, the platform's `watch` and `unwatch` calls run through `services::spawn` (`services/watch.rs` `register`), and the answer is `Event::Registered`; the UI thread sends the list and applies the answer. One registration runs at a time (`Model::watch_busy`), and the answer starts the next one when the wanted folders moved. The worker reads the stored request before each watch call, so a folder collapsed while a registration runs is not called; a call already running finishes and unwatches it at once. Its own commit, `fix(watch): register watches on a worker`. Record: `architecture.md`, "the watches are registered on a worker, one registration at a time" (it replaces the deviation record of this release).
+- **C2: the folder table is watched and re-listed.** The folder the table shows is watched, non-recursively, and its table re-lists on its events, as an expanded tree folder does; a table event that names a folder the table no longer shows is dropped. A listing of the same folder keeps its scroll row. Record: `architecture.md`, "a linked worktree and the folder table refresh on file events" (open question 1, option a).
+- **C3: a linked worktree's refs are watched.** In a linked worktree the common git directory's `refs` is watched recursively and the directory non-recursively (for `packed-refs`), found with `git rev-parse --git-common-dir` in the same job as `--git-dir`. A ref, `packed-refs`, `index`, or `HEAD` event refreshes the marks and the branch. Record: the same `architecture.md` record (open question 2, option a).
 
 ### Execution rules
 

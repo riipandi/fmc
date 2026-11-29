@@ -11,6 +11,8 @@ pub mod poll;
 pub mod settings;
 pub mod state;
 pub mod theme;
+pub mod users;
+pub mod watch;
 pub mod window;
 pub mod write;
 
@@ -28,6 +30,7 @@ use std::time::{Duration, Instant};
 
 use fmc::diff::{ChangeSet, FilePatch, Listing, Sign};
 use fmc::explorer::Entry;
+use fmc::explorer::folder::Row;
 use fmc::find::Index;
 use fmc::find::text::Progress;
 use fmc::reader::document::Document;
@@ -158,17 +161,28 @@ pub enum Event {
     /// The patches the body shows for the listing of `session`: all files, or the one selected. A `request` older than
     /// the latest one, or a listing no longer shown, is dropped.
     ChangesPatched { session: u64, request: u64, stamp: String, result: Result<Vec<FilePatch>, String> },
-    /// A browse poll's answer: the fresh listings of the expanded folders that could be
-    /// listed, the marks, the branch (`None` outside a repository), and the check of the open document. `chain` is set
-    /// for a timed poll, which schedules the next.
+    /// A browse refresh's answer: the fresh listings of the folders that could be listed, git's marks and branch when
+    /// the refresh asked for them (`git`), and the check of the open document. `chain` is set for a timed poll, which
+    /// schedules the next.
     BrowsePolled {
         root: PathBuf,
         chain: bool,
         folders: Vec<(PathBuf, Vec<Entry>)>,
-        marks: Result<Option<Listing>, String>,
-        branch: Option<String>,
+        git: Option<poll::Git>,
         document: Option<(PathBuf, fs::Reread)>,
     },
+    /// A batch of file events from the watched folders (`services/watch.rs`), with the paths as the watch names them.
+    /// `rescan` says the watcher lost events, so everything is read again. Since v0.16.0.
+    Watched { paths: Vec<PathBuf>, rescan: bool },
+    /// The watcher reported an error after it started; the app falls back to the poll.
+    /// Since v0.16.0.
+    WatchFailed { message: String },
+    /// The watches were matched on a worker (`services/watch.rs` `register`) to the request `settled` names. An error
+    /// means a watch is not in place, and the app falls back to the poll. Since v0.16.0.
+    Registered { settled: Vec<(PathBuf, bool)>, result: Result<(), String> },
+    /// The git directories of the repository that holds `root` (`None` outside one), for the watch of `.git` and of a
+    /// linked worktree's common directory. Since v0.16.0.
+    Repository { root: PathBuf, dirs: Option<git::GitDirs> },
     /// The changes poll's answer for the listing of `session`: the listing and the stamp of the files the body shows.
     DiffPolled { session: u64, result: Result<(ChangeSet, String), String> },
     /// One item of a run finished (`app/write.rs`): `source` was copied, moved, or trashed as `kind` says. `result` is the
@@ -186,6 +200,10 @@ pub enum Event {
     Block { path: PathBuf, index: u64, result: Result<Vec<u8>, String> },
     /// A hex search's answer: the hit's offset, or none. `search` names the search, so an older one's answer is dropped.
     HexFound { path: PathBuf, search: u64, result: Result<Option<u64>, String> },
+    /// A selected folder's rows for the folder view (`app/folder.rs`), listed for `generation`; an older listing is dropped. Since v0.16.0.
+    FolderRows { path: PathBuf, generation: u64, result: Result<Vec<Row>, String> },
+    /// The `items` counts of rows the folder view shows, as each row's index and count, for the listing of `generation`. Since v0.16.0.
+    FolderCounted { path: PathBuf, generation: u64, counts: Vec<(usize, Option<usize>)> },
 }
 
 /// Runs `work` on its own thread, which sends as many events as it likes through `send` (a search reports its

@@ -8,7 +8,7 @@ use fmc::keys::{Action, Focus};
 use fmc::text::display_label;
 
 use super::poll::{self, Chain, Tick};
-use super::{Model, Pending, Ui, changes, find, gutter, open, preview, reader, remember, write};
+use super::{Model, Pending, Ui, changes, find, folder, gutter, open, preview, reader, remember, watch, write};
 use crate::services::{self, Event, fs};
 use crate::ui::footer::Message;
 
@@ -18,6 +18,7 @@ pub fn toggle_dotfiles(m: &mut Model) {
     let shown = !m.browser.dotfiles();
     m.browser.set_dotfiles(shown);
     find::reindex(m);
+    folder::relist(m);
 }
 
 /// Runs a list key on the selected row.
@@ -73,6 +74,11 @@ pub fn click(m: &mut Model) {
 /// A row in the tree that is a file, not a folder. A row the tree does not know (a finder's flat row) is not a file.
 pub fn is_file(m: &Model, path: &Path) -> bool {
     m.browser.tree.entry(path).is_some_and(|entry| entry.kind != Kind::Directory)
+}
+
+/// A row in the tree that is a folder. A link to a folder is not one: it is listed as a file is. Since v0.16.0.
+pub fn is_folder(m: &Model, path: &Path) -> bool {
+    m.browser.tree.entry(path).is_some_and(|entry| entry.kind == Kind::Directory)
 }
 
 /// `l` and Right: expand a folder; on an expanded folder with children, step into the first one. A file takes no key:
@@ -211,7 +217,7 @@ pub fn apply(m: &mut Model, ui: &Ui, event: &Event) {
             changes::patched(m, *session, *request, stamp.clone(), result.clone())
         }
         Event::DiffPolled { session, result } => changes::polled(m, *session, result.clone()),
-        Event::BrowsePolled { root, chain, folders, marks, branch, document } => {
+        Event::BrowsePolled { root, chain, folders, git, document } => {
             if *chain {
                 let base = poll::interval(&m.settings.values);
                 let elapsed = m.browse_started.take().map_or(base, |started| started.elapsed());
@@ -221,19 +227,25 @@ pub fn apply(m: &mut Model, ui: &Ui, event: &Event) {
                 for (path, entries) in folders {
                     m.browser.refreshed(path, entries.clone());
                 }
-                if let Ok(listing) = marks {
-                    m.in_repo = listing.is_some();
-                    let next = listing.clone().map_or_else(Default::default, Marks::new);
-                    if next != m.marks {
-                        m.marks = next;
+                if let Some(services::poll::Git { marks, branch }) = git {
+                    if let Ok(listing) = marks {
+                        m.in_repo = listing.is_some();
+                        let next = listing.clone().map_or_else(Default::default, Marks::new);
+                        if next != m.marks {
+                            m.marks = next;
+                        }
                     }
+                    m.branch = branch.clone();
                 }
-                m.branch = branch.clone();
             }
             if let Some((path, reread)) = document {
                 reader::reread(m, ui, path, reread.clone());
             }
         }
+        Event::Watched { paths, rescan } => watch::changed(m, paths, *rescan),
+        Event::WatchFailed { message } => watch::fall_back(m, message),
+        Event::Registered { settled, result } => watch::registered(m, settled, result),
+        Event::Repository { root, dirs } => watch::repository(m, root, dirs.clone()),
         Event::Listed { path, result } => match result {
             Ok(entries) => {
                 m.browser.listed(path, entries.clone());
@@ -286,6 +298,8 @@ pub fn apply(m: &mut Model, ui: &Ui, event: &Event) {
         Event::Apps { target, result } => open::listed(m, target, result),
         Event::Block { path, index, result } => super::hex::block(m, path, *index, result),
         Event::HexFound { path, search, result } => super::hex::found(m, path, *search, result),
+        Event::FolderRows { path, generation, result } => preview::folder_read(m, path, *generation, result),
+        Event::FolderCounted { path, generation, counts } => folder::counted(m, path, *generation, counts),
     }
 }
 

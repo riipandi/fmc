@@ -8,6 +8,8 @@ accepted = [
     "BSD-3-Clause",
     "ISC",
     "Zlib",
+    "CC0-1.0",
+    "BSL-1.0",
 ]
 targets = [
     "aarch64-apple-darwin",

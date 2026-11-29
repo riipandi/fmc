@@ -20,13 +20,27 @@ The file list shows the folder as a tree. A changed file carries a git mark: a s
 
 From 60 columns up, the footer shows the focused pane, the browsed root (with `~` for your home folder), and the git branch as `⎇ name`. A detached `HEAD` shows its short hash. In the reader, the footer also shows the file's line count, language, and position. Below 60 columns, the bottom bar lists the keys that work on the current page, and it shows no root or branch.
 
-fmc follows the terminal's background and switches between a dark and a light palette when the background changes. The file list, the open file, and the changes refresh about every two seconds. A change that an editor or an agent makes shows up without a reload.
+fmc follows the terminal's background and switches between a dark and a light palette when the background changes. The file list, the folder table, the git marks, and the open file refresh when the files change: fmc watches the folders it shows, and an idle fmc runs no git. The changes screen checks every `poll_seconds`. A change that an editor or an agent makes shows up without a reload. If fmc cannot watch files, it checks every `poll_seconds` instead, and the footer says so once; [Configuration](configuration.md#refresh) has the details.
 
 ## Preview
 
-With the file list focused, the file it selects shows in the reader after a short pause. Focus stays in the list, so you can move through a folder and read as you go. Selecting a folder leaves the reader as it is.
+With the file list focused, the file it selects shows in the reader after a short pause. Focus stays in the list, so you can move through a folder and read as you go. Selecting a folder shows its contents as a table (see [Folder view](#folder-view)).
 
 `Enter` opens the file and moves focus to the reader. `p` turns the preview on or off. The `auto_preview` setting decides whether it starts on. The preview is off below 60 columns.
+
+## Folder view
+
+Selecting a folder shows its contents in the reader as a table, after the same short pause as a file. The table has a header line and one row for each entry, in the list's order: folders first, then names. The header names the folder and gives its entry count.
+
+The first column is the name, and it is always shown. A name too long for its cells ends in `…`. The columns after it are the ones `folder_columns` in [Configuration](configuration.md) names: by default the git mark, size, modified time, permissions, and owner. `kind` shows a file's lowercase extension, `file` when it has none, `other` for a device, pipe, or socket, `folder` for a folder, or `link → target` for a link. A link's size is the size of the link itself. `items` shows how many entries a subfolder holds, `1000+` past a thousand. A folder's count appears when its row is on screen.
+
+A link to a folder does not show a table: the reader keeps what it showed. Only a real folder does.
+
+The table refreshes when the folder changes on disk. A file created, renamed, or removed in it shows after a short pause, and its git mark follows.
+
+With the reader focused, the scroll keys move the rows, and the bar and the wheel do too. `q` closes the table. `Enter` on a folder still opens or closes it in the list, and the focus stays in the list.
+
+On a narrow pane the table drops columns from the end, so the first columns you chose stay, and the name keeps at least 16 cells.
 
 ## Text
 

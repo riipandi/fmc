@@ -1,17 +1,18 @@
-//! Auto-preview: while the list has the focus, the
-//! file it selects shows in the reader after a short debounce. A preview replaces the document as an open does, but it
-//! neither moves the focus nor records a jump, and a folder selection leaves the reader as it is.
+//! Auto-preview: while the list has the focus, the file or folder it selects shows in the reader after a short debounce.
+//! A preview replaces the document as an open does, but it neither moves the focus nor records a jump. A folder shows
+//! its contents as a table (`app/folder.rs`).
 
 use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
 use std::time::Duration;
 
+use fmc::explorer::folder::Row;
 use fmc::keys::Focus;
 use opentui::prelude::*;
 
 use super::reader;
-use super::{Model, Ui, tree};
+use super::{Model, Ui, folder, tree};
 use crate::services::{self, Event, fs};
 use crate::ui::footer::Message;
 
@@ -27,8 +28,12 @@ pub fn moved(app: &App, model: &Rc<RefCell<Model>>) {
     };
     let model = model.clone();
     app.set_timeout(DEBOUNCE, move |_| {
-        let m = model.borrow();
+        let mut m = model.borrow_mut();
         let Some(path) = due(&m, generation) else { return };
+        if tree::is_folder(&m, &path) {
+            folder::list(&mut m, path);
+            return;
+        }
         let parents = m.browser.tree.ancestors(&path);
         let work = path.clone();
         let settings = m.settings.values.clone();
@@ -39,15 +44,15 @@ pub fn moved(app: &App, model: &Rc<RefCell<Model>>) {
     });
 }
 
-/// The file a preview of `generation` should read now: it is still the newest move, the list still has the focus, the
-/// selection is a file, and the reader does not show it yet.
+/// The entry a preview of `generation` should read now: it is still the newest move, the list still has the focus, the
+/// selection is a file or a folder, and the reader does not show it yet.
 pub(super) fn due(m: &Model, generation: u64) -> Option<std::path::PathBuf> {
     if generation != m.preview_generation || !wanted(m) {
         return None;
     }
     let path = m.browser.selected();
-    let file = tree::is_file(m, path);
-    (file && shown_path(m) != Some(path)).then(|| path.to_path_buf())
+    let previewable = tree::is_file(m, path) || tree::is_folder(m, path);
+    (previewable && shown_path(m) != Some(path)).then(|| path.to_path_buf())
 }
 
 /// Whether a preview may change the reader now: auto-preview is on, the list has the focus, no finder or changes
@@ -57,8 +62,9 @@ fn wanted(m: &Model) -> bool {
     m.auto_preview && m.focus == Focus::List && m.finder.is_none() && m.changes.is_none() && !m.compact()
 }
 
+/// The file or folder the reader shows, which a preview does not read again.
 fn shown_path(m: &Model) -> Option<&Path> {
-    m.shown.path()
+    m.shown.path().or_else(|| m.shown.folder().map(|folder| folder.path.as_path()))
 }
 
 /// A selected file's read arrives: it shows as an open shows it (its views and notices), unless the selection has moved.
@@ -72,6 +78,18 @@ pub fn read(m: &mut Model, ui: &Ui, path: &Path, result: &Result<fs::Opened, Str
         Ok(fs::Opened::Binary { size, refusal }) => reader::show_binary(m, path, *size, *refusal),
         Ok(fs::Opened::Lossy { document, size }) => reader::show_lossy(m, ui, path, document.clone(), *size),
         Ok(fs::Opened::Folder(_)) => {}
+        Err(text) => tree::show_error(m, text),
+    }
+}
+
+/// A selected folder's rows arrive: the table shows them while the listing is the newest one and its folder is still
+/// selected, and the finder and the changes screen are not open. Since v0.16.0.
+pub fn folder_read(m: &mut Model, path: &Path, generation: u64, result: &Result<Vec<Row>, String>) {
+    if generation != m.folder_generation || m.browser.selected() != path || m.finder.is_some() || m.changes.is_some() {
+        return;
+    }
+    match result {
+        Ok(rows) => folder::show(m, path, generation, rows.clone()),
         Err(text) => tree::show_error(m, text),
     }
 }

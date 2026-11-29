@@ -1,8 +1,9 @@
-//! The polls: the browse poll runs for the life of the app, and the changes poll runs while the changes screen shows
-//! its session. A tick starts one job on a worker; the job's answer schedules the next tick, after a back-off of three
-//! times the job's duration.
+//! The polls: the browse poll runs only while file events are off (`app/watch.rs`, the fallback), and the changes poll
+//! runs while the changes screen shows its session. A tick starts one job on a worker; the job's answer schedules the
+//! next tick, after a back-off of three times the job's duration.
 
 use std::cell::RefCell;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -55,13 +56,13 @@ pub fn schedule(app: &App, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) {
 
 /// The poll interval changed on the Settings page: the waiting polls are cancelled, and each chain whose poll is not on
 /// a worker is due now, so the new interval holds at once. A poll on a worker schedules its next tick at the new
-/// interval when it answers. Since v0.14.0.
+/// interval when it answers. The browse chain runs only while it is the fallback. Since v0.14.0.
 pub fn retime(app: &App, m: &mut Model) {
     for timer in [m.browse_timer.take(), m.diff_timer.take()].into_iter().flatten() {
         app.cancel_timer(timer);
     }
     let delay = interval(&m.settings.values);
-    if m.browse_started.is_none() {
+    if m.polling && m.browse_started.is_none() {
         m.ticks.push(Tick { chain: Chain::Browse, delay });
     }
     if let Some(session) = m.changes.as_ref().map(|changes| changes.session)
@@ -92,6 +93,14 @@ fn browse_tick(m: &mut Model) {
     browse_now(m, true);
 }
 
+/// The open text document with its stamp, the one a browse refresh re-reads. Since v0.16.0.
+pub fn open_document(m: &Model) -> Option<(PathBuf, String)> {
+    match &m.shown {
+        reader::Shown::Text { path, stamp: Some(stamp), .. } => Some((path.clone(), stamp.clone())),
+        _ => None,
+    }
+}
+
 /// Starts a browse poll now: the expanded folders, the marks, and the open text document.
 /// `chain` says whether its answer schedules the next timed poll.
 pub fn browse_now(m: &Model, chain: bool) {
@@ -106,11 +115,8 @@ pub fn browse_now(m: &Model, chain: bool) {
             (path, parents)
         })
         .collect();
-    let document = match &m.shown {
-        reader::Shown::Text { path, stamp: Some(stamp), .. } => Some((path.clone(), stamp.clone())),
-        _ => None,
-    };
-    services::poll::browse(&m.proxy, chain, root, folders, document, m.settings.values.clone());
+    let document = open_document(m);
+    services::poll::browse(&m.proxy, chain, root, folders, document, m.settings.values.clone(), true);
     gutter::request(m);
 }
 

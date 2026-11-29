@@ -1,6 +1,6 @@
 # Rules
 
-updated: 2026-11-29T18:59:05+07:00
+updated: 2026-11-29T22:19:45+07:00
 
 The cross-area rules behind `AGENTS.md`. Rust code contracts: `rust.md`. Reasoning and decisions: `architecture.md`. Read the section a change touches before touching it.
 
@@ -178,6 +178,25 @@ Decisions O1 (a) and O2 of `plan-00024-common-grammars.md`: the wave-2 language 
 | `tree-sitter-swift` | `=0.7.4` | default | Swift (`swift`); MIT |
 | `tree-sitter-dart` | `=0.3.0` | default | Dart (`dart`); MIT |
 
+### Approved for plan-00028 phase 1 (owner, 2026-11-29)
+
+Decision D6 of `plan-00028-folder-view-file-events.md`: `libc` becomes a direct dependency for the C library calls the folder view needs. It is already in `Cargo.lock` through `opentui`, so the lock gains no package; fmc's `Cargo.toml` declares it once, and its `unsafe` calls each carry a `SAFETY` comment.
+
+| Crate | Version | Features | For |
+| --- | --- | --- | --- |
+| `libc` | `0.2.191` | default | Owner and group names (`getpwuid_r`, `getgrgid_r`) and the local time offset of a modification time (`localtime_r`), in `src/services/users.rs`; MIT OR Apache-2.0 |
+
+### Approved for plan-00028 phase 3 (owner, 2026-11-29)
+
+Decisions D8 and D10 of `plan-00028-folder-view-file-events.md`: file events replace the browse poll (RI-8). `notify` is the platform's watcher (inotify on Linux, FSEvents on macOS, the default features); `notify-debouncer-mini` batches its events for 200 ms. The lock gains fifteen packages (`notify`, `notify-debouncer-mini`, `notify-types`, `inotify`, `inotify-sys`, `kqueue`, `kqueue-sys`, `mio`, `same-file`, `walkdir`, `wasi`, `winapi-util`, `objc2-core-foundation`, `objc2-core-services`, `xxhash-rust`), and no package changes version. `notify` 9.0.0 needs Rust 1.91, which the pinned toolchain meets.
+
+| Crate | Version | Features | For |
+| --- | --- | --- | --- |
+| `notify` | `9.0.0` | default | The platform's file watcher (`src/services/watch.rs`); CC0-1.0, with a crate-scoped licence exception (`Licenses`) |
+| `notify-debouncer-mini` | `0.8.0` | default | The 200 ms debounce of the watcher's events; MIT OR Apache-2.0 |
+
+`notify` brings `xxhash-rust` 0.8.21, which is BSL-1.0 and takes the second crate-scoped exception.
+
 ### Approved for later (owner, 2026-11-26)
 
 - `serde` (feature `derive`) and `serde_json`: persistent settings and themes (`roadmap-00001-post-parity.md`, RI-9 and RI-10). Not before plan-00001 closes.
@@ -194,6 +213,7 @@ Decisions O1 (a) and O2 of `plan-00024-common-grammars.md`: the wave-2 language 
 - The owner's twelve queries (plan-00006 phase 4) are the grammar crates' own, each with its upstream `LICENSE` beside it: MIT for most, Apache-2.0 for elixir and astro (the `LICENSE` each crate ships), and nvim-treesitter's Apache-2.0 `LICENSE` for hcl, whose query is adapted from nvim-treesitter's. The archives of heex, lua, diff, svelte, vim, and xml ship no `LICENSE`, so theirs come from the upstream repository.
 - The query and JSON5 queries (plan-00018 phase 1) are the crates' own: `queries/query/` is `tree-sitter-tsquery` 0.8.0's (Apache-2.0, with its `LICENSE`; its header names the three changes), and `queries/json5/` is `tree-sitter-json5-orchard` 0.1.1's (MIT, with its `LICENSE`, unchanged).
 - The Lua injections (`queries/lua/injections.scm`, the pattern rules for find, match, gmatch, and gsub) are nvim-treesitter's (Apache-2.0, `runtime/queries/lua/injections.scm` at 04f1788, with its `LICENSE` beside the file as `LICENSE.nvim-treesitter`, since the lua directory's `LICENSE` is the grammar crate's MIT).
+- `notify` (CC0-1.0) and `xxhash-rust` (BSL-1.0, `notify`'s dependency) are allowed by crate-scoped exceptions in `deny.toml` (`[[licenses.exceptions]]`, plan-00028 D10), and `about.toml` accepts both licences so the notices list them. Neither licence is on the global allow list: a third crate under either licence fails the gate.
 - The vendored grammars are `vendor/grammars/{vimdoc,luadoc,luap,just}/`: each has `src/parser.c` (and `scanner.c` for just), `src/tree_sitter/parser.h`, the repository's `LICENSE`, and a `SOURCE` file (the repository URL and the full commit). vimdoc and just are Apache-2.0; luadoc and luap are MIT. just's `Cargo.toml` says MIT, but its repository `LICENSE` file is Apache-2.0, and the `LICENSE` file is the licence. Their highlight queries (`src/ui/syntax/queries/{vimdoc,luadoc,luap,just}/`) carry the same `LICENSE`, and each query's header names the upstream file and each change. `cargo about` cannot see vendored C, so `about.hbs` lists these grammars by hand: the MIT texts in full, and the Apache-2.0 text through the Apache-2.0 entry the crates already produce.
 - The plan-00024 queries (`queries/{dockerfile,make,cmake,ini,properties,proto,nix,scss,vue}/`) are the grammar crates' own, each with its `LICENSE` beside it: the crate's file, or the upstream repository's where the archive ships none (make, properties, scss). `dockerfile/` also keeps `LICENSE-MIT-CamdenCheek`, the licence of the grammar the crate forks. `queries/graphql/` is nvim-treesitter's (`runtime/queries/graphql/highlights.scm` at 04f1788, Apache-2.0, with its `LICENSE`). `queries/vue/injections.scm` is adapted from the crate's (MIT), and `queries/dockerfile/injections.scm` is the crate's with one rule dropped. Each file's header names its source and every change. `queries/{gitignore,gitattributes,gitconfig,editorconfig}/` (plan-00024 phase 2) are the konomanoasa crates' own (MIT, with each crate's `LICENSE`). The plan-00024 phase 3 queries are the crates' own for csharp, ruby (the upstream `LICENSE`: the archive ships none), php, swift, and dart; `queries/kotlin/` is the crate's, which is based on nvim-treesitter's, so it carries both the crate's MIT `LICENSE` and nvim-treesitter's as `LICENSE.nvim-treesitter`; `queries/cpp/` is nvim-treesitter's c and cpp queries at 04f1788 (Apache-2.0, with its `LICENSE`); `queries/php/injections.scm` is adapted from the crate's two injection files (MIT).
 

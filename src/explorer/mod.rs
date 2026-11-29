@@ -2,6 +2,7 @@
 //! sort order. Listing a folder is I/O, so the model takes the listing as values (`services/fs.rs`).
 
 mod browser;
+pub mod folder;
 mod sort;
 mod tree;
 

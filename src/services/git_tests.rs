@@ -14,13 +14,13 @@ use tempfile::TempDir;
 
 use super::*;
 
-fn git(dir: &Path, args: &[&str]) {
+pub(crate) fn git(dir: &Path, args: &[&str]) {
     let status = Command::new("git").arg("-C").arg(dir).args(args).status().unwrap();
     assert!(status.success(), "git {args:?}");
 }
 
 /// A repository with an identity and one commit, which holds `Hogwarts` and nothing else.
-fn initialized() -> TempDir {
+pub(crate) fn initialized() -> TempDir {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     git(root, &["init", "-q"]);

@@ -30,6 +30,9 @@ const RACY_WINDOW: Duration = Duration::from_secs(2);
 /// Plain-text output that fmc parses: no external diff, no textconv filters, no colour, and renames detected.
 const DIFF_OPTIONS: [&str; 4] = ["--no-ext-diff", "--no-textconv", "--no-color", "-M"];
 const NOT_A_REPOSITORY: &str = "Not a git repository.";
+/// The name each index copy's folder starts with, in the temp folder. The file watch skips these events: every read
+/// makes and removes one, and a temp folder that is browsed would otherwise refresh on each read. Since v0.16.0.
+pub const COPY_PREFIX: &str = "fmc-index-";
 
 /// A repository a worker reads. Each git call holds its queue, so calls on one repository never overlap.
 /// Dropping it removes the copy of the index.
@@ -311,6 +314,24 @@ pub fn branch(dir: &Path) -> Option<String> {
         .filter(|name| !name.is_empty())
 }
 
+/// The git directories of the repository that holds `dir`, absolute. `dir` is this worktree's (`.git`, or the one a
+/// worktree or submodule names); `common` is the one a linked worktree shares with the repository, which holds the refs
+/// and `packed-refs`. Both are `.git` in a plain repository. `None` outside a repository. The file watch uses them, so
+/// it runs no index copy. Since v0.16.0.
+#[derive(Clone, Debug)]
+pub struct GitDirs {
+    pub dir: PathBuf,
+    pub common: PathBuf,
+}
+
+/// The git directories of the repository that holds `dir`, from one `rev-parse` (`GitDirs`).
+pub fn git_dirs(dir: &Path) -> Option<GitDirs> {
+    let output = run(dir, None, &["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"]).ok()?;
+    let mut lines = output.text.lines().map(str::trim);
+    let (git, common) = (lines.next()?, lines.next()?);
+    (!git.is_empty() && !common.is_empty()).then(|| GitDirs { dir: PathBuf::from(git), common: PathBuf::from(common) })
+}
+
 /// The signs of the file at `path` against the change base. `Err` outside a repository and on a git
 /// failure; the reader clears its signs then, with no notice.
 pub fn signs(path: &Path, limits: Limits) -> Result<Vec<(u32, Sign)>, String> {
@@ -339,7 +360,7 @@ fn create_copy_dir() -> Result<PathBuf, String> {
     // so a taken name moves on to the next number instead of failing.
     loop {
         let dir = std::env::temp_dir().join(format!(
-            "fmc-index-{}-{}",
+            "{COPY_PREFIX}{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
@@ -451,4 +472,4 @@ fn command(dir: &Path, index: Option<&Path>, args: &[&str]) -> Command {
 
 #[cfg(test)]
 #[path = "git_tests.rs"]
-mod tests;
+pub(crate) mod tests;

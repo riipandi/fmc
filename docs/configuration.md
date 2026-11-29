@@ -13,7 +13,7 @@ fmc reads one optional settings file when it starts. You can edit it by hand, an
 | `auto_preview` | `true` or `false` | `true` | Whether moving through the file list shows each file in the reader. |
 | `sidebar_jump` | whole number, 1 or more | `2` | How many rows `[` and `]` move the file list. |
 | `reader_jump` | whole number, 1 or more | `5` | How many lines `[` and `]` scroll the reader. |
-| `poll_seconds` | whole number, 1 to 60 | `2` | Seconds between checks of the open folder for changes made outside fmc. A check that takes long waits longer before the next one, up to fifteen times this. |
+| `poll_seconds` | whole number, 1 to 60 | `2` | Seconds between checks for changes made outside fmc, when fmc cannot watch files and on the changes screen. The tree, the folder table, the git marks, and the open file follow file events instead (see [Refresh](#refresh)). A check that takes long waits longer before the next one, up to fifteen times this. |
 | `tab_width` | whole number, 1 to 8 | `4` | How many spaces a tab takes in the text reader. |
 | `images` | `true` or `false` | `true` | Whether the rendered Markdown view draws the pictures in its image boxes. Off, a box keeps its name and its rows, without the picture. |
 | `code_language` | `true` or `false` | `false` | Whether a highlighted code block in the rendered Markdown view names its language in the top-right corner of its panel. Off, the panel has no label. |
@@ -24,6 +24,7 @@ fmc reads one optional settings file when it starts. You can edit it by hand, an
 | `hidden_names` | list of names | `[]` | Names the file list hides in every folder, such as `.Trash`, on top of the names fmc always hides (`.git`, `.DS_Store`, and a few more). Read at start: the Settings page does not edit it. |
 | `mouse` | `true` or `false` | `true` | Whether fmc turns on mouse tracking. Read at start, so a change applies the next time fmc starts. |
 | `git_gutter` | `true` or `false` | `true` | Whether the reader marks the lines that differ from `HEAD` in a file inside a git repository. The marks appear in a strip left of the line numbers, and beside the changed blocks of the rendered Markdown view. |
+| `folder_columns` | list of column names: `git`, `size`, `modified`, `permissions`, `owner`, `group`, `kind`, `items` | `["git", "size", "modified", "permissions", "owner"]` | The columns of a selected folder's table in the reader, in order, after its name. `[]` shows the name column alone. An unknown name is skipped with a notice, and a value that is not a list keeps the default. Read at start: the Settings page does not edit it, so a change applies at the next start. See [Folder view](usage.md#folder-view). |
 | `file_associations` | object of pattern to filetype name | none | Which filetype a file is highlighted as, and whether `m` renders it as Markdown. See [File associations](#file-associations). |
 | `editor` | string: an app name or an app path | `""` | The app that `e` opens the browsed folder with. Empty opens the folder in Finder (macOS) or File Manager (Linux). See [Opening in other apps](#opening-in-other-apps). |
 | `open_with` | object of pattern to a list of app names or `.app` paths | none | The apps the Open With picker (`O`) offers first for a file that matches the pattern. See [Opening in other apps](#opening-in-other-apps). |
@@ -35,6 +36,12 @@ fmc reads one optional settings file when it starts. You can edit it by hand, an
 A key that is not listed is ignored.
 
 The settings file holds only these keys. fmc keeps other state in its own file, described in [Remembered state](#remembered-state).
+
+## Refresh
+
+fmc refreshes the file list, the folder table, the git marks, and the open file when the files change. It watches the folders it shows and the `.git` folder of a repository, and a change shows after a pause of about a fifth of a second. Without a change, fmc runs no git.
+
+If the system cannot watch files, fmc checks every `poll_seconds` instead. The footer says `File events are off`, with the reason, once. One cause is a system limit on watched folders: on Linux, the inotify limit `max_user_watches`. The check stays on for that run; restart fmc to try file events again.
 
 ## Remembered state
 
@@ -72,7 +79,7 @@ At each start, fmc writes a JSON Schema for the settings file to `$XDG_CONFIG_HO
 
 ## Saving from the Settings page
 
-The Settings page edits sixteen keys: `auto_preview`, `sidebar_jump`, `reader_jump`, `git_gutter`, `find_mode`, `poll_seconds`, `tab_width`, `images`, `code_language`, `max_text_size`, `diff_context`, `diff_context_wide`, `icons`, `theme_mode`, `dark_theme`, and `light_theme`. Edit `file_associations`, `hidden_names`, `mouse`, `editor`, and `open_with` by hand.
+The Settings page edits sixteen keys: `auto_preview`, `sidebar_jump`, `reader_jump`, `git_gutter`, `find_mode`, `poll_seconds`, `tab_width`, `images`, `code_language`, `max_text_size`, `diff_context`, `diff_context_wide`, `icons`, `theme_mode`, `dark_theme`, and `light_theme`. Edit `file_associations`, `hidden_names`, `folder_columns`, `mouse`, `editor`, and `open_with` by hand.
 
 - Each change saves when you make it. A save reads the file again and sets only the keys the page changed. Every other key stays as it is, including keys fmc does not know and hand edits made since fmc started.
 - A save writes the keys in alphabetical order, so the first save of a file that was in another order reorders it. Values keep their types.

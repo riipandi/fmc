@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A selected folder shows its contents as a table in the reader: a header and one row per entry, with the name first and then the columns you choose. The default columns are git, size, modified, permissions, and owner; `kind`, `group`, and `items` (a subfolder's entry count) are available too.
+- A `folder_columns` setting in `settings.json` names those columns in the order you want them. `[]` shows the names alone, and an unknown name is skipped with a notice. Narrow panes drop columns from the end, and the name keeps at least 16 cells.
+
+### Changed
+
+- The tree, the folder table, the git marks, and the open file refresh when the files change, not every two seconds. fmc watches the folders it shows and a repository's `.git`, so an idle fmc does no git work. When the watcher cannot start, for example when the system's watch limit is reached, the poll at `poll_seconds` runs instead, and the footer says so once.
+- `poll_seconds` now sets the interval of that fallback poll and of the changes screen. The tree does not wait on it while file events work.
+- Selecting a folder in the list no longer leaves the reader as it was: it shows the folder's table. A file's preview is unchanged. `q` closes the table, and Enter still opens and closes the folder in the list.
+
 ## [0.15.0] - 2026-11-29
 
 The rendered Markdown view follows GitHub's layout: code panels, alerts, badge chips, image tables, and simple HTML, and a setting names the language of each code block.
