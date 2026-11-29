@@ -1,9 +1,32 @@
 name: CI
 
+# Runs only when a file one of the jobs checks changes: the code and its build files, Markdown, packaging, and the
+# workflows. Screenshots, brand assets, and agent settings start no run. The `changes` job then picks the jobs.
 on:
   push:
     branches: [main]
+    paths: &checked
+      - "src/**"
+      - "tests/**"
+      - "vendor/**"
+      - ".cargo/**"
+      - "scripts/**"
+      - "build.rs"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - "rustfmt.toml"
+      - "justfile"
+      - "deny.toml"
+      - "about.toml"
+      - "about.hbs"
+      - "**.md"
+      - "packaging/**"
+      - "flake.nix"
+      - "flake.lock"
+      - ".github/workflows/**"
   pull_request:
+    paths: *checked
   workflow_dispatch:
 
 permissions:
