@@ -5,8 +5,8 @@ updated: 2026-11-30T06:16:30+07:00
 phases:
     - id: 1
       title: The sidebar's rows are cached, the table filter keeps its index, and the visual range is cheap
-      status: pending
-      note: —
+      status: done
+      note: "100 000 entries, before → after (release, same harness): j 242 → 14 ms, hover 104 → 14 ms, wheel 120 → 14 ms, idle RSS 236 → 105 MB; mixed 100k (100k sidebar rows, table of 100k): filter key 200 → 23 ms; 10 000 unchanged (j 25 → 14 ms, filter 15 → 15 ms)."
     - id: 2
       title: Large listings and large files stay light
       status: pending
@@ -68,6 +68,15 @@ All taken by the coordinator on the owner's delegation (2026-11-30: "decide by t
 - **D8: readability.** The `dim` role moves to at least 4.5:1 on each bundled theme's background (the default pair first, measured), `DESIGN.md` follows; text wraps at word boundaries where fmc wraps it (table headers, the key page, Settings help); Settings values show units (`1 MiB`, `2 s`, `4 spaces`); key notation in the footer hints follows the `?` card's style for every key (no mix of `^o` and `alt+i`).
 - **D9: a `dist` profile for shipped builds.** Measured on arm64 macOS (2026-11-30, `/tmp/fmc-profile-research.9EXszB`): the default release binary is 86.9 MiB, 84 % of it tree-sitter parse tables (const data; `tree-sitter-sequel` alone 13.3 MB). `[profile.release]` and `[profile.dev]` stay as they are (dev and CI builds keep their 37–39 s clean build). A new `[profile.dist]` inherits release with `lto = "thin"`, `codegen-units = 1`, `strip = "symbols"`: 83.1 MiB (−4.3 %), highlighting and `--version` within noise, clean build about 65 s. `build.yml` builds the archives and packages with `--profile dist` (macOS `cargo build`, Linux `cargo zigbuild`, the glibc 2.17 floor held in the research build) and reads `target/<target>/dist/fmc`; the packages step copies it to the path `cargo-deb` and `cargo-generate-rpm` read. Rejected: `panic = "abort"` (opentui restores the terminal only on the UI thread, so a worker-thread panic leaves the alternate screen; checked live), `opt-level = "s"`/`"z"` (12–75 % slower highlighting for ~1 % size), fat LTO (−0.6 MiB more for +20 s per target), compressing or lazy-loading grammar tables (needs forked grammar crates; breaks the single-binary install). Phase 6 also checks whether a newer `tree-sitter-sequel` that loads on the locked `tree-sitter` 0.27 is smaller, and takes it only if its highlight tests pass unchanged.
 - **D10:** new items end their doc comment with `Since v0.20.0.`; the release is a minor bump.
+
+Decisions taken while executing (coordinator-delegated, 2026-11-30; the owner's delegation covers each):
+
+- **C1 (phase 1):** the sidebar's expanded list is computed in `Tree::rebuild` with the rows, not walked at each paint. The watch sync runs on every paint, and walking the nodes there cost about 0.6 ms per key at 100 000 nodes (`sample`).
+- **C2 (phase 1):** the table filter's name index is built by the first filter of a listing, not by the listing itself, so a folder that is never filtered pays nothing. A sort keeps it: the names do not change.
+- **C3 (phase 1):** `matches_all` skips its sort. Its only caller, the table filter, keeps rows by name membership and never reads the order.
+- **C4 (phase 1):** the visual range resolves its anchor by name with a linear scan and returns borrowed names. The scan costs under a millisecond at 100 000 rows, so a cached index was not added.
+- **C5 (phase 1):** the measurement harness drives fmc through a private tmux server, with `capture-pane -e` (so a colour-only change, such as a hover, counts), a 3 s timeout per step, and key timings from the send to the first changed capture. A tmux call costs about 13 ms, which is the floor of every key figure below 20 ms.
+- **C6 (phase 1):** the JSON fixture is 1.8 MB (16 000 records), not the plan's 1.3 MB; the audit's 1.3 MB figure was not reproduced exactly. Phase 2 uses the same file in both measurements.
 
 ### Execution rules
 

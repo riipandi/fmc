@@ -69,17 +69,19 @@ fn apply_filter(m: &mut Model) {
 
 /// The indices into `rows` of the rows a filter keeps by name, in order. The matching is the finder's, in the order
 /// `find_mode` sets, and an empty filter keeps every row. The finder's list cap does not apply: every matching row shows.
-/// Since v0.19.0.
-pub(super) fn filtered(rows: &[Row], filter: &str, matching: Matching) -> Vec<usize> {
+/// `cache` holds the rows' name index: it is built by the first filter of a listing and kept with the folder, so a key
+/// only matches. Since v0.19.0.
+pub(super) fn filtered(rows: &[Row], cache: &mut Option<Vec<Indexed>>, filter: &str, matching: Matching) -> Vec<usize> {
     if filter.trim().is_empty() {
         return (0..rows.len()).collect();
     }
-    let index: Vec<Indexed> = rows
-        .iter()
-        .map(|row| Indexed::new(Entry { name: row.name.clone(), path: PathBuf::from(&row.name), kind: kind_of(row) }))
-        .collect();
+    let index = cache.get_or_insert_with(|| {
+        rows.iter()
+            .map(|row| Indexed::new(Entry { name: row.name.clone(), path: PathBuf::new(), kind: kind_of(row) }))
+            .collect()
+    });
     let names: HashSet<&str> =
-        matches_all(&index, filter, matching).entries.iter().map(|found| found.entry.name.as_str()).collect();
+        matches_all(index, filter, matching).entries.iter().map(|found| found.entry.name.as_str()).collect();
     (0..rows.len()).filter(|&at| names.contains(rows[at].name.as_str())).collect()
 }
 

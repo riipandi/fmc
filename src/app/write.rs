@@ -803,11 +803,13 @@ fn successor(m: &Model) -> Option<PathBuf> {
     if m.table_focus() {
         return folder::successor(m);
     }
-    let rows = m.browser.tree.rows();
-    let at = m.browser.selected_index();
-    let depth = rows.get(at)?.depth;
-    let after = rows[at + 1..].iter().position(|row| row.depth <= depth).map_or(rows.len(), |offset| at + 1 + offset);
-    let next = rows.get(after).or_else(|| at.checked_sub(1).and_then(|before| rows.get(before)));
+    let browser = &m.browser;
+    let at = browser.selected_index();
+    let depth = browser.row(at)?.depth;
+    let count = browser.row_count();
+    let after =
+        (at + 1..count).find(|&index| browser.row(index).is_some_and(|row| row.depth <= depth)).unwrap_or(count);
+    let next = browser.row(after).or_else(|| at.checked_sub(1).and_then(|before| browser.row(before)));
     next.map(|row| row.entry.path.clone())
 }
 

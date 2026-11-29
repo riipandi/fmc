@@ -2918,3 +2918,24 @@ Consequences:
 - (negative) A folder table below 60 columns is still unreachable. Fixing it changes the compact page stack and is a decision for the owner.
 
 Recorded 2026-11-30.
+
+### Decision: the sidebar keeps its visible rows, and the table's filter keeps its name index
+
+Context: plan-00033 (audit of 0.19.1, 2026-11-30). The sidebar rebuilt its full visible list on every call (a key, a paint, a hover, a wheel step), so a `j` in a 100 000-entry folder cost about 240 ms, a hover about 100 ms, and a wheel step about 120 ms, against 14 ms at 10 000. The table filter built a name index for every key, and the visual range joined a path for every row on every paint.
+
+Decision (coordinator-delegated, 2026-11-30, plan-00033 D1 and D2): `Tree` keeps `visible`, the rows in order with their depth, and each node keeps its row index. `Tree::rebuild` recomputes both, and the expanded list the watches read, on each change that can move a row: a listing, an expansion, a collapse, a reveal, a changed refresh, and the dotfiles choice. A key or a paint reads one row (`Tree::row`, `Browser::row`) or the count, and a path maps to its index with a field read (`Tree::index_of`). `Browser` answers the finder's flat rows from the same accessors. The selection stays a path, so a rebuild keeps it and moves its index. The table's filter keeps the rows' name index on the folder: the first filter of a listing builds it, and a new listing drops it with the folder. A sort reorders the rows without changing their names, so it keeps the index. The visual range compares names below the folder and returns borrowed names, so a paint allocates nothing per row.
+
+Consequences:
+
+- (positive) At 100 000 entries a `j`, a hover, and a wheel step take about the same time as at 10 000 (the harness's floor), and the idle RSS drops from about 236 MB to about 106 MB.
+- (positive) A filter key at 100 000 entries is within 2 times the 10 000 time.
+- (negative) A rebuild walks every node, so a listing or an expansion of a huge folder pays one linear pass more. The pass is cheap next to the listing itself, and nothing runs on a key or a paint.
+- (negative) The rebuild keeps one more copy of each visible path (`Tree::visible`) and of each expanded path (`Tree::expanded`).
+
+Alternatives considered:
+
+- A `HashMap` from path to index, maintained per change — rejected: the row index on the node needs no second copy of each path.
+- Cache the rows as `Row` values — rejected: `Row` borrows the nodes; an index into the nodes keeps the borrow rule simple.
+- Invalidate the filter index on each sort — rejected: the names do not change, and the index is only read by name.
+
+Recorded 2026-11-30 (coordinator-delegated).

@@ -164,9 +164,16 @@ fn y_names_the_table_row_or_the_sidebar_entry() {
 #[test]
 fn the_filter_keeps_every_matching_row_past_the_finder_cap() {
     let rows: Vec<Row> = (0..250).map(|n| row(&format!("scroll-{n:03}.txt"))).collect();
-    assert_eq!(filtered(&rows, "scroll", Matching::Substring).len(), 250);
-    assert_eq!(filtered(&rows, "  ", Matching::Substring).len(), 250, "a blank filter keeps every row");
-    assert_eq!(filtered(&rows, "scroll-1", Matching::Substring).len(), 100);
+    let mut cache = None;
+    assert_eq!(filtered(&rows, &mut cache, "scroll", Matching::Substring).len(), 250);
+    assert_eq!(filtered(&rows, &mut cache, "  ", Matching::Substring).len(), 250, "a blank filter keeps every row");
+    assert_eq!(filtered(&rows, &mut cache, "scroll-1", Matching::Substring).len(), 100);
+    let fresh = filtered(&rows, &mut None, "scroll-1", Matching::Substring);
+    assert_eq!(
+        filtered(&rows, &mut cache, "scroll-1", Matching::Substring),
+        fresh,
+        "a kept index answers as a new one"
+    );
 }
 
 /// A row for the matching test: a file with the name, and no other detail. Since v0.19.0.

@@ -626,3 +626,88 @@ fn a_name_the_settings_hide_is_noise_like_the_built_in_list() {
     assert!(!is_noise("Marauders.map", &[".Trash".to_string()]), "only the names the settings give");
     assert!(is_noise(".git", &[]), "the built-in list stays");
 }
+
+/// Every row's index is its position, every row's path finds that index, and no index past the last has a row.
+fn assert_rows_indexed(tree: &Tree) {
+    for index in 0..tree.row_count() {
+        let row = tree.row(index).expect("a row at each index below the count");
+        assert_eq!(tree.index_of(&row.entry.path), Some(index), "{}", row.entry.name);
+    }
+    assert!(tree.row(tree.row_count()).is_none());
+}
+
+#[test]
+fn the_cached_rows_follow_each_change_that_moves_a_row() {
+    let disk = vault_disk();
+    let mut tree = Tree::new(PathBuf::from("/vault"));
+    list(&mut tree, &disk, Path::new("/vault"));
+    assert_eq!(row_names(&tree), ["hogwarts", "Notes.md"]);
+    assert_rows_indexed(&tree);
+
+    list(&mut tree, &disk, Path::new("/vault/hogwarts"));
+    assert_eq!(row_names(&tree), ["hogwarts", "gryffindor", "Notes.md"]);
+    assert_rows_indexed(&tree);
+
+    tree.collapse(Path::new("/vault/hogwarts"));
+    assert_eq!(row_names(&tree), ["hogwarts", "Notes.md"]);
+    assert_eq!(tree.index_of(Path::new("/vault/hogwarts/gryffindor")), None, "a collapsed child has no row");
+    assert_rows_indexed(&tree);
+
+    assert_eq!(tree.expand(Path::new("/vault/hogwarts")), Expand::Ready);
+    assert_eq!(row_names(&tree), ["hogwarts", "gryffindor", "Notes.md"]);
+    assert_rows_indexed(&tree);
+
+    tree.listed(Path::new("/vault"), vec![file("/vault", "Notes.md")]);
+    assert_eq!(row_names(&tree), ["Notes.md"], "a listing that drops the folder drops its rows");
+    assert_rows_indexed(&tree);
+}
+
+#[test]
+fn the_cached_rows_follow_a_reveal_and_the_dotfiles_choice() {
+    let disk = vault_disk();
+    let mut tree = Tree::new(PathBuf::from("/vault"));
+    reveal_from_disk(&mut tree, &disk, Path::new("/vault/hogwarts/gryffindor/chamber13.ts"));
+    assert_eq!(row_names(&tree), ["hogwarts", "gryffindor", "chamber13.ts", "Notes.md"]);
+    assert_eq!(tree.index_of(Path::new("/vault/Notes.md")), Some(3));
+    assert_rows_indexed(&tree);
+
+    let mut tree = with_dotfiles();
+    assert_rows_indexed(&tree);
+    tree.set_dotfiles(false);
+    assert_eq!(row_names(&tree), ["hogwarts", "Notes.md"]);
+    assert_eq!(tree.index_of(Path::new("/vault/.gitignore")), None, "a hidden dotfile has no row");
+    assert_rows_indexed(&tree);
+}
+
+#[test]
+fn a_refresh_that_changes_no_row_keeps_the_rows_and_one_that_does_moves_them() {
+    let mut tree = with_dotfiles();
+    let root = PathBuf::from("/vault");
+    let same = vec![
+        Entry::new(&root, ".gitignore", Kind::File),
+        Entry::new(&root, ".owls", Kind::Directory),
+        Entry::new(&root, "hogwarts", Kind::Directory),
+        Entry::new(&root, "Notes.md", Kind::File),
+    ];
+    assert!(!tree.refreshed(&root, same.clone()), "the same children move no row");
+    assert_eq!(row_names(&tree), [".gitignore", ".owls", "owl.md", "hogwarts", "Notes.md"]);
+    assert_rows_indexed(&tree);
+
+    let mut grown = same;
+    grown.push(Entry::new(&root, "Owlery.md", Kind::File));
+    assert!(tree.refreshed(&root, grown));
+    assert_eq!(row_names(&tree).last().map(String::as_str), Some("Owlery.md"));
+    assert_rows_indexed(&tree);
+}
+
+#[test]
+fn the_selection_keeps_its_path_across_a_rebuild_of_the_rows() {
+    let mut browser = vault_with_folder();
+    browser.select(Path::new("/vault/sophie-neveu.md"));
+    assert_eq!(browser.selected_index(), 4, "hogwarts, its two children, then the two files");
+
+    browser.tree.collapse(Path::new("/vault/hogwarts"));
+    assert_eq!(selected_name(&browser), "sophie-neveu.md");
+    assert_eq!(browser.selected_index(), 2, "the selection follows its path, not its old index");
+    assert_eq!(browser.row_count(), 3);
+}

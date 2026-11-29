@@ -89,10 +89,11 @@ fn expand(m: &mut Model) {
         return;
     }
     if m.browser.tree.is_expanded(&path) {
-        let rows = m.browser.tree.rows();
         let at = m.browser.selected_index();
-        let has_children = rows.get(at + 1).is_some_and(|next| next.depth > rows[at].depth);
-        drop(rows);
+        let has_children = match (m.browser.row(at), m.browser.row(at + 1)) {
+            (Some(row), Some(next)) => next.depth > row.depth,
+            _ => false,
+        };
         if has_children {
             m.browser.move_by(1);
         }

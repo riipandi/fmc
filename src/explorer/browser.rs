@@ -111,7 +111,7 @@ impl Browser {
 
     /// The selected row's entry, if there is a row.
     pub fn selected_entry(&self) -> Option<Entry> {
-        self.rows().get(self.selected_index()).map(|row| row.entry.clone())
+        self.row(self.selected_index()).map(|row| row.entry.clone())
     }
 
     /// The selected flat row, while the finder shows.
@@ -122,7 +122,10 @@ impl Browser {
 
     /// How many rows the list shows: the flat rows while the finder is shown, else the tree's visible rows.
     pub fn row_count(&self) -> usize {
-        self.rows().len()
+        match &self.flat {
+            Some(entries) => entries.len(),
+            None => self.tree.row_count(),
+        }
     }
 
     pub fn is_flat(&self) -> bool {
@@ -143,20 +146,26 @@ impl Browser {
         self.select(selected);
     }
 
-    fn rows(&self) -> Vec<Row<'_>> {
+    /// The row at `index`: a finder row while the finder shows, else the tree's visible row. Since v0.20.0.
+    pub fn row(&self, index: usize) -> Option<Row<'_>> {
         match &self.flat {
-            Some(entries) => entries
-                .iter()
-                .map(|flat| Row {
-                    entry: &flat.entry,
-                    depth: 0,
-                    folder: flat.entry.kind == Kind::Directory,
-                    expanded: false,
-                    hit: flat.hit.as_ref().map(|(line, snippet)| (*line, snippet)),
-                    matched: &flat.matched,
-                })
-                .collect(),
-            None => self.tree.rows(),
+            Some(entries) => entries.get(index).map(|flat| Row {
+                entry: &flat.entry,
+                depth: 0,
+                folder: flat.entry.kind == Kind::Directory,
+                expanded: false,
+                hit: flat.hit.as_ref().map(|(line, snippet)| (*line, snippet)),
+                matched: &flat.matched,
+            }),
+            None => self.tree.row(index),
+        }
+    }
+
+    /// The index of the row of `path`, or `None` when it has no row.
+    fn index_of(&self, path: &Path) -> Option<usize> {
+        match &self.flat {
+            Some(entries) => entries.iter().position(|flat| flat.entry.path == path),
+            None => self.tree.index_of(path),
         }
     }
 
@@ -173,7 +182,7 @@ impl Browser {
         if self.flat.is_some() {
             return self.flat_at.min(self.row_count().saturating_sub(1));
         }
-        self.rows().iter().position(|row| row.entry.path == self.selected).unwrap_or(0)
+        self.index_of(&self.selected).unwrap_or(0)
     }
 
     /// Sets the number of rows the list shows, then keeps the selection in view.
@@ -226,14 +235,13 @@ impl Browser {
 
     /// Selects `path` if it has a row, else the first row.
     pub fn select(&mut self, path: &Path) {
-        let index = self.rows().iter().position(|row| row.entry.path == path).unwrap_or(0);
+        let index = self.index_of(path).unwrap_or(0);
         self.set_index(index);
     }
 
     /// Selects `path` if it has a row, and reports whether it did.
     pub fn select_row(&mut self, path: &Path) -> bool {
-        let index = self.rows().iter().position(|row| row.entry.path == path);
-        match index {
+        match self.index_of(path) {
             Some(index) => {
                 self.set_index(index);
                 true
@@ -244,12 +252,11 @@ impl Browser {
 
     /// Makes the row at `index` the selection, clamped to the list. With no rows the selection is the tree's root.
     fn set_index(&mut self, index: usize) {
-        let rows = self.rows();
-        let selected = match rows.get(index.min(rows.len().saturating_sub(1))) {
+        let last = self.row_count().saturating_sub(1);
+        let selected = match self.row(index.min(last)) {
             Some(row) => row.entry.path.clone(),
             None => self.tree.root().to_path_buf(),
         };
-        drop(rows);
         self.selected = selected;
         self.flat_at = index;
         self.keep_visible();
@@ -305,9 +312,8 @@ impl Browser {
 
     /// The rows that fit the viewport, from `top`.
     pub fn visible_rows(&self) -> Vec<Row<'_>> {
-        let rows = self.rows();
-        let end = (self.top + self.height).min(rows.len());
-        rows.into_iter().skip(self.top).take(end.saturating_sub(self.top)).collect()
+        let end = (self.top + self.height).min(self.row_count());
+        (self.top..end).filter_map(|index| self.row(index)).collect()
     }
 
     fn keep_visible(&mut self) {

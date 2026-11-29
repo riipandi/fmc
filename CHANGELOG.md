@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The sidebar stays as quick in a folder of 100 000 entries as in one of 10 000: a `j`, a hover, and a wheel step no longer wait on the folder's size, and the folder table's filter takes less time per key.
+
 ## [0.19.1] - 2026-11-30
 
 The folder table's header rule and details fit the panel, the context menus set their copy items apart, the folder table and the sidebar shade the row under the pointer, and the status bar's first cell shows and hides the sidebar.
