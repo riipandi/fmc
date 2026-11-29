@@ -11,6 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `fmc update check` lines its values up in one column, names the install and its path on their own lines, and gives the running build and the newest stable release their commit and date, as `0.18.0 (3d1b956 2026-11-29)`.
 - `fmc --version` names the platform and the commit with its date, as `fmc 0.19.0 darwin/arm64 (abc1234 2026-11-30)`. `fmc update` in 0.17.0 and 0.18.0 expects the old one-word line, so those builds refuse to update themselves to this release; update them once with Homebrew or the install script.
+- The folder view's reader header shows the folder's path from the browsed root as segments, and a click on a segment shows that folder. A long path keeps its last segments behind `…`.
+- The folder table's first line is `..` below the browsed root, and a click on it, Enter, or `h` shows the parent.
+- The folder table has a details line for the selected row: its full name, exact size in bytes, octal mode, created time where the file system has one, and modified time.
+- The folder table stays on screen, dimmed, until the new folder's rows arrive. A slow listing says how many entries it has read, an empty folder says so with the keys that create an entry, and an unreadable folder shows its reason in place of its rows.
+- The folder table takes the mouse: a click selects a row, a second click opens it, a click on a column's header sorts by it, and a second click reverses the sort.
+- A name too long for the folder table is cut in the middle, so its extension stays.
+- The folder table has no git column. The git state colours the name instead.
+
+### Removed
+
+- The `git` column of the folder table, and its `folder_columns` name. A `git` name left in `settings.json` is skipped with the usual notice.
 
 ## [0.18.0] - 2026-11-30
 

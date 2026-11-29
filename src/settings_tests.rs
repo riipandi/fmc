@@ -705,10 +705,18 @@ fn a_new_number_row_is_typed_and_never_stepped() {
 
 #[test]
 fn folder_columns_read_their_names_in_the_order_given() {
-    let parsed = parse(r#"{"folder_columns": ["owner", "git", "items"]}"#);
+    let parsed = parse(r#"{"folder_columns": ["owner", "items"]}"#);
     assert!(parsed.notices.is_empty(), "{:?}", parsed.notices);
-    assert_eq!(parsed.settings.folder_columns, [Column::Owner, Column::Git, Column::Items]);
-    assert_eq!(parse("{}").settings.folder_columns, FOLDER_COLUMNS, "the default is the five columns");
+    assert_eq!(parsed.settings.folder_columns, [Column::Owner, Column::Items]);
+    assert_eq!(parse("{}").settings.folder_columns, FOLDER_COLUMNS, "the default is the four columns");
+}
+
+#[test]
+fn a_git_column_left_in_settings_is_skipped_with_the_unknown_column_notice() {
+    let parsed = parse(r#"{"folder_columns": ["git", "size"]}"#);
+    assert_eq!(parsed.settings.folder_columns, [Column::Size]);
+    assert_eq!(parsed.notices.len(), 1, "{:?}", parsed.notices);
+    assert!(parsed.notices[0].contains("\"git\" is not a column"), "{:?}", parsed.notices);
 }
 
 #[test]

@@ -111,11 +111,10 @@ pub const ITEMS_CAP: usize = 1001;
 /// The least cells the name keeps when columns drop to fit a row. Since v0.16.0.
 pub const NAME_MIN: usize = 16;
 
-/// The columns after the name, named as `folder_columns` names them. Since v0.16.0.
+/// The columns after the name, named as `folder_columns` names them. The git state is the name's colour, not a column.
+/// Since v0.16.0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Column {
-    /// The git mark of the row. Its text is the app's (the marks come from git, not the listing), so `cell` is blank. Since v0.16.0.
-    Git,
     Size,
     Modified,
     Permissions,
@@ -127,8 +126,7 @@ pub enum Column {
 
 impl Column {
     /// Every column, in the order the schema lists them. Since v0.16.0.
-    pub const ALL: [Column; 8] = [
-        Column::Git,
+    pub const ALL: [Column; 7] = [
         Column::Size,
         Column::Modified,
         Column::Permissions,
@@ -141,7 +139,6 @@ impl Column {
     /// The column's name in `settings.json`, which is also its header. Since v0.16.0.
     pub fn name(self) -> &'static str {
         match self {
-            Column::Git => "git",
             Column::Size => "size",
             Column::Modified => "modified",
             Column::Permissions => "permissions",
@@ -177,6 +174,8 @@ pub struct Row {
     /// The size in bytes; `None` for a folder, whose size column is blank.
     pub size: Option<u64>,
     pub modified: Modified,
+    /// The birth time, where the file system keeps one; the details line leaves it out otherwise. Since v0.19.0.
+    pub created: Option<Modified>,
     /// The file type and permission bits, as `lstat` reports them.
     pub mode: u32,
     pub owner: String,
@@ -200,7 +199,6 @@ impl Row {
 /// The text of one column of a row. Since v0.16.0.
 pub fn cell(row: &Row, column: Column) -> String {
     match column {
-        Column::Git => String::new(),
         Column::Size => row.size.map_or_else(String::new, format_size),
         Column::Modified => modified_text(row.modified),
         Column::Permissions => permissions(row.mode),
@@ -209,6 +207,22 @@ pub fn cell(row: &Row, column: Column) -> String {
         Column::Kind => row.kind.clone(),
         Column::Items => items_text(row.items),
     }
+}
+
+/// The details line of a row: its name, or a link's target as `→ …`, then its size in bytes (a file or a link; a folder has
+/// none), its octal mode, its created time where the file system has one, and its modified time. Since v0.19.0.
+pub fn details(row: &Row) -> String {
+    let target = row.is_link().then(|| row.kind.strip_prefix("link → ")).flatten();
+    let mut parts = vec![target.map_or_else(|| row.name.clone(), |target| format!("→ {target}"))];
+    if let Some(size) = row.size {
+        parts.push(format!("{size} bytes"));
+    }
+    parts.push(format!("{:04o}", row.mode & 0o7777));
+    if let Some(created) = row.created {
+        parts.push(format!("created {}", modified_text(created)));
+    }
+    parts.push(format!("modified {}", modified_text(row.modified)));
+    parts.join(" · ")
 }
 
 /// The local time as `YYYY-MM-DD HH:MM`: one fixed format with no locale, shown in the offset's zone. Since v0.16.0.

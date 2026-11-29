@@ -62,3 +62,28 @@ pub fn fit_start(text: &str, columns: usize, measure: Measure<'_>) -> String {
     }
     format!("{head}…")
 }
+
+/// Cuts `text` in the middle to `columns` cells, with `…` where the cut is. The end keeps the extension (or half the
+/// cells when there is none), so `marauders-mary-notes.md` keeps `.md` and the start tells names apart. Since v0.19.0.
+pub fn fit_middle(text: &str, columns: usize, measure: Measure<'_>) -> String {
+    if columns == 0 {
+        return String::new();
+    }
+    if measure(text) <= columns {
+        return text.to_string();
+    }
+    let keep = columns - 1;
+    let extension = text.rfind('.').filter(|&at| at > 0).map_or(0, |at| text[at..].chars().count());
+    let tail: Vec<char> = text.chars().rev().take(extension.max(keep / 2).min(keep)).collect();
+    let tail: String = tail.into_iter().rev().collect();
+    let budget = keep.saturating_sub(measure(&tail));
+    let mut head = String::new();
+    for character in text.chars() {
+        let next = format!("{head}{character}");
+        if measure(&next) > budget {
+            break;
+        }
+        head = next;
+    }
+    format!("{head}…{tail}")
+}

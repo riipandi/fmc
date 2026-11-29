@@ -14,6 +14,7 @@ use opentui::testing::TestApp;
 use tempfile::TempDir;
 
 use super::super::*;
+use super::{Load, ROWS_TOP, below, crumb_path, crumbs, failed, progress, slow};
 use crate::app::reader::Shown;
 
 struct Browsing {
@@ -100,13 +101,13 @@ impl Browsing {
         matches!(self.model.borrow().shown, Shown::Folder(_))
     }
 
-    /// The table's header line: two lines above its first row, which is the subfolder (folders come first), since the
-    /// rule sits between them.
+    /// The table's header line: the line above its rule, which sits above the `..` line and the rows.
     fn header(&self) -> String {
         let screen = self.screen();
         let lines: Vec<&str> = screen.lines().collect();
         let first = lines.iter().position(|line| line.contains("Gringotts/")).expect("the first row is the subfolder");
-        lines[first - 2].to_string()
+        let rule = (0..first).rev().find(|&at| lines[at].contains("──")).expect("the table has a rule");
+        lines[rule - 1].to_string()
     }
 }
 
@@ -176,7 +177,7 @@ fn items_counts_the_entries_of_a_subfolder_in_view() {
 /// The name of the row the table's cursor is on.
 fn cursor_name(b: &Browsing) -> String {
     match &b.model.borrow().shown {
-        Shown::Folder(folder) => folder.rows[folder.cursor].name.clone(),
+        Shown::Folder(folder) => folder.row_at(folder.cursor).expect("the cursor is on a row").name.clone(),
         _ => panic!("no table shows"),
     }
 }
@@ -217,7 +218,7 @@ fn tab_takes_the_focus_to_the_table_of_an_empty_folder() {
     b.app.press("k");
     b.app.press("tab");
     assert_eq!(b.model.borrow().focus, Focus::Reader, "Tab moves to the table before its listing answers");
-    b.await_screen("This folder is empty.");
+    b.await_screen("Empty folder · a new file · A new folder");
     assert!(b.shows_folder());
     b.app.press("tab");
     assert_eq!(b.model.borrow().focus, Focus::List);
@@ -352,13 +353,14 @@ fn ctrl_a_marks_every_row_and_ctrl_r_inverts_them() {
     assert!(b.model.borrow().browser.marked().is_empty(), "the inversion clears them");
 }
 
-/// A click on a row selects it, and focuses the table.
+/// A click on a row selects it, and focuses the table. The `..` line is the first line, so `Honeydukes.md` is the
+/// table's second row, one line down.
 #[test]
 fn a_click_on_a_row_selects_it() {
     let b = browsing(120, None, 0);
     b.select_hogsmeade();
     b.app.press("tab");
-    b.app.click(40, 6);
+    b.app.click(40, 7);
     assert_eq!(cursor_name(&b), "Honeydukes.md");
 }
 
@@ -394,7 +396,7 @@ fn browsing_with_empty_folder() -> Browsing {
 
 #[test]
 fn a_narrow_terminal_drops_columns_from_the_end() {
-    const DEFAULT: [&str; 5] = ["git", "size", "modified", "permissions", "owner"];
+    const DEFAULT: [&str; 4] = ["size", "modified", "permissions", "owner"];
     let kept = |columns: u16| {
         let b = browsing(columns, None, 0);
         b.select_hogsmeade();
@@ -646,4 +648,134 @@ fn space_on_a_table_row_opens_the_menu() {
     b.app.press("tab");
     b.app.press("space");
     assert!(matches!(b.model.borrow().overlay, Some(fmc::overlay::Overlay::Menu(_))));
+}
+
+/// A table below the browsed root leads with the `..` line, and a click on it shows the parent. The root's own table
+/// has no `..` line. Since v0.19.0.
+#[test]
+fn the_parent_line_leads_a_table_below_the_root_and_a_click_shows_the_parent() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    assert!(matches!(&b.model.borrow().shown, Shown::Folder(folder) if folder.parent), "Hogsmeade has a parent line");
+    b.app.press("tab");
+    b.app.click(40, ROWS_TOP as u16);
+    let root = b.model.borrow().browser.tree.root().to_path_buf();
+    let shown = b.app.wait_until(
+        Duration::from_secs(5),
+        || matches!(&b.model.borrow().shown, Shown::Folder(folder) if folder.path == root && !folder.parent),
+    );
+    assert!(shown, "the `..` click shows the root, which has no parent line:\n{}", b.screen());
+}
+
+/// Each breadcrumb segment names a folder: the root for the first, then each folder down. Since v0.19.0.
+#[test]
+fn the_breadcrumb_names_each_folder_from_the_root_down() {
+    let root = Path::new("/hogwarts");
+    let path = Path::new("/hogwarts/hogsmeade/gringotts");
+    assert_eq!(crumbs(root, path), ["hogwarts", "hogsmeade", "gringotts"]);
+    assert_eq!(crumb_path(root, path, 0), Some(root.to_path_buf()));
+    assert_eq!(crumb_path(root, path, 1), Some(PathBuf::from("/hogwarts/hogsmeade")));
+    assert!(!below(root, root) && below(root, path), "only the root has no parent line");
+}
+
+/// A click on the breadcrumb's root segment shows the browsed root. Since v0.19.0.
+#[test]
+fn a_breadcrumb_click_shows_its_folder() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    let root_name = b.hogsmeade.parent().unwrap().file_name().unwrap().to_string_lossy().into_owned();
+    let screen = b.screen();
+    let (y, line) = screen.lines().enumerate().find(|(_, line)| line.contains(" › ")).expect("the breadcrumb shows");
+    let at = line.rfind(&root_name).expect("the root segment");
+    b.app.press("tab");
+    b.app.click(line[..at].chars().count() as u16, y as u16);
+    let root = b.model.borrow().browser.tree.root().to_path_buf();
+    let shown = b.app.wait_until(
+        Duration::from_secs(5),
+        || matches!(&b.model.borrow().shown, Shown::Folder(folder) if folder.path == root),
+    );
+    assert!(shown, "the root segment shows the root:\n{}", b.screen());
+}
+
+/// The details line names the selected row in full, with its exact size and its modified time. Since v0.19.0.
+#[test]
+fn the_details_line_names_the_selected_row_in_full() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    b.app.press("j");
+    b.app.press("j");
+    let screen = b.screen();
+    assert!(screen.contains("owls.txt · 7 bytes · 0"), "the file's size and mode:\n{screen}");
+    assert!(screen.contains("modified 20"), "the modified time:\n{screen}");
+}
+
+/// A listing that runs past its slow mark says it is reading, with the count it has read. Since v0.19.0.
+#[test]
+fn a_listing_that_runs_long_says_how_many_entries_it_has_read() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    let generation = b.model.borrow().folder_generation;
+    b.model.borrow_mut().folder_load = Some(Load { path: b.hogsmeade.clone(), generation, count: 42, slow: true });
+    b.paint();
+    assert!(b.screen().contains("reading… 42 entries"), "{}", b.screen());
+}
+
+/// Progress and the slow mark apply to the listing they name only, so an older listing's answer changes nothing.
+/// Since v0.19.0.
+#[test]
+fn progress_and_the_slow_mark_apply_to_their_own_listing() {
+    let b = browsing(120, None, 0);
+    let mut m = b.model.borrow_mut();
+    m.folder_load = Some(Load { path: b.hogsmeade.clone(), generation: 7, count: 0, slow: false });
+    progress(&mut m, &b.hogsmeade, 6, 256);
+    slow(&mut m, &b.hogsmeade, 6);
+    assert_eq!(m.folder_load.as_ref().map(|load| (load.count, load.slow)), Some((0, false)));
+    progress(&mut m, &b.hogsmeade, 7, 256);
+    slow(&mut m, &b.hogsmeade, 7);
+    assert_eq!(m.folder_load.as_ref().map(|load| (load.count, load.slow)), Some((256, true)));
+}
+
+/// A folder that cannot be read shows its reason in place of its rows. Since v0.19.0.
+#[test]
+fn an_unreadable_folder_shows_its_error_in_place_of_its_rows() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    let generation = b.model.borrow().folder_generation;
+    failed(&mut b.model.borrow_mut(), &b.hogsmeade, generation, "permission denied");
+    b.paint();
+    let screen = b.screen();
+    assert!(screen.contains("permission denied") && !screen.contains("owls.txt"), "{screen}");
+}
+
+/// Two clicks on one row within the double-click time open it, as Enter does. Since v0.19.0.
+#[test]
+fn a_double_click_on_a_file_row_opens_it_as_enter_does() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    let owls = ROWS_TOP as u16 + 3;
+    b.app.click(40, owls);
+    b.app.click(40, owls);
+    let opened = b.app.wait_until(
+        Duration::from_secs(5),
+        || matches!(&b.model.borrow().shown, Shown::Text { path, .. } if path.ends_with("owls.txt")),
+    );
+    assert!(opened, "the double-click opens owls.txt:\n{}", b.screen());
+}
+
+/// A click on a column's header orders the table by it, and a second click reverses it. Since v0.19.0.
+#[test]
+fn a_header_click_sorts_by_its_column_and_a_second_click_reverses_it() {
+    let b = browsing(120, Some(vec![Column::Size]), 0);
+    b.select_hogsmeade();
+    b.app.press("tab");
+    let header = b.header();
+    // The screen column, counted in characters: the header's arrow is wider than one byte.
+    let at = header[..header.find("size").expect("the size header")].chars().count() as u16;
+    let line = (ROWS_TOP - 2) as u16;
+    b.app.click(at, line);
+    assert_eq!(b.model.borrow().folder_sort, Sort { by: SortBy::Size, desc: false });
+    b.app.click(at, line);
+    assert_eq!(b.model.borrow().folder_sort, Sort { by: SortBy::Size, desc: true });
 }

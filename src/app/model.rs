@@ -122,6 +122,9 @@ pub(super) struct Model {
     pub(super) preview_generation: u64,
     /// Counts the folder listings the table asks for, so an answer for an older one is dropped (`app/folder.rs`). Since v0.16.0.
     pub(super) folder_generation: u64,
+    /// The listing in flight for the folder table, if any: the table is dimmed while it is for another folder. Since
+    /// v0.19.0.
+    pub(super) folder_load: Option<super::folder::Load>,
     /// The row each folder's table last had its cursor on, by name, so a return to the folder selects it again. Since
     /// v0.18.0.
     pub(super) folder_cursors: HashMap<PathBuf, String>,
@@ -279,6 +282,7 @@ pub(super) fn new_model(app: &App, root: PathBuf, pending: Option<Pending>) -> M
         auto_preview: fmc::settings::AUTO_PREVIEW,
         preview_generation: 0,
         folder_generation: 0,
+        folder_load: None,
         folder_cursors: HashMap::new(),
         folder_sort: Sort::default(),
         matching: fmc::settings::FIND_MODE,

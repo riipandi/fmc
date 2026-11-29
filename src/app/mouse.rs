@@ -189,13 +189,17 @@ pub fn wire_mouse(model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) {
     // A click on a row selects it, as a click on the tree's row does.
     let folder_view = ui.borrow().folder.widget();
     folder_view.on_mouse({
-        let (model, ui) = (model.clone(), ui.clone());
+        let (model, ui, view) = (model.clone(), ui.clone(), folder_view.clone());
         move |cx, event| {
             let mut m = model.borrow_mut();
             match event.kind {
                 MouseEventKind::ScrollUp => folder::scroll(&mut m, -1),
                 MouseEventKind::ScrollDown => folder::scroll(&mut m, 1),
-                MouseEventKind::Down(MouseButton::Left) => folder::click(&mut m, event.y),
+                MouseEventKind::Down(MouseButton::Left) => {
+                    // The table's columns are counted from its own left edge, not the screen's.
+                    let left = view.rect().screen_x.max(0.0) as u16;
+                    folder::click(&mut m, event.x.saturating_sub(left), event.y)
+                }
                 _ => return,
             }
             paint(cx.app(), &mut m, &mut ui.borrow_mut());

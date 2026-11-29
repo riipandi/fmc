@@ -204,6 +204,10 @@ pub enum Event {
     FolderRows { path: PathBuf, generation: u64, result: Result<fs::Listing, String> },
     /// The `items` counts of rows the folder view shows, as each row's index and count, for the listing of `generation`. Since v0.16.0.
     FolderCounted { path: PathBuf, generation: u64, counts: Vec<(usize, Option<usize>)> },
+    /// How many entries the listing for `generation` has read so far, while it runs. Since v0.19.0.
+    FolderProgress { path: PathBuf, generation: u64, count: usize },
+    /// The listing for `generation` has run past 150 ms, so the table's summary says it is still reading. Since v0.19.0.
+    FolderSlow { path: PathBuf, generation: u64 },
 }
 
 /// Runs `work` on its own thread, which sends as many events as it likes through `send` (a search reports its

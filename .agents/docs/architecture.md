@@ -2220,7 +2220,7 @@ Decision (owner, 2026-11-29):
 - The table has a header line and one row per entry, in the tree's order: folders first, then names in collation order, with the dotfile and hidden-name rules of the tree (`explorer/folder.rs`, `services/fs.rs` `folder_rows`).
 - `q` closes the table to the welcome screen as it closes any shown item (`app/reader.rs` `close`). Enter on a folder still toggles it in the tree, and the focus stays on the list. With the reader focused, the scroll keys move the table's rows; its bar and wheel move it too. No key is added.
 - The columns: `name` first, always, cut at its start with `…`; then the columns `folder_columns` names (the next record). `kind` is a file's lowercase extension (`file` without one, `other` for a device, pipe, or socket), `folder`, or `link → <target>`, as the tree's icon lookup reads the extension. A link's size is its `lstat` size. Both are provisional: the owner accepted them for this release and may change them.
-- The git column is the tree's mark glyph and colour, keyed by the path relative to the root (`diff/marks.rs`, the same `git::marks` the browse poll reads). It runs no git subprocess of its own.
+- The git column is the tree's mark glyph and colour, keyed by the path relative to the root (`diff/marks.rs`, the same `git::marks` the browse poll reads). It runs no git subprocess of its own. Superseded (2026-11-30, plan-00031 D12): the table has no git column, and the mark's colour names the row ("Decision: the folder table's preview shows the path, the parent line, the details, and the mouse").
 - The listing runs on a worker and is answered by an event, with the generation of the request: an answer for an older listing, or for a folder no longer selected, is dropped (`app/folder.rs`). The `items` count runs only for the rows in view, each counted up to 1001 entries, and is kept by path and modification time (`services/fs.rs` `count_folders`). The paint reads only the visible rows.
 - A link to a folder shows no table. The tree lists a link as `Kind::Link`, not as a directory, so `tree::is_folder` is false and the reader keeps what it showed (`app/preview.rs` `due`). Only a real folder shows its table. The coordinator accepted this for the release (2026-11-29). The table does not follow a link, as the writes do not (`rules.md`, "Writes").
 
@@ -2542,6 +2542,38 @@ Alternatives considered:
 - A second set of write functions for the table — rejected: the same checks (names, the root, links, races) would need a copy in each.
 - The sidebar's selection follows the table's cursor — rejected: the table shows a folder the sidebar may not have expanded, and the sidebar would move on every table key.
 - `Space` pages the table — rejected: the owner's D7 names the Space menu for the table's rows.
+
+### Decision: the folder table's preview shows the path, the parent line, the details, and the mouse
+
+Context: the owner tried the folder preview (2026-11-30) and asked for five changes, D12 to D16 of plan-00031. The table's git column took a cell per row for a mark that the sidebar already shows; the reader's header named only the folder and its parent; the table had no way up but `h`; a folder change either blanked or sat on the old rows with no sign; and the table had no mouse beyond the wheel and a row click.
+
+Decision (owner, 2026-11-30; plan-00031 D12 to D16):
+
+- No git column (D12). `git` is removed from the columns, the default `folder_columns`, and the schema. The git state colours the name: a changed file takes its mark's colour, and a folder with changes inside takes the folder mark's colour. A `git` name left in `settings.json` is skipped with the usual unknown-column notice. The sidebar keeps its letter at the row's right edge. The owner's note said the name colour matches the sidebar; the sidebar does not colour names, so the table is the only one that does. (Open: whether the sidebar should also colour names.)
+- The breadcrumb (D13). The reader's header shows the folder's path from the browsed root as segments, `root › src › app`, and a click on a segment shows that folder, as Enter does on a folder (`ui/header.rs` `trail_segments`, `app/folder.rs` `crumb`). When the path is too long for the title's room, the leading segments drop behind `…` and the last ones stay, so the folder itself is always shown. A click on the root's segment shows the browsed root, which has no parent line.
+- The parent line (D13). Below the browsed root, the table's first line is `..`, dim, with no icon. Enter, `h`, and a click on it show the parent. The root's table has no `..` line. The cursor starts on the first row, not on `..`, and `s`, `V`, and the file actions do nothing on `..`.
+- The details line (D14). One dim line between the rows and the summary holds the selected row: its full name, or a link's `→ target`; a file's or link's exact size in bytes (a folder has none, as its size column is blank); its octal mode (`0644`); its created time where the file system keeps one (`statx` on Linux, `getattrlist` on macOS; left out otherwise); and its modified time as `YYYY-MM-DD HH:MM`. It follows the table's cursor, or the first row while the sidebar has focus, and it is blank on `..`. It is cut at its end, as the summary is.
+- Loading, empty, and error states (D15). When the folder changes, the old table stays and is dimmed until the new listing arrives; a listing of the same folder (a file event) is not dimmed. The listing reports how many entries it has read (`services::stream`, `Event::FolderProgress` every 256 entries), and a timer event (`Event::FolderSlow`) after 150 ms makes the summary read `reading… N entries`. An empty folder says `Empty folder · a new file · A new folder`, the create keys, as its note line. An unreadable folder shows the reader's error in the note line, in the error colour, in place of its rows; the `..` line still takes the user up.
+- The mouse (D16). A click selects a row and focuses the table; a second click on the same line within 400 ms opens it as Enter does; a click on a header sorts by its column, and a second click reverses it (`ui/folder.rs` `header_at`). Name, size, modified, and extension are the sortable headers; permissions, owner, group, and items headers take no click, since the sort keys have no order for them. The wheel scrolls. A name too long for the table is cut in the middle, so its extension stays (`ui/styled.rs` `fit_middle`); the sidebar still cuts at its end.
+
+Consequences:
+
+- (positive) A folder's git state is one glance away without a column, and the table has room for the details line.
+- (positive) The table can always be left by the keyboard and the mouse, and a deep folder shows its last segments.
+- (positive) A listing change does not blank the table: a folder change keeps the old rows, dimmed, and a slow listing says what it is doing.
+- (negative) The name colour is the git state's only signal in the table: a letter like `M` or `A` no longer shows there, so a change's kind is known from the colour alone. The owner has the sidebar letter when the kind matters.
+- (negative) The `..` line is a line the cursor can rest on, so an index into the table's lines counts it (`app/folder.rs` `first`, `row_at`).
+
+Measured: not measured here. The listing's progress events cost one send per 256 entries; the header hit-test and the trail fit are pure, with no listing in them.
+
+Alternatives considered:
+
+- Keeping the git column with a shorter mark — rejected by the owner (D12).
+- Showing the breadcrumb as a second line under the header — rejected: the header has one line of title and a badge row, and the table needs its lines.
+- Dimming the table by a timer alone — rejected: a folder that lists in 20 ms would show the dim for a frame, and the owner asked for no flicker.
+- A permanent `..` above the table at the root too — rejected: the root has no parent in the table, and an empty line of `..` at the root would invite a press that does nothing.
+
+Recorded 2026-11-30.
 
 ### Decision: a canary archive prints its canary version
 

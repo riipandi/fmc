@@ -88,6 +88,9 @@ pub fn folder_read(m: &mut Model, path: &Path, generation: u64, result: &Result<
     // whatever the sidebar selects: a write moves the sidebar to the entry it made before the listing answers.
     let browsed = path == m.browser.tree.root();
     let relisting = m.shown.folder().is_some_and(|folder| folder.path == path);
+    if generation == m.folder_generation {
+        m.folder_load = None;
+    }
     if generation != m.folder_generation
         || (m.browser.selected() != path && !browsed && !relisting)
         || m.finder.is_some()
@@ -97,7 +100,7 @@ pub fn folder_read(m: &mut Model, path: &Path, generation: u64, result: &Result<
     }
     match result {
         Ok(listing) => folder::show(m, path, generation, listing.clone()),
-        Err(text) => tree::show_error(m, text),
+        Err(text) => folder::failed(m, path, generation, text),
     }
 }
 

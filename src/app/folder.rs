@@ -1,20 +1,24 @@
 //! The folder view on the UI thread: a selected folder's rows, shown as a table in the reader. The listing and the `items`
 //! counts run on workers. Each answer carries the listing's generation, and an answer for an older listing is dropped, so
 //! a late count never fills a table that has moved on. The table has a cursor, which its keys move and Enter acts on, and
-//! a visual range (`V`) that marks its rows when it ends. Since v0.16.0.
+//! a visual range (`V`) that marks its rows when it ends. Below the browsed root its first line is `..`, which shows the
+//! parent. Since v0.16.0.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
-use fmc::explorer::folder::{Column, Row, Sort, column_widths, fit, items_text, sort_rows, summary};
+use fmc::explorer::folder::{Column, Row, Sort, SortBy, column_widths, details, fit, items_text, sort_rows, summary};
 use fmc::explorer::relative;
 use fmc::explorer::{Entry, Kind};
 use fmc::keys::{Action, Focus};
 use fmc::reader::motion::{HALF_PAGE, PAGE};
+use fmc::text::display_label;
 use fmc::theme::Palette;
 
 use super::reader::Shown;
 use super::{Model, Ui, tree};
+use crate::services::fs::Listing;
 use crate::services::{self, Event, fs};
 use crate::ui::folder as table;
 use crate::ui::styled::Measure;
@@ -23,9 +27,21 @@ use crate::ui::styled::Measure;
 /// does not hold the UI thread for a long sort. Since v0.18.0.
 pub const SORT_ON_WORKER: usize = 5_000;
 
-/// The first screen row of the table's rows: the header and its rule sit above them, under the reader's header.
+/// The first screen row of the table's lines: the header and its rule sit above them, under the reader's header.
 /// Since v0.18.0.
 pub const ROWS_TOP: usize = crate::ui::tree::LIST_TOP as usize + 2;
+
+/// The screen row of the table's header line, which a click sorts by. Since v0.19.0.
+const HEADER_LINE: usize = ROWS_TOP - 2;
+
+/// How long a listing runs before the summary says it is still reading. Since v0.19.0.
+pub const SLOW_LISTING: Duration = Duration::from_millis(150);
+
+/// Two clicks on one line this close together are a double-click, which opens the row as Enter does. Since v0.19.0.
+pub const DOUBLE_CLICK: Duration = Duration::from_millis(400);
+
+/// The entries a listing reads between two progress events. Since v0.19.0.
+const PROGRESS_EVERY: usize = 256;
 
 /// A folder shown as a table: its rows, the columns they were listed with, and the scroll position and counts the table
 /// keeps. Since v0.16.0.
@@ -37,13 +53,17 @@ pub struct Folder {
     pub rows: Vec<Row>,
     /// The entries the listing hid (the noise list and the dotfiles choice), which the summary counts.
     pub hidden: usize,
+    /// Whether the `..` line leads the table: the folder is below the browsed root. Since v0.19.0.
+    parent: bool,
+    /// Why the folder cannot be read, shown in place of its rows. Since v0.19.0.
+    error: Option<String>,
     /// The columns the listing was made with, in display order, and each one's width over the rows.
     columns: Vec<Column>,
     widths: Vec<usize>,
-    /// The first row the table shows, and the rows the last paint showed.
+    /// The first line the table shows, and the lines the last paint showed.
     top: usize,
     viewport: usize,
-    /// The row the table's keys act on, an index into `rows`. Since v0.18.0.
+    /// The line the table's keys act on: the `..` line is line 0 when shown, and the rows follow it. Since v0.18.0.
     cursor: usize,
     /// Whether the cursor moved since the last paint, so the paint scrolls to it; a wheel step does not move it. Since
     /// v0.18.0.
@@ -52,16 +72,32 @@ pub struct Folder {
     visual: Option<PathBuf>,
     /// The rows whose `items` count has been asked for in this listing, so each row is asked once.
     asked: HashSet<usize>,
+    /// The pane width the table last laid out for, which a click on the header is measured against. Since v0.19.0.
+    width: usize,
+    /// The line of the last click and when it came, for a double-click. Since v0.19.0.
+    last_click: Option<(usize, Instant)>,
+}
+
+/// A listing in flight: the folder it is for, its generation, and how far it has read. `slow` turns on after
+/// `SLOW_LISTING`, and the summary then says it is reading. Since v0.19.0.
+#[derive(Clone, Debug)]
+pub struct Load {
+    pub path: PathBuf,
+    pub generation: u64,
+    pub count: usize,
+    pub slow: bool,
 }
 
 impl Folder {
-    pub fn new(path: &Path, generation: u64, listing: fs::Listing, columns: Vec<Column>) -> Self {
+    pub fn new(path: &Path, generation: u64, listing: Listing, columns: Vec<Column>, parent: bool) -> Self {
         let widths = column_widths(&columns, &listing.rows);
         Self {
             path: path.to_path_buf(),
             generation,
             rows: listing.rows,
             hidden: listing.hidden,
+            parent,
+            error: None,
             columns,
             widths,
             top: 0,
@@ -70,21 +106,49 @@ impl Folder {
             follow: false,
             visual: None,
             asked: HashSet::new(),
+            width: 0,
+            last_click: None,
         }
     }
 
-    /// Puts row `row` at the top, as far as the last screen allows. Since v0.16.0.
-    fn set_row(&mut self, row: usize) {
-        self.top = row.min(self.rows.len().saturating_sub(self.viewport));
+    /// The lines the table's body takes: the `..` line and the rows. Since v0.19.0.
+    fn items(&self) -> usize {
+        self.rows.len() + usize::from(self.parent)
     }
 
-    fn scroll(&mut self, rows: isize) {
-        self.set_row(self.top.saturating_add_signed(rows));
+    /// The first line that is a row, below the `..` line. Since v0.19.0.
+    fn first(&self) -> usize {
+        usize::from(self.parent)
     }
 
-    /// Moves the cursor to `index` (clamped to the rows), and asks the next paint to show it. Since v0.18.0.
-    fn set_cursor(&mut self, index: usize) {
-        self.cursor = index.min(self.rows.len().saturating_sub(1));
+    /// The row a line shows, or `None` for the `..` line and past the rows. Since v0.19.0.
+    fn row_at(&self, line: usize) -> Option<&Row> {
+        line.checked_sub(self.first()).and_then(|index| self.rows.get(index))
+    }
+
+    /// Whether `line` is the `..` line. Since v0.19.0.
+    fn is_parent(&self, line: usize) -> bool {
+        self.parent && line == 0
+    }
+
+    /// The table's lines in all: the header, its rule, the body, the details line, and the summary, plus the note an
+    /// empty or unreadable folder adds. Since v0.19.0.
+    fn lines_total(&self) -> usize {
+        self.items() + usize::from(self.rows.is_empty()) + 4
+    }
+
+    /// Puts line `line` at the top, as far as the last screen allows. Since v0.16.0.
+    fn set_row(&mut self, line: usize) {
+        self.top = line.min(self.items().saturating_sub(self.viewport));
+    }
+
+    fn scroll(&mut self, lines: isize) {
+        self.set_row(self.top.saturating_add_signed(lines));
+    }
+
+    /// Moves the cursor to `line` (clamped to the table's lines), and asks the next paint to show it. Since v0.18.0.
+    fn set_cursor(&mut self, line: usize) {
+        self.cursor = line.min(self.items().saturating_sub(1));
         self.follow = true;
     }
 
@@ -101,7 +165,7 @@ impl Folder {
             .collect()
     }
 
-    /// Scrolls the rows so the cursor is on the screen, at the edge it passed. Since v0.18.0.
+    /// Scrolls the lines so the cursor is on the screen, at the edge it passed. Since v0.18.0.
     fn show_cursor(&mut self) {
         if self.cursor < self.top {
             self.top = self.cursor;
@@ -111,20 +175,27 @@ impl Folder {
         self.set_row(self.top);
     }
 
-    /// The names of the rows in the visual range: from its start to the cursor, both included. Since v0.18.0.
+    /// The names of the rows in the visual range: from its start to the cursor, both included, and never the `..` line.
+    /// Since v0.18.0.
     fn range(&self) -> HashSet<String> {
         let Some(anchor) = &self.visual else { return HashSet::new() };
         let Some(start) = self.rows.iter().position(|row| self.path.join(&row.name) == *anchor) else {
             return HashSet::new();
         };
-        let (low, high) = (start.min(self.cursor), start.max(self.cursor));
+        let first = self.first();
+        let (low, high) = ((start + first).min(self.cursor), (start + first).max(self.cursor));
+        if high < first {
+            return HashSet::new();
+        }
+        let (low, high) = (low.max(first) - first, high - first);
         self.rows.get(low..=high).map_or_else(HashSet::new, |rows| rows.iter().map(|row| row.name.clone()).collect())
     }
 }
 
 /// Lists a selected folder for the table, on a worker; the answer comes back as `Event::FolderRows`. A new listing takes
 /// the next generation, so an answer for the one before is dropped. The rows of the first screen are counted with the
-/// listing; the rest are counted as the table scrolls to them. Since v0.16.0.
+/// listing; the rest are counted as the table scrolls to them. The listing reports how far it has read, and a timer
+/// tells the table when it has run `SLOW_LISTING`. Since v0.16.0.
 pub fn list(m: &mut Model, path: PathBuf) {
     m.folder_generation += 1;
     let generation = m.folder_generation;
@@ -132,10 +203,20 @@ pub fn list(m: &mut Model, path: PathBuf) {
     let dotfiles = m.browser.dotfiles();
     let first = 0..m.viewport;
     let sort = m.folder_sort;
-    services::spawn(&m.proxy, move || Event::FolderRows {
-        result: fs::folder_rows(&path, &settings, dotfiles, first, sort),
-        path,
-        generation,
+    m.folder_load = Some(Load { path: path.clone(), generation, count: 0, slow: false });
+    let slow = path.clone();
+    services::stream(&m.proxy, move |send| {
+        let progress = path.clone();
+        let listing = fs::folder_rows(&path, &settings, dotfiles, first, sort, &|count| {
+            if count % PROGRESS_EVERY == 0 {
+                send(Event::FolderProgress { path: progress.clone(), generation, count });
+            }
+        });
+        send(Event::FolderRows { result: listing, path, generation });
+    });
+    services::stream(&m.proxy, move |send| {
+        std::thread::sleep(SLOW_LISTING);
+        send(Event::FolderSlow { path: slow, generation });
     });
 }
 
@@ -145,26 +226,62 @@ pub fn relist(m: &mut Model) {
     list(m, path);
 }
 
+/// Whether the `..` line leads a table of `path` under `root`: every folder but the browsed root has a parent in it.
+/// Since v0.19.0.
+fn below(root: &Path, path: &Path) -> bool {
+    path != root
+}
+
 /// Shows a folder's listing as the table. The reader's notice and search go, as a file's do. A listing of the folder
 /// the table already shows keeps its scroll row and its visual range, so a file event re-lists the table where it was.
 /// The cursor goes back to the row the folder's last visit left it on, or to the first row. Since v0.16.0.
-pub fn show(m: &mut Model, path: &Path, generation: u64, listing: fs::Listing) {
+pub fn show(m: &mut Model, path: &Path, generation: u64, listing: Listing) {
     m.message = None;
     m.notice = None;
     m.search = None;
     m.restore = None;
     m.browser.keep_marks_in(path.to_path_buf());
     let columns = m.settings.values.folder_columns.clone();
+    let parent = below(m.browser.tree.root(), path);
     let (top, visual) = match m.shown.folder().filter(|folder| folder.path == path) {
         Some(folder) => (folder.top, folder.visual.clone()),
         None => (0, None),
     };
-    let mut folder = Folder::new(path, generation, listing, columns);
+    let mut folder = Folder::new(path, generation, listing, columns, parent);
     folder.top = top;
     folder.visual = visual;
     let remembered = m.folder_cursors.get(path).and_then(|name| folder.rows.iter().position(|row| row.name == *name));
-    folder.cursor = remembered.unwrap_or(0);
+    folder.cursor = remembered.map_or(folder.first(), |index| index + folder.first());
+    folder.cursor = folder.cursor.min(folder.items().saturating_sub(1));
     m.shown = Shown::Folder(Box::new(folder));
+}
+
+/// The table of a folder that cannot be read: no rows, and the reason in their place. Since v0.19.0.
+pub fn failed(m: &mut Model, path: &Path, generation: u64, text: &str) {
+    m.message = None;
+    m.notice = None;
+    m.search = None;
+    m.restore = None;
+    let columns = m.settings.values.folder_columns.clone();
+    let parent = below(m.browser.tree.root(), path);
+    let mut folder = Folder::new(path, generation, Listing { rows: Vec::new(), hidden: 0 }, columns, parent);
+    folder.error = Some(text.to_string());
+    m.shown = Shown::Folder(Box::new(folder));
+}
+
+/// A listing's progress: how many entries it has read. An answer for another listing is dropped. Since v0.19.0.
+pub fn progress(m: &mut Model, path: &Path, generation: u64, count: usize) {
+    if let Some(load) = m.folder_load.as_mut().filter(|load| load.path == path && load.generation == generation) {
+        load.count = count;
+    }
+}
+
+/// The listing has run `SLOW_LISTING`: the summary says it is reading. An answer for another listing is dropped.
+/// Since v0.19.0.
+pub fn slow(m: &mut Model, path: &Path, generation: u64) {
+    if let Some(load) = m.folder_load.as_mut().filter(|load| load.path == path && load.generation == generation) {
+        load.slow = true;
+    }
 }
 
 /// The `items` counts a worker read for the table's rows, as each row's index and count. An answer for another folder or
@@ -185,9 +302,10 @@ pub fn counted(m: &mut Model, path: &Path, generation: u64, counts: &[(usize, Op
     }
 }
 
-/// Lays the table out for a pane `width` cells wide and `viewport` rows tall, asks for the counts of the folder rows in
-/// view, and draws the table's lines. Returns the table's line count (its rows and the header) and its top row, for the
-/// bar and the footer, or `None` when no folder shows. Since v0.16.0.
+/// Lays the table out for a pane `width` cells wide and `viewport` lines tall, asks for the counts of the folder rows in
+/// view, and draws the table's lines. Returns the table's line count and its top line, for the bar and the footer, or
+/// `None` when no folder shows. While a listing of another folder is in flight, the table stays and is dimmed; a
+/// listing that runs past `SLOW_LISTING` makes the summary read `reading… N entries`. Since v0.16.0.
 pub fn sync(
     m: &mut Model,
     ui: &Ui,
@@ -201,16 +319,21 @@ pub fn sync(
     let root = m.browser.tree.root().to_path_buf();
     let icons = m.settings.values.icons;
     let sort = m.folder_sort;
+    let list_focus = m.focus == Focus::List;
+    let load = m.folder_load.clone();
     let Shown::Folder(folder) = &mut m.shown else { return None };
-    // The header, its rule, and the summary take three lines, so the rows take the rest.
-    folder.viewport = viewport.saturating_sub(3);
+    folder.width = width;
+    // The header, its rule, the details line, and the summary take four lines, so the lines take the rest.
+    folder.viewport = viewport.saturating_sub(4);
     if std::mem::take(&mut folder.follow) {
         folder.show_cursor();
     }
     folder.set_row(folder.top);
-    let end = (folder.top + folder.viewport).min(folder.rows.len());
+    let end = (folder.top + folder.viewport).min(folder.items());
+    let first = folder.first();
     let mut asks = Vec::new();
-    for index in folder.top..end {
+    for line in folder.top..end {
+        let Some(index) = line.checked_sub(first) else { continue };
         let row = &folder.rows[index];
         if row.is_folder() && row.items.is_none() && folder.asked.insert(index) {
             asks.push(index);
@@ -234,19 +357,32 @@ pub fn sync(
     let marked = |row: &Row| range.contains(&row.name) || browser.is_marked(&folder.path.join(&row.name));
     let selected = (folder.cursor >= folder.top && folder.cursor < end).then(|| folder.cursor - folder.top);
     let decor = table::Decor { icons, mark: &mark, ignored: &ignored, marked: &marked, selected, sort };
-    let mut lines = table::lines(
-        &folder.rows[folder.top..end],
-        &folder.columns[..kept],
-        &widths[..kept],
-        width,
-        p,
-        &decor,
-        measure,
-    );
-    lines.push(table::summary(&summary(&folder.rows, folder.hidden), width, p, measure));
+    let fit = table::Fit { columns: &folder.columns[..kept], widths: &widths[..kept], width };
+    // The `..` line is in view only from the top, and the rows in view are the lines past it.
+    let parent_shown = folder.parent && folder.top == 0 && end > 0;
+    let rows = &folder.rows[folder.top.saturating_sub(first)..end.saturating_sub(first)];
+    let note = match &folder.error {
+        Some(text) => Some((text.clone(), p.error)),
+        None if folder.rows.is_empty() => Some(("Empty folder · a new file · A new folder".to_string(), p.muted)),
+        None => None,
+    };
+    let note = note.as_ref().map(|(text, fg)| (text.as_str(), *fg));
+    let mut lines = table::lines(rows, parent_shown, fit, note, p, &decor, measure);
+    let detail = if list_focus { folder.rows.first() } else { folder.row_at(folder.cursor) };
+    lines.push(table::details(&detail.map(details).unwrap_or_default(), width, p, measure));
+    let reading = load.as_ref().filter(|load| load.slow && load.path == folder.path);
+    let text = match reading {
+        Some(load) => format!("reading… {} {}", load.count, if load.count == 1 { "entry" } else { "entries" }),
+        None => summary(&folder.rows, folder.hidden),
+    };
+    lines.push(table::summary(&text, width, p, measure));
+    // A table left on screen by a folder change is dimmed until its listing arrives.
+    if load.as_ref().is_some_and(|load| load.path != folder.path) {
+        table::dim(&mut lines, p);
+    }
+    let total = folder.lines_total();
     ui.folder.show(lines);
-    // The header, the rule, and the summary count as lines, so the last row sits above the summary at the bottom.
-    Some((folder.rows.len() + 3, folder.top))
+    Some((total, folder.top))
 }
 
 fn shown_mut(m: &mut Model) -> Option<&mut Folder> {
@@ -266,7 +402,7 @@ impl Folder {
 /// Remembers the row the cursor is on for its folder, so a return to the folder selects it again. Since v0.18.0.
 fn remember(m: &mut Model) {
     if let Shown::Folder(folder) = &m.shown
-        && let Some(row) = folder.rows.get(folder.cursor)
+        && let Some(row) = folder.row_at(folder.cursor)
     {
         m.folder_cursors.insert(folder.path.clone(), row.name.clone());
     }
@@ -276,13 +412,13 @@ fn remember(m: &mut Model) {
 pub fn motion(m: &mut Model, action: Action) {
     let Some(folder) = shown_mut(m) else { return };
     let viewport = folder.viewport.max(1) as f64;
-    let last = folder.rows.len().saturating_sub(1) as isize;
+    let last = folder.items().saturating_sub(1) as isize;
     let cursor = folder.cursor as isize;
     let to = match action {
         Action::Scroll(rows) => cursor + rows as isize,
         Action::Page(direction) => cursor + (f64::from(direction) * PAGE * viewport).round() as isize,
         Action::HalfPage(direction) => cursor + (f64::from(direction) * HALF_PAGE * viewport).round() as isize,
-        Action::Top => 0,
+        Action::Top => folder.first() as isize,
         Action::Bottom => last,
         _ => return,
     };
@@ -290,49 +426,93 @@ pub fn motion(m: &mut Model, action: Action) {
     remember(m);
 }
 
-/// A click on the table's row at screen line `y` selects it. Since v0.18.0.
-pub fn click(m: &mut Model, y: u16) {
+/// A press at column `x` from the table's left edge, and screen row `y`. A press on the header sorts by its column, a second press
+/// reverses it; a press on a line selects it, and a second press on the same line within `DOUBLE_CLICK` opens it as Enter
+/// does. A press on the `..` line shows the parent. Since v0.19.0.
+pub fn click(m: &mut Model, x: u16, y: u16) {
+    let (x, y) = (usize::from(x), usize::from(y));
     let Some(folder) = m.shown.folder() else { return };
-    let Some(view) = usize::from(y).checked_sub(ROWS_TOP) else { return };
-    let index = folder.top + view;
-    if index >= folder.rows.len() {
+    m.focus = Focus::Reader;
+    if y == HEADER_LINE {
+        let fit_widths = folder.header_widths(m.folder_sort);
+        let fit_kept = fit(&fit_widths, folder.width);
+        let cell = table::header_at(
+            table::Fit { columns: &folder.columns[..fit_kept], widths: &fit_widths[..fit_kept], width: folder.width },
+            x,
+        );
+        let by = match cell {
+            Some(table::HeaderCell::Name) => Some(SortBy::Name),
+            Some(table::HeaderCell::Column(column)) => sort_of(column),
+            None => None,
+        };
+        if let Some(by) = by {
+            let current = m.folder_sort;
+            sort(m, Sort { by, desc: current.by == by && !current.desc });
+        }
         return;
     }
-    m.focus = Focus::Reader;
+    let Some(view) = y.checked_sub(ROWS_TOP) else { return };
+    let line = folder.top + view;
+    if line >= folder.items() {
+        return;
+    }
+    let double = folder.last_click.is_some_and(|(at, when)| at == line && when.elapsed() <= DOUBLE_CLICK);
+    if folder.is_parent(line) {
+        parent(m);
+        return;
+    }
     if let Some(folder) = shown_mut(m) {
-        folder.set_cursor(index);
+        folder.set_cursor(line);
+        folder.last_click = if double { None } else { Some((line, Instant::now())) };
     }
     remember(m);
-}
-
-/// A wheel step or a bar drag: `rows` down (up when negative). The cursor stays where it is. Since v0.16.0.
-pub fn scroll(m: &mut Model, rows: isize) {
-    if let Some(folder) = shown_mut(m) {
-        folder.scroll(rows);
+    if double {
+        enter(m);
     }
 }
 
-/// A bar drag to row `row`. Since v0.16.0.
-pub fn to_row(m: &mut Model, row: usize) {
-    if let Some(folder) = shown_mut(m) {
-        folder.set_row(row);
+/// The sort a column's header click orders by, or `None` for a column the table cannot sort by. Since v0.19.0.
+fn sort_of(column: Column) -> Option<SortBy> {
+    match column {
+        Column::Size => Some(SortBy::Size),
+        Column::Modified => Some(SortBy::Modified),
+        Column::Kind => Some(SortBy::Extension),
+        _ => None,
     }
 }
 
-/// Enter on the cursor's row: a file opens in the reader and is selected in the sidebar, and a folder is shown in the
-/// table and selected and expanded in the sidebar. The table keeps the focus, as the list keeps it on a folder. The place
-/// left goes to the jump history first, as `tree::open` records it. Since v0.18.0.
+/// A wheel step or a bar drag: `lines` down (up when negative). The cursor stays where it is. Since v0.16.0.
+pub fn scroll(m: &mut Model, lines: isize) {
+    if let Some(folder) = shown_mut(m) {
+        folder.scroll(lines);
+    }
+}
+
+/// A bar drag to line `line`. Since v0.16.0.
+pub fn to_row(m: &mut Model, line: usize) {
+    if let Some(folder) = shown_mut(m) {
+        folder.set_row(line);
+    }
+}
+
+/// Enter on the cursor's line: the `..` line shows the parent; a file opens in the reader and is selected in the sidebar,
+/// and a folder is shown in the table and selected and expanded in the sidebar. The table keeps the focus, as the list
+/// keeps it on a folder. The place left goes to the jump history first, as `tree::open` records it. Since v0.18.0.
 pub fn enter(m: &mut Model) {
     let Some(folder) = m.shown.folder() else { return };
-    let Some(row) = folder.rows.get(folder.cursor) else { return };
+    if folder.is_parent(folder.cursor) {
+        parent(m);
+        return;
+    }
+    let Some(row) = folder.row_at(folder.cursor) else { return };
     let (path, folder_row) = (folder.path.join(&row.name), row.is_folder());
     tree::reveal(m, path, folder_row, true);
 }
 
-/// The cursor's row as an entry, the target of a file action on the table. Since v0.18.0.
+/// The cursor's row as an entry, the target of a file action on the table. The `..` line is no entry. Since v0.18.0.
 pub fn cursor_entry(m: &Model) -> Option<Entry> {
     let folder = m.shown.folder()?;
-    let row = folder.rows.get(folder.cursor)?;
+    let row = folder.row_at(folder.cursor)?;
     let kind = if row.is_folder() {
         Kind::Directory
     } else if row.is_link() {
@@ -345,7 +525,7 @@ pub fn cursor_entry(m: &Model) -> Option<Entry> {
     Some(Entry { name: row.name.clone(), path: folder.path.join(&row.name), kind })
 }
 
-/// The screen line of the cursor's row, or `None` when no table shows a row. The menu opens there. Since v0.18.0.
+/// The screen line of the cursor's line, or `None` when no table shows one. The menu opens there. Since v0.18.0.
 pub fn cursor_line(m: &Model) -> Option<u16> {
     let folder = m.shown.folder()?;
     let line = ROWS_TOP + folder.cursor.checked_sub(folder.top)?;
@@ -361,12 +541,13 @@ pub fn cursor_path(m: &Model) -> Option<PathBuf> {
 /// goes once its row is gone. Since v0.18.0.
 pub fn successor(m: &Model) -> Option<PathBuf> {
     let folder = m.shown.folder()?;
-    let next =
-        folder.rows.get(folder.cursor + 1).or_else(|| folder.cursor.checked_sub(1).and_then(|at| folder.rows.get(at)));
+    let at = folder.cursor.checked_sub(folder.first())?;
+    let next = folder.rows.get(at + 1).or_else(|| at.checked_sub(1).and_then(|prev| folder.rows.get(prev)));
     next.map(|row| folder.path.join(&row.name))
 }
 
-/// `s` on the table: marks the cursor's row and moves the cursor down one row, as `s` does in the sidebar. Since v0.18.0.
+/// `s` on the table: marks the cursor's row and moves the cursor down one line, as `s` does in the sidebar. The `..`
+/// line marks nothing. Since v0.18.0.
 pub fn toggle_mark(m: &mut Model) {
     let Some(path) = cursor_path(m) else { return };
     m.browser.toggle_mark(&path);
@@ -384,7 +565,8 @@ pub fn relist_if_shown(m: &mut Model, folder: &Path) {
     }
 }
 
-/// `h` on the table: shows the folder above it. The browsed folder has none here, so the table stays. Since v0.18.0.
+/// `h` on the table, and the `..` line: shows the folder above it. The browsed folder has none here, so the table stays.
+/// Since v0.18.0.
 pub fn parent(m: &mut Model) {
     let Some(folder) = m.shown.folder() else { return };
     if folder.path == m.browser.tree.root() {
@@ -392,6 +574,33 @@ pub fn parent(m: &mut Model) {
     }
     let Some(parent) = folder.path.parent().map(Path::to_path_buf) else { return };
     tree::reveal(m, parent, true, true);
+}
+
+/// The breadcrumb of a folder under `root`: the root's name, then each folder down to `path`, as the reader's header
+/// shows them. Since v0.19.0.
+pub fn crumbs(root: &Path, path: &Path) -> Vec<String> {
+    let name = |part: &Path| display_label(&part.file_name().unwrap_or(part.as_os_str()).to_string_lossy());
+    let mut names = vec![name(root)];
+    if let Ok(rest) = path.strip_prefix(root) {
+        names.extend(rest.components().map(|part| display_label(&part.as_os_str().to_string_lossy())));
+    }
+    names
+}
+
+/// The folder a breadcrumb segment names: the root for segment 0, then each folder down to it. Since v0.19.0.
+pub fn crumb_path(root: &Path, path: &Path, segment: usize) -> Option<PathBuf> {
+    let rest = path.strip_prefix(root).ok()?;
+    let mut target = root.to_path_buf();
+    target.extend(rest.components().take(segment));
+    Some(target)
+}
+
+/// A click on a breadcrumb segment shows the folder it names, as Enter does on a folder. Since v0.19.0.
+pub fn crumb(m: &mut Model, segment: usize) {
+    let root = m.browser.tree.root().to_path_buf();
+    let Some(folder) = m.shown.folder() else { return };
+    let Some(target) = crumb_path(&root, &folder.path, segment) else { return };
+    tree::reveal(m, target, true, true);
 }
 
 /// Orders the table by `sort`, the choice the state remembers for the browsed folder. The cursor stays on its row. A
@@ -405,9 +614,12 @@ pub fn sort(m: &mut Model, sort: Sort) {
         return;
     }
     let Shown::Folder(folder) = &mut m.shown else { return };
-    let cursor = folder.rows.get(folder.cursor).map(|row| row.name.clone());
+    let cursor = folder.row_at(folder.cursor).map(|row| row.name.clone());
     sort_rows(&mut folder.rows, sort);
-    folder.cursor = cursor.and_then(|name| folder.rows.iter().position(|row| row.name == name)).unwrap_or(0);
+    let first = folder.first();
+    folder.cursor = cursor
+        .and_then(|name| folder.rows.iter().position(|row| row.name == name))
+        .map_or(first, |index| index + first);
     // The rows moved, so the answers for the old order (their counts, by index) are dropped, and the counts ask again.
     m.folder_generation += 1;
     folder.generation = m.folder_generation;
@@ -419,7 +631,7 @@ pub fn sort(m: &mut Model, sort: Sort) {
 /// `V`: starts a visual range on the cursor's row. The range ends in `commit`. Since v0.18.0.
 pub fn start_visual(m: &mut Model) {
     let Shown::Folder(folder) = &mut m.shown else { return };
-    if let Some(row) = folder.rows.get(folder.cursor) {
+    if let Some(row) = folder.row_at(folder.cursor) {
         folder.visual = Some(folder.path.join(&row.name));
     }
 }

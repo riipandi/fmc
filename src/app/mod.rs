@@ -261,7 +261,7 @@ fn paint(app: &App, m: &mut Model, ui: &mut Ui) {
     // The finder's bar takes the header's place while it is open.
     sidebar.lead = pages::back_lead(m).or_else(|| layout::list_chevron(m, columns));
     ui.browser_header.root.visible(m.finder.is_none());
-    ui.browser_header.paint(&sidebar, p);
+    ui.browser_header.paint(&sidebar, p, &measure, usize::from(width.saturating_sub(2)));
     let bar = m.finder.as_ref().map(|finder| {
         let prompt = PromptLine::new(find::prompt(finder).0, &finder.query, &finder.status);
         prompt.segments(FindBar::room(usize::from(width)), p, &measure)
@@ -300,6 +300,13 @@ fn paint(app: &App, m: &mut Model, ui: &mut Ui) {
         (None, Some((_, _, badges))) => badges,
         (None, None) => reader::badges(&m.shown, m.wrap, m.settings.values.max_text_size),
     };
+    // The folder table's header is its breadcrumb, from the browsed root down to the folder.
+    let trail = match &m.shown {
+        reader::Shown::Folder(folder) if previewed.is_none() && !body && !on_settings => {
+            Some(folder::crumbs(&root, &folder.path))
+        }
+        _ => None,
+    };
     let viewer = HeaderState {
         title,
         parent,
@@ -307,8 +314,9 @@ fn paint(app: &App, m: &mut Model, ui: &mut Ui) {
         focused: m.focus == Focus::Reader,
         notice: m.notice.clone(),
         lead: pages::back_lead(m).or_else(|| layout::reader_chevron(m, columns)),
+        trail,
     };
-    ui.viewer_header.paint(&viewer, p);
+    ui.viewer_header.paint(&viewer, p, &measure, usize::from(columns.saturating_sub(width + 2)));
     // The preview takes the reader's place, and hides the welcome.
     let shows_preview = previewed.is_some();
     // The preview's line count, copied out: the model is changed below, which the borrow of `previewed` forbids.
