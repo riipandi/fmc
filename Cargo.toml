@@ -17,6 +17,7 @@ opentui-sys = "=0.9.9"
 clap = { version = "4.6", default-features = false, features = ["std", "derive", "help", "usage"] }
 icu_collator = "2.4"
 imagesize = "0.15"
+libc = "0.2.191"
 mermaid-text = "=0.58.0"
 unicode-width = "0.2.3"
 neo_frizbee = "=0.13.3"

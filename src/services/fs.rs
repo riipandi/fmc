@@ -2,14 +2,19 @@
 
 use std::fs::{self, File};
 use std::io::{self, Read};
+use std::ops::Range;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use fmc::explorer::{Entry, Kind, is_noise, sort_entries};
+use fmc::explorer::folder::{ITEMS_CAP, Modified, Row};
+use fmc::explorer::{Entry, Kind, is_dotfile, is_noise, sort_entries};
 use fmc::reader::document::{self, Document};
 use fmc::reader::image;
 use fmc::settings::Settings;
 use imagesize::ImageType;
+
+use crate::services::users;
 
 /// What opening an entry found: a folder's listing, a text document, an image's header facts and bytes, or the size
 /// of a binary file.
@@ -174,6 +179,82 @@ pub fn read_entries(path: &Path, settings: &Settings) -> Result<Vec<Entry>, Stri
         entries.push(Entry { name, path: dirent.path(), kind });
     }
     Ok(entries)
+}
+
+/// A folder's rows for the folder view, in the tree's order: folders first, then names in collation order. The noise
+/// and the `hidden_names` are dropped as the tree drops them, and the dotfiles unless `dotfiles` shows them. The folder
+/// is read once and each entry is `lstat`ed once. `items` is counted only for the rows whose position in that order
+/// `counted` holds, and it stops at `ITEMS_CAP`. Since v0.16.0.
+#[allow(dead_code)] // Only the tests call this until the folder view does.
+pub fn folder_rows(
+    path: &Path,
+    settings: &Settings,
+    dotfiles: bool,
+    counted: Range<usize>,
+) -> Result<Vec<Row>, String> {
+    let mut entries = read_entries(path, settings)?;
+    if !dotfiles {
+        entries.retain(|entry| !is_dotfile(&entry.name));
+    }
+    sort_entries(&mut entries);
+    let mut rows = Vec::with_capacity(entries.len());
+    for (index, entry) in entries.iter().enumerate() {
+        // An entry that vanished since the read is left out; the next listing shows it gone.
+        let Ok(metadata) = fs::symlink_metadata(&entry.path) else { continue };
+        let folder = metadata.is_dir();
+        let kind = if folder {
+            "folder".to_string()
+        } else if metadata.file_type().is_symlink() {
+            link_kind(&entry.path)
+        } else if metadata.is_file() {
+            extension_kind(&entry.path)
+        } else {
+            "other".to_string()
+        };
+        let items =
+            if folder && counted.contains(&index) { count_entries(&entry.path, settings, dotfiles) } else { None };
+        rows.push(Row {
+            name: entry.name.clone(),
+            kind,
+            size: (!folder).then_some(metadata.len()),
+            modified: Modified { secs: metadata.mtime(), offset: users::local_offset(metadata.mtime()) },
+            mode: metadata.mode(),
+            owner: users::owner(metadata.uid()),
+            group: users::group(metadata.gid()),
+            items,
+        });
+    }
+    Ok(rows)
+}
+
+/// A link's kind: `link → ` and where it points, or `link` when the target cannot be read.
+fn link_kind(path: &Path) -> String {
+    fs::read_link(path).map_or_else(|_| "link".into(), |target| format!("link → {}", target.display()))
+}
+
+/// A file's kind: its lowercase extension, as the tree's icon lookup reads it, or `file` without one.
+fn extension_kind(path: &Path) -> String {
+    path.extension()
+        .map(|ext| ext.to_string_lossy().to_lowercase())
+        .filter(|ext| !ext.is_empty())
+        .unwrap_or_else(|| "file".into())
+}
+
+/// The entries a folder lists, counted up to `ITEMS_CAP`, with the noise and the dotfiles left out as `folder_rows`
+/// leaves them out. `None` when the folder cannot be read.
+fn count_entries(path: &Path, settings: &Settings, dotfiles: bool) -> Option<usize> {
+    let mut count = 0;
+    for dirent in fs::read_dir(path).ok()? {
+        let name = dirent.ok()?.file_name().to_string_lossy().into_owned();
+        if is_noise(&name, &settings.hidden_names) || (!dotfiles && is_dotfile(&name)) {
+            continue;
+        }
+        count += 1;
+        if count == ITEMS_CAP {
+            break;
+        }
+    }
+    Some(count)
 }
 
 fn reject_loop(path: &Path, loop_parents: &[PathBuf]) -> Result<(), String> {

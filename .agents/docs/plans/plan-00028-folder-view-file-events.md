@@ -1,12 +1,12 @@
 ---
 status: in-progress
 created: 2026-11-29T17:35:28+07:00
-updated: 2026-11-29T21:40:12+07:00
+updated: 2026-11-29T21:46:12+07:00
 phases:
     - id: 1
       title: The folder listing model and its worker
-      status: in-progress
-      note: In progress. app/mod.rs was split in its own refactor(app) commit into app/model.rs (the Model state and new_model), app/views.rs (Ui, build, restyle), and app/wiring.rs (pane press, bar drag, repaint and message timers); mod.rs keeps run and paint.
+      status: done
+      note: Done. The app/mod.rs split is commit 92157fc (app/model.rs, app/views.rs, app/wiring.rs; mod.rs keeps run and paint). explorer/folder.rs holds the row, the column names, the cell text, the permission string, the local time, the items cap, and the fitting. services/users.rs holds the cached owner and group names and the local offset from libc. services/fs.rs folder_rows lists one folder with one lstat per entry. The row type and the columns leave git out until the marks come in phase 2. A release run of the 10 000-entry listing with formatting measured 46.7 ms.
     - id: 2
       title: The folder view in the reader, and folder_columns
       status: pending

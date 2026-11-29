@@ -11,6 +11,7 @@ pub mod poll;
 pub mod settings;
 pub mod state;
 pub mod theme;
+pub mod users;
 pub mod window;
 pub mod write;
 

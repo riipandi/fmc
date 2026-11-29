@@ -1,0 +1,185 @@
+//! A folder's listing as the folder view reads it: one row per entry with the details its columns show, and the pure
+//! formatting of each cell and the fitting of the columns to a width. The listing itself is I/O and lives in
+//! `services/fs.rs`; the owner and group names come from `services/users.rs`. Since v0.16.0.
+
+use crate::reader::binary::format_size;
+
+/// The most entries a folder's `items` counts: a folder past a thousand shows `1000+`. Since v0.16.0.
+pub const ITEMS_CAP: usize = 1001;
+
+/// The least cells the name keeps when columns drop to fit a row. Since v0.16.0.
+pub const NAME_MIN: usize = 16;
+
+/// The columns after the name, named as `folder_columns` names them. Since v0.16.0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Column {
+    Size,
+    Modified,
+    Permissions,
+    Owner,
+    Group,
+    Kind,
+    Items,
+}
+
+impl Column {
+    /// Every column, in the order a listing names them. Since v0.16.0.
+    pub const ALL: [Column; 7] = [
+        Column::Size,
+        Column::Modified,
+        Column::Permissions,
+        Column::Owner,
+        Column::Group,
+        Column::Kind,
+        Column::Items,
+    ];
+
+    /// The column's name in `settings.json`, which is also its header. Since v0.16.0.
+    pub fn name(self) -> &'static str {
+        match self {
+            Column::Size => "size",
+            Column::Modified => "modified",
+            Column::Permissions => "permissions",
+            Column::Owner => "owner",
+            Column::Group => "group",
+            Column::Kind => "kind",
+            Column::Items => "items",
+        }
+    }
+}
+
+/// A modification time: seconds since the Unix epoch, and the local offset from UTC at that instant, in seconds. The
+/// offset is read from the system's time zone rules by the service, so the core formats the time without I/O.
+/// Since v0.16.0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Modified {
+    pub secs: i64,
+    pub offset: i32,
+}
+
+/// One entry of a folder listing. Since v0.16.0.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Row {
+    pub name: String,
+    /// `folder`, `link → ` and the target, `other` for a device, pipe, or socket, or the file's lowercase extension
+    /// (`file` when it has none).
+    pub kind: String,
+    /// The size in bytes; `None` for a folder, whose size column is blank.
+    pub size: Option<u64>,
+    pub modified: Modified,
+    /// The file type and permission bits, as `lstat` reports them.
+    pub mode: u32,
+    pub owner: String,
+    pub group: String,
+    /// The entries of a folder, at most `ITEMS_CAP`; `None` when the row was not counted or the folder cannot be read.
+    pub items: Option<usize>,
+}
+
+/// The text of one column of a row. Since v0.16.0.
+pub fn cell(row: &Row, column: Column) -> String {
+    match column {
+        Column::Size => row.size.map_or_else(String::new, format_size),
+        Column::Modified => modified_text(row.modified),
+        Column::Permissions => permissions(row.mode),
+        Column::Owner => row.owner.clone(),
+        Column::Group => row.group.clone(),
+        Column::Kind => row.kind.clone(),
+        Column::Items => items_text(row.items),
+    }
+}
+
+/// The local time as `YYYY-MM-DD HH:MM`: one fixed format with no locale, shown in the offset's zone. Since v0.16.0.
+pub fn modified_text(time: Modified) -> String {
+    let local = time.secs + i64::from(time.offset);
+    let (year, month, day) = civil(local.div_euclid(86_400));
+    let minutes = local.rem_euclid(86_400) / 60;
+    format!("{year:04}-{month:02}-{day:02} {:02}:{:02}", minutes / 60, minutes % 60)
+}
+
+/// The civil date of a day count from 1970-01-01, in the proleptic Gregorian calendar (Howard Hinnant's
+/// `civil_from_days`). Since v0.16.0.
+fn civil(days: i64) -> (i64, i64, i64) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    (yoe + era * 400 + i64::from(month <= 2), month, day)
+}
+
+/// The `ls -l` string of a mode: the file type's letter, then read, write, and execute for the owner, the group, and
+/// the others. Setuid, setgid, and the sticky bit show in the execute slot, lowercase when the slot is executable and
+/// uppercase when it is not. Since v0.16.0.
+pub fn permissions(mode: u32) -> String {
+    const KINDS: [(u32, char); 7] = [
+        (0o040000, 'd'),
+        (0o120000, 'l'),
+        (0o100000, '-'),
+        (0o010000, 'p'),
+        (0o020000, 'c'),
+        (0o060000, 'b'),
+        (0o140000, 's'),
+    ];
+    // The special bit and its lowercase and uppercase letters, for the owner, the group, and the others.
+    const SPECIAL: [(u32, char, char); 3] = [(0o4000, 's', 'S'), (0o2000, 's', 'S'), (0o1000, 't', 'T')];
+    let kind = KINDS.iter().find(|(bits, _)| mode & 0o170000 == *bits).map_or('?', |(_, letter)| *letter);
+    let mut text = String::with_capacity(10);
+    text.push(kind);
+    for (shift, (special, lower, upper)) in [6u32, 3, 0].into_iter().zip(SPECIAL) {
+        let bits = mode >> shift;
+        text.push(if bits & 4 != 0 { 'r' } else { '-' });
+        text.push(if bits & 2 != 0 { 'w' } else { '-' });
+        text.push(match (mode & special != 0, bits & 1 != 0) {
+            (true, true) => lower,
+            (true, false) => upper,
+            (false, true) => 'x',
+            (false, false) => '-',
+        });
+    }
+    text
+}
+
+/// The items column: the count, `1000+` past a thousand, and blank when the row was not counted. Since v0.16.0.
+pub fn items_text(items: Option<usize>) -> String {
+    match items {
+        None => String::new(),
+        Some(count) if count >= ITEMS_CAP => format!("{}+", ITEMS_CAP - 1),
+        Some(count) => count.to_string(),
+    }
+}
+
+/// The cells each column needs across `rows`: its header, or its widest cell, whichever is wider. Since v0.16.0.
+pub fn column_widths(columns: &[Column], rows: &[Row]) -> Vec<usize> {
+    columns
+        .iter()
+        .map(|&column| rows.iter().map(|row| cell(row, column).chars().count()).fold(column.name().len(), usize::max))
+        .collect()
+}
+
+/// How many of the leading columns fit a row `width` cells wide. Each column takes its entry of `widths` and one cell
+/// before it; the name keeps at least `NAME_MIN` cells, so columns drop from the end until it does. Since v0.16.0.
+pub fn fit(widths: &[usize], width: usize) -> usize {
+    let mut used = 0;
+    let mut kept = 0;
+    for &column in widths {
+        used += column + 1;
+        if width.saturating_sub(used) < NAME_MIN {
+            break;
+        }
+        kept += 1;
+    }
+    kept
+}
+
+/// The columns of `columns` that fit a row `width` cells wide across `rows`, in their order. Since v0.16.0.
+pub fn fitted(columns: &[Column], rows: &[Row], width: usize) -> Vec<Column> {
+    let kept = fit(&column_widths(columns, rows), width);
+    columns[..kept].to_vec()
+}
+
+#[cfg(test)]
+#[path = "folder_tests.rs"]
+mod tests;

@@ -1,6 +1,6 @@
 # Rules
 
-updated: 2026-11-29T18:59:05+07:00
+updated: 2026-11-29T21:46:12+07:00
 
 The cross-area rules behind `AGENTS.md`. Rust code contracts: `rust.md`. Reasoning and decisions: `architecture.md`. Read the section a change touches before touching it.
 
@@ -177,6 +177,14 @@ Decisions O1 (a) and O2 of `plan-00024-common-grammars.md`: the wave-2 language 
 | `tree-sitter-kotlin-sg` | `=0.4.1` | default | Kotlin (`kotlin`); MIT; ast-grep's fork of the grammar Neovim uses, the only Kotlin crate whose query compiles |
 | `tree-sitter-swift` | `=0.7.4` | default | Swift (`swift`); MIT |
 | `tree-sitter-dart` | `=0.3.0` | default | Dart (`dart`); MIT |
+
+### Approved for plan-00028 phase 1 (owner, 2026-11-29)
+
+Decision D6 of `plan-00028-folder-view-file-events.md`: `libc` becomes a direct dependency for the C library calls the folder view needs. It is already in `Cargo.lock` through `opentui`, so the lock gains no package; fmc's `Cargo.toml` declares it once, and its `unsafe` calls each carry a `SAFETY` comment.
+
+| Crate | Version | Features | For |
+| --- | --- | --- | --- |
+| `libc` | `0.2.191` | default | Owner and group names (`getpwuid_r`, `getgrgid_r`) and the local time offset of a modification time (`localtime_r`), in `src/services/users.rs`; MIT OR Apache-2.0 |
 
 ### Approved for later (owner, 2026-11-26)
 
