@@ -1,0 +1,127 @@
+---
+status: in-progress
+created: 2026-11-30T06:16:30+07:00
+updated: 2026-11-30T06:16:30+07:00
+phases:
+    - id: 1
+      title: The sidebar's rows are cached, the table filter keeps its index, and the visual range is cheap
+      status: pending
+      note: —
+    - id: 2
+      title: Large listings and large files stay light
+      status: pending
+      note: —
+    - id: 3
+      title: The finder searches the whole tree and says when it stops
+      status: pending
+      note: —
+    - id: 4
+      title: Behaviour fixes - the loading gate, notices, footer hints, the compact folder page
+      status: pending
+      note: —
+    - id: 5
+      title: Readability - the dim role, word wrapping, units, key notation
+      status: pending
+      note: —
+    - id: 6
+      title: The release profile
+      status: pending
+      note: —
+    - id: 7
+      title: Docs sync, agent docs sync, ledger close, handover
+      status: pending
+      note: —
+    - id: 8
+      title: Final validation and the 0.20.0 release
+      status: pending
+      note: —
+---
+
+## Make fmc fast on large trees and files, fix the behaviour the audit found, and trim the binary — release 0.20.0
+
+### Objective
+
+The owner asked (2026-11-30) for an audit of performance and UI/UX behaviour after 0.19.1, a plan for the improvements (performance and behaviour first), a balanced cut in build size, and authority to decide without asking. The audit (release build of `35b7447`, arm64 macOS, pty and tmux harness plus Rex tabs at 40, 60, 80, and 140 columns) found the sidebar's work growing with the folder size (a `j` in a 100 000-entry folder takes 200–300 ms), the table filter rebuilding its index per key, reader memory several times the file size, a finder that silently searches only the first 20 000 files, and a set of smaller behaviour defects. After this plan large folders and files feel as quick as small ones, the finder covers the whole tree or says why not, the behaviour defects are gone, and the release binary is smaller at the same speed.
+
+### Current state (audit, 2026-11-30; verify each before its phase)
+
+- **Sidebar** — `src/explorer/tree.rs:185-193` `rows` builds the full visible list with a hash lookup per node; `src/explorer/browser.rs:125,176,247,308` and `src/ui/tree.rs:376-378` call it from paint, `row_count`, `selected_index`, `set_index`, `clamped_top`, and `move_by`. 100 000 entries: `j` 200–300 ms, hover 106–124 ms per row, wheel 66–214 ms; 10 000: about 15 ms.
+- **Table filter** — `src/app/folder/filter.rs:77-80` clones each name and builds a `PathBuf` per row on every key (`src/app/folder.rs:154-165`): 109–324 ms per key at 100 000. The visual range joins paths per row per paint (`src/app/folder.rs:216-228`).
+- **Listing** — `src/services/fs.rs:210-270` lstats each entry and formats owner, group, and local time per row; `src/services/users.rs:11-16,30-42`. 100 000 entries: the table shows after 1.1 s, about 2 s of CPU, 243 MB idle RSS (10 000: 31 MB).
+- **Reader** — `src/reader/document.rs:62-73` keeps several full copies (`from_utf8`, strip, `display_text`, tabs); `src/ui/reader.rs:105` one gutter row per line; `max_text_size` accepts 1–64 MiB (`src/settings/row.rs:144`). 1 MiB text 47–49 MB RSS; 1.3 MB one-line JSON 116–120 MB; 1 MB Markdown with 5 236 fences 287–485 MB; 64 MiB 1.15 GB. Auto-preview of the JSON stalls 649 ms (`src/app/preview.rs:19`, display on the UI thread `src/ui/reader.rs:100-112`).
+- **Finder** — the walk stops at 20 000 entries (`src/find/mod.rs:16`, `src/services/find.rs:21-50`); text search never learns the index was cut (`src/services/find.rs:55-88`, `src/find/text.rs:142-158`, `src/app/find.rs:334-364`): on a 200 000-file tree a phrase that exists returns "no matches".
+- **Behaviour** — the "reading…" state gates on `load.path == folder.path` (`src/app/folder.rs:442`), so a folder change keeps the old rows and count for about 1 s with no notice; each notice arms its own 2 s clear timer (`src/app/wiring.rs:108-116`), so a second notice can vanish after 0.5 s; footer hints are fixed text (`src/ui/hints.rs:85,160-175,201`) while `?` reads the merged `keymap.json`; below 60 columns a folder's contents have no page; the `dim` role is 3.73:1 (light `#7d8590`) and 3.63:1 (dark `#666d78`), under WCAG AA (`src/theme/mod.rs:166,204`); words break mid-word at 40 columns (reader table headers, the key page, Settings descriptions); Settings shows numbers without units; the footer mixes `^o` and `alt+i`.
+- **Fine** — startup 0.27–0.44 s to the first entries (100 000: 0.75 s), idle CPU 0 %, table hover 14–15 ms at any size, resize storms 1–30 ms, event storms of 10 000 files about 1 s at 37 % CPU.
+- **Build** — `Cargo.toml` has no `[profile.*]` sections; release and canary build with Cargo's default release profile.
+
+### Decisions
+
+All taken by the coordinator on the owner's delegation (2026-11-30: "decide by the best recommendation, research when needed, record the decisions").
+
+- **D1: the sidebar caches its flat visible rows** and a path-to-index map in `Browser`, rebuilt only when the tree changes (expand, collapse, listing, dotfiles, hidden names, finder narrowing, marks do not affect it); paint, counts, selection, and movement read the cache; paint touches only the window. Target: `j`, hover, and wheel at 100 000 entries within 2× of 10 000.
+- **D2: the table filter's index is built once per listing** and kept with the folder; a key refilters only. The visual range resolves its anchor to an index once per change, not a path join per row per paint.
+- **D3: listings format lazily.** The worker keeps raw metadata (mode, uid, gid, size, mtime); owner, group, time, and size strings are formatted for visible rows only and cached per id or per row; per-entry allocations are cut (a profile with `sample`/Instruments guides it). Targets at 100 000 entries: table shown under 600 ms, idle RSS under 120 MB.
+- **D4: the reader keeps one copy of the text** (decode once, tabs and display handled per visible line) and renders Markdown blocks lazily for the window where the engine allows; `max_text_size` caps at 16 MiB (64 MiB measured at 1.15 GB is not a sensible default ceiling); the setting's schema and page follow.
+- **D5: auto-preview reads at most 256 KiB** of a file while moving through the list (the reader shows `preview` with the size); Enter or focusing the reader loads the whole file up to the cap. Display work moves off the UI thread where the engine allows.
+- **D6: the finder searches the whole tree.** The index walk continues past 20 000 on the worker in batches, results stream in, and the status shows `searching… N files`; a hard bound (2 000 000 entries or 30 s) ends it with `stopped at N files` — never silent. Text search uses the full index and states the bound it hit. Name matching stays as today (`find_mode`).
+- **D7: behaviour fixes.** The loading gate compares the loading path, so a folder change dims the old rows only briefly and the summary reads `reading… N entries` for the new folder; notices carry a generation, and only the latest notice's timer clears it; footer hints are built from the merged keymap, as the `?` card is; below 60 columns, a selected folder opens as a page (as a file does), with `‹`/`q` back, so its contents are reachable; the startup case of a root whose only child is a folder shows the welcome screen. `R` (Duplicate) stays beside `r` (Rename): it asks first.
+- **D8: readability.** The `dim` role moves to at least 4.5:1 on each bundled theme's background (the default pair first, measured), `DESIGN.md` follows; text wraps at word boundaries where fmc wraps it (table headers, the key page, Settings help); Settings values show units (`1 MiB`, `2 s`, `4 spaces`); key notation in the footer hints follows the `?` card's style for every key (no mix of `^o` and `alt+i`).
+- **D9: a `dist` profile for shipped builds.** Measured on arm64 macOS (2026-11-30, `/tmp/fmc-profile-research.9EXszB`): the default release binary is 86.9 MiB, 84 % of it tree-sitter parse tables (const data; `tree-sitter-sequel` alone 13.3 MB). `[profile.release]` and `[profile.dev]` stay as they are (dev and CI builds keep their 37–39 s clean build). A new `[profile.dist]` inherits release with `lto = "thin"`, `codegen-units = 1`, `strip = "symbols"`: 83.1 MiB (−4.3 %), highlighting and `--version` within noise, clean build about 65 s. `build.yml` builds the archives and packages with `--profile dist` (macOS `cargo build`, Linux `cargo zigbuild`, the glibc 2.17 floor held in the research build) and reads `target/<target>/dist/fmc`; the packages step copies it to the path `cargo-deb` and `cargo-generate-rpm` read. Rejected: `panic = "abort"` (opentui restores the terminal only on the UI thread, so a worker-thread panic leaves the alternate screen; checked live), `opt-level = "s"`/`"z"` (12–75 % slower highlighting for ~1 % size), fat LTO (−0.6 MiB more for +20 s per target), compressing or lazy-loading grammar tables (needs forked grammar crates; breaks the single-binary install). Phase 6 also checks whether a newer `tree-sitter-sequel` that loads on the locked `tree-sitter` 0.27 is smaller, and takes it only if its highlight tests pass unchanged.
+- **D10:** new items end their doc comment with `Since v0.20.0.`; the release is a minor bump.
+
+### Execution rules
+
+- Branch `perf/large-trees-and-files` from `main`, in an executor worktree; one commit per phase; `just verify` before each; the Linux type-check (`cargo zigbuild --tests --target x86_64-unknown-linux-gnu.2.17`, no `error[E…]`) before pushing; async tests wait for the final state they assert.
+- Each performance phase records before and after numbers from the same harness (fixtures under /tmp: 10 000 and 100 000 entries, a 200 000-file tree, 1 MiB text, 1.3 MB JSON, 1 MB Markdown with 5 000 fences) in its phase note.
+- Live runs in a new Rex tab with `-b <block>` on every send/capture, capitals as `shift+<key>`, scratch `XDG_CONFIG_HOME`.
+- Phase 1 is the riskiest (the sidebar's core): its undo is reverting the commit; its tests cover every cache invalidation.
+
+### Phases
+
+#### Phase 1 — Sidebar cache, filter index, visual range
+
+D1, D2. Validation: tests for each invalidation (expand, collapse, list, dotfiles, hidden names, finder), selection kept across a rebuild, filter results equal to the old path; numbers at 10 000 and 100 000 for `j`, hover, wheel, filter key. Commit: `perf(explorer): cache the sidebar's rows and the table filter's index`
+
+#### Phase 2 — Large listings and large files
+
+D3, D4, D5. Validation: listing and RSS numbers at 100 000; reader RSS for the four files; preview latency on the JSON; tests for the preview cut, the 16 MiB cap, and the lazy formatting matching the old strings. Commit: `perf(reader): one copy of the text, a light preview, and lazy listing details`
+
+#### Phase 3 — The finder covers the whole tree
+
+D6. Validation: on the 200 000-file tree the name search finds `house-199/wing-3/room-0999.txt` and the text search finds "Room of Requirement"; the stop message on a bound; streaming status. Commit: `feat(find): search the whole tree and say when the search stops`
+
+#### Phase 4 — Behaviour fixes
+
+D7. Validation: tests for the loading gate, notice generations, hints after a `keymap.json` remap, the compact folder page (open, back, `q`), the startup welcome; live at 40 and 80 columns. Commit: `fix(ui): the loading state, notices, keymap hints, and the folder page on narrow screens`
+
+#### Phase 5 — Readability
+
+D8. Validation: contrast tests for `dim` on every bundled theme; wrapping tests at 40 columns; units on the Settings page; hint notation; live dark and light. Commit: `fix(ui): readable dim text, whole words, units, and one key notation`
+
+#### Phase 6 — The release profile
+
+D9. Validation: binary size, build time, and runtime numbers before and after; the release and canary workflows build with it; `fmc --version` and the suite pass on the release profile. Commit: `build: a smaller release binary`
+
+#### Phase 7 — Docs sync, agent docs sync, ledger close, handover
+
+`docs/` (finder, folder page, settings units, cap), `DESIGN.md`, `CHANGELOG.md`, `architecture.md` records D1–D9, `rules.md` if a rule moved, `index.md`, handover. Commit: `docs: performance, behaviour, and the release profile`
+
+#### Phase 8 — Final validation and the 0.20.0 release
+
+`just verify`, the full harness once more, live runs; ship 0.20.0 with the tap and Nix.
+
+### Test matrix
+
+| Area | Unit | Live / measured |
+| --- | --- | --- |
+| Sidebar and filter | invalidations, selection, filter equality | 10k/100k latencies |
+| Listing and reader | lazy strings, preview cut, cap | RSS and latency table |
+| Finder | whole-tree hits, bound message | 200k tree |
+| Behaviour | gate, notices, hints, compact page, welcome | 40/80 cols |
+| Readability | contrast, wrapping, units, notation | dark and light |
+| Profile | — | size, build time, runtime |
+| E2E | n/a: no E2E harness | — |
+
+### Out of scope
+
+Replacing the native Markdown engine; a database of the tree; Windows; new features beyond the audit's findings.
