@@ -278,7 +278,7 @@ pub fn prompt(before: &str, after: &str, width: usize, p: &Palette, measure: Mea
 
 /// The details block under the rows, dimmed: the name with its size and mode, then the times. Each line fits the table's
 /// width on its own. A field drops in the order created, mode, size, and the name is cut in the middle only when nothing
-/// else fits. A missing row leaves two empty lines, so the table keeps its height. Since v0.19.1.
+/// else fits. A missing row leaves two empty lines, so the table keeps its height. Since v0.19.0.
 pub fn details(detail: Option<&Details>, width: usize, p: &Palette, measure: Measure<'_>) -> [Vec<Piece>; 2] {
     let Some(detail) = detail else { return [Vec::new(), Vec::new()] };
     let room = width.saturating_sub(INSET + RIGHT);

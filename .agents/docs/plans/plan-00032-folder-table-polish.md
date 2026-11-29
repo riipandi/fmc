@@ -1,7 +1,7 @@
 ---
 status: in-progress
 created: 2026-11-30T03:17:18+07:00
-updated: 2026-11-30T04:20:40+07:00
+updated: 2026-11-30T04:37:35+07:00
 phases:
     - id: 1
       title: The header rule, the details block, the menu separator, and the sidebar toggle in the status bar
@@ -10,15 +10,15 @@ phases:
     - id: 2
       title: Hover on the folder table's rows and the sidebar's rows
       status: done
-      note: "Verify 1327 passed. Live at 80, 140, and light 80 (dark and light shade, header underline on size and modified, not on permissions at 140, blank rows and the separator shade, the summary and details do not, the shade clears on leave and on a key); mouse false: the tracking modes 1000, 1002, and 1003 stay unset, so no motion arrives (checked with the mode read, not by injected bytes). The shade repaints the whole frame on a change of row (the menu's hover does the same); it lists nothing. Decisions taken: the palette's unused `hover` role becomes `hover_bg` (derived `bg` mixed 30% toward `sel`, optional `hover_bg` role in a theme file); five bundled themes fall below 7:1 text on it (catppuccin-latte, everforest, one-dark, rose-pine-dawn, tokyo-night-day), and the shortfall list names them, as it does their row tint. Commit: pending, see phase 3's note."
+      note: "Verify 1327 passed. Live at 80, 140, and light 80 (dark and light shade, header underline on size and modified, not on permissions at 140, blank rows and the separator shade, the summary and details do not, the shade clears on leave and on a key); mouse false: the tracking modes 1000, 1002, and 1003 stay unset, so no motion arrives (checked with the mode read, not by injected bytes). The shade repaints the whole frame on a change of row (the menu's hover does the same); it lists nothing. Decisions taken: the palette's unused `hover` role becomes `hover_bg` (derived `bg` mixed 30% toward `sel`, optional `hover_bg` role in a theme file); five bundled themes fall below 7:1 text on it (catppuccin-latte, everforest, one-dark, rose-pine-dawn, tokyo-night-day), and the shortfall list names them, as it does their row tint. Commit d00cc7d."
     - id: 3
       title: Docs sync, agent docs sync, ledger close, handover
-      status: pending
-      note: —
+      status: done
+      note: "Docs of both phases (DESIGN.md, usage, configuration, keymaps, CHANGELOG `[Unreleased]`), architecture records D1 to D8 and a known gap, rust.md contracts (hover, the table's chrome), shape.md, index.md, handover-00032. Commit: pending, see phase 4's note."
     - id: 4
       title: Final validation and the 0.19.1 release
-      status: pending
-      note: —
+      status: in-progress
+      note: "Validation done on the branch: `just verify` green at 1327 passed; Linux check and the live runs in the phase notes; the screenshot re-shoot (all seven, one commit), the README credit, the push, and the PR follow. The release is not run: it waits for the owner's go-ahead after the PR. Mouse-off checked by the tracking modes (1000, 1002, 1003 unset)."
 ---
 
 ## Polish the folder table and add hover — release 0.19.1

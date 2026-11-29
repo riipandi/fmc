@@ -2829,3 +2829,92 @@ Alternatives considered:
 - Leaving `.m` as plain text — rejected by the plan's decision D9, which names `.m`.
 
 Recorded 2026-11-30.
+
+### Decision: the folder table's rule runs the panel's inner width, and its details take two lines
+
+Context: the owner's screenshot of the 0.19.0 table (2026-11-30) showed the header rule stopping short of the panel's edges, the details line packed against the rows and cut at its end (`modified 2…`), and the copy-path items in Open's group. The reader header's hairline spans the panel's inner width, so the table's rule is the one that differs.
+
+Decision (owner, 2026-11-30; plan-00032 D1 and D2):
+
+- The rule under the header runs from the panel's inner left edge to its inner right edge: one cell past the table's width, which is the narrow bar's column. A table that does not scroll leaves that column free and the rule reaches the edge; a thumb takes the column and the grid clips the rule before it (`ui/folder.rs` `lines`).
+- A blank line follows the rows. The details take two lines: the name, its size in bytes grouped by a thin space every three digits, and its mode; then the created time (where the file system has one) and the modified time. A line drops fields in the order created, mode, size, and the name is cut in the middle last. Both lines are always drawn, so the table's height does not change with the selection; a missing row leaves two empty lines (`ui/folder.rs` `details`, `explorer/folder.rs` `details`, `grouped`).
+- The table's chrome is six lines (the header, the rule, the blank line, two details lines, and the summary), so the rows get the rest (`app/folder.rs` `TABLE_CHROME`).
+
+Consequences:
+
+- (positive) The table reads as one panel with the reader header, and a long name keeps its extension at every width the table draws.
+- (negative) A table that scrolls ends its rule at the thumb's column, so the rule is not edge to edge in that case.
+- (negative) The table's chrome grows by two lines, so a short pane shows fewer rows.
+
+Alternatives considered:
+
+- Keep the rule at the table's width — rejected by the owner's edge-to-edge request.
+- Put the thin grouping as a plain space — rejected: a thin space keeps the grouping distinct from the separators, and it is one cell wide in a monospace font.
+- Drop the details' second line and fit one line — rejected: the times and the mode would be cut at narrow widths, which the owner asked to avoid.
+
+Recorded 2026-11-30.
+
+### Decision: the context menus set the copy-path items apart with a rule
+
+Context: the owner's screenshot (2026-11-30) showed Copy Relative Path and Copy Full Path in Open's group, so the menu read as one list of open actions.
+
+Decision (owner, 2026-11-30; plan-00032 D3): the menu's groups are opening, copying a path, creating, changing an entry, and deleting, and a rule separates each group from the one before it (`app/write.rs` `Act::group`). The folder menu lists Show in the file manager and Open Folder in Editor before the copy items, so its order matches the row menu's. The row menu, the folder menu, and the sidebar's menus share these rules.
+
+Consequences:
+
+- (positive) A copy of a path is one group of its own, so a misclick on Open does not copy.
+- (negative) A menu of the same acts has one rule more than before, so its rows sit one line lower.
+
+Recorded 2026-11-30.
+
+### Decision: the sidebar's show and hide is the status bar's icon at the wide tier
+
+Context: the sidebar's `«` on its border and `»` on the reader's corner were one-cell marks that the owner found hard to aim at, and the footer had room at its start. The owner asked (2026-11-30; plan-00032 D8) for the toggle in the status bar with a better icon.
+
+Decision (owner, 2026-11-30; plan-00032 D8): at 80 columns and wider, while the sidebar can hide, the status bar's first cell holds the sidebar icon and a space: the Nerd Font codicon `layout-sidebar-left` (U+EBF3) while the sidebar shows, and its off variant `layout-sidebar-left-off` (U+EC02) while it is hidden. The plain set draws `◧` and `□`. A press on the icon or its space toggles the sidebar as `Ctrl+/` does (`ui/footer.rs` `sidebar_glyph`, `Footer::sidebar_at`; `app/layout.rs` `toggle_icon`). The sidebar's marks are removed from the wide tier; the medium and compact tiers keep their chevrons. The code points come from the Nerd Fonts glyph index (`glyphnames.json`, master).
+
+Consequences:
+
+- (positive) The toggle sits where the eye already reads the state, and its two glyphs show it.
+- (negative) A terminal without a Nerd Font draws the icon as a box; the plain set is the answer, as for the other icons.
+
+Alternatives considered:
+
+- Keep the border mark and add the icon — rejected: two toggles for one action.
+- Put the icon in the footer's second row — rejected: the status bar's first row is where the state and the root already are.
+
+Recorded 2026-11-30.
+
+### Decision: a pointer shades the row under it, and the palette's `hover` role becomes `hover_bg`
+
+Context: the owner asked (2026-11-30; plan-00032 D4 to D6) for a mouse hover on the folder table's rows, and asked whether the sidebar should have one too. The palette had a `hover` role, set from `bg3` in every bundled theme and drawn nowhere, and its value is lighter than the selection, so it could not serve as the hover surface.
+
+Decision (owner, 2026-11-30 for the table; the sidebar by the coordinator's recommendation, accepted in the plan): a pointer that rests on a row of the folder table or the sidebar shades that row with `hover_bg`. The table's blank space below the rows shades too, and a sortable header name under the pointer is underlined. The selected row keeps its own surface, and the rule and the text lines do not hover. The shade is a state (`app/model.rs` `Hover`) that a motion sets and a leave or a key clears; a motion that stays on its row changes nothing. A motion selects and focuses nothing. With `mouse: false` OpenTUI requests no motion, so no shade appears.
+
+The palette: `hover` is replaced by `hover_bg`, which a bundled theme derives as `bg` mixed 30% toward `sel` (`theme/catalog.rs`), and a theme file may set with the optional `hover_bg` role. The built-in pair is `#1a1f2e` dark and `#edf1fb` light.
+
+Consequences:
+
+- (positive) Both lists answer the pointer the same way, so the pointer means one thing across the panes.
+- (negative) Five bundled themes hold less than 7:1 text on the shade (catppuccin-latte, everforest, one-dark, rose-pine-dawn, tokyo-night-day). The theme tests name them in their shortfall list, as they already name the row tint.
+- (negative) A motion repaints the whole frame when the row under the pointer changes. The layout is cheap and nothing is listed again, but the repaint is not limited to the two rows.
+
+Alternatives considered:
+
+- The table only — rejected: two lists that answer the same pointer differently.
+- Keep the `hover` role and pick a new value — rejected: a role nothing drew, with a value that is not between the page and the selection.
+- Repaint only the two rows — rejected for now: the table's lines are rebuilt by one paint, and the whole frame is the menu's own pattern.
+
+Recorded 2026-11-30.
+
+### Known gap: a folder table has no page in the compact tier, and the owner has not decided it
+
+Context: plan-00032 phase 1 checked the table at 40 columns and found that the folder table never reaches a page in the compact tier. `app/pages.rs` `sync` counts only documents (`Shown::has_document`), so a selected folder shows the list page and no table.
+
+Decision: the compact tier's folder table is left as it was in 0.19.0; the 40-column live check covers the menu and the footer. The rule's thumb case is the one the rule record above names.
+
+Consequences:
+
+- (negative) A folder table below 60 columns is still unreachable. Fixing it changes the compact page stack and is a decision for the owner.
+
+Recorded 2026-11-30.
