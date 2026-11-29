@@ -78,20 +78,23 @@ Alternatives considered:
 
 - MIT only — rejected: no explicit patent grant, for no saving.
 
-### The first and only platform in phase 1 is macOS aarch64
+### Platforms: macOS and Linux, on four targets
 
-Context: the probe built and ran a static binary on macOS arm64 (and Linux x86_64 musl); Intel macOS, Linux glibc, and Windows are unverified, and upstream only compile-checks most targets (`research/opentui-binding-risk.md` §5).
+Context: the first platform was macOS on Apple silicon only, since the probe built and ran one target and upstream compile-checks the rest (`research/opentui-binding-risk.md` §5). On 2026-11-28 the owner asked for macOS Intel, Linux x86_64, and Linux aarch64; 32-bit Linux and Windows are out. This record supersedes the 2026-11-26 one, which rejected x86_64.
 
-Decision: phase 1 targets `aarch64-apple-darwin` only. Other platforms are parked in `roadmap-00001-post-parity.md`.
+Decision (owner, 2026-11-28, plan-00025 D1 to D3): four targets, `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, and `aarch64-unknown-linux-gnu`. Each target's native library is built with its zig target (`aarch64-macos.13.0`, `x86_64-macos.13.0`, `x86_64-linux-gnu.2.17`, `aarch64-linux-gnu.2.17`), and Linux binaries link glibc 2.17, so they run on distributions from about 2014 and keep the native clipboard. Windows is deferred (RI-22).
 
 Consequences:
 
-- (positive) One native library, one CI target, no cross-compilation.
-- (negative) Scouter's Linux clipboard helpers (`wl-copy`, `xclip`, `xsel`) are ported but not exercised.
+- (positive) One binary per target runs on every supported platform, and CI builds and tests each one on its own runner (`ci.yml`).
+- (positive) The Linux archive keeps the native clipboard (X11, Wayland, OSC 52) without a musl fallback.
+- (negative) The native library is built for four targets, once per release and once per cache key; the first CI run of a target takes a few minutes more.
+- (negative) The macOS Intel and Linux paths are verified in CI and a container, not on a desktop until the owner checks them (`docs/install.md`).
 
 Alternatives considered:
 
-- macOS x86_64 and aarch64 — rejected by the owner on 2026-11-26 (a correction of an earlier pick): x86_64 is unverified.
+- A musl static Linux binary — rejected (plan-00025 D2): the clipboard falls back to OSC 52 only.
+- Building the native library from source in each release job — rejected (plan-00025 D9): one build, passed as an artifact.
 
 ### fmc is a single crate split into a pure core, I/O services, and the UI, with Scouter's areas inside
 
@@ -1680,7 +1683,7 @@ Consequences:
 
 - (positive) The apps are the ones macOS already offers, through Launch Services, so fmc keeps no list of its own.
 - (positive) Paths, app names, and the editor value reach `open` as argv, and the script takes its path as data; a test runs the script on a file whose name holds `$(touch …)` and checks that nothing runs (`services/launch_tests.rs`).
-- (negative) The launches are macOS and Linux only; Windows stays out of scope (RI-6), as the rest of the file operations are.
+- (negative) The launches are macOS and Linux only; Windows stays out of scope (RI-22), as the rest of the file operations are.
 - (negative) `o` cannot name the app it used, so its footer has no app name.
 - (negative) The picker reads Launch Services at each `O` on a worker, about 0.1 s, and does not cache the list.
 

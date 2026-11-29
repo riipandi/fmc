@@ -9,7 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- fmc runs on macOS on Intel and on Linux on x86_64 and aarch64, in addition to macOS on Apple silicon. Each release publishes an archive per target.
+- A `.deb` and a `.rpm` for each Linux target, a Homebrew formula for macOS and Linux, a Nix flake, and the `fmc-bin` package for the AUR.
+- `scripts/install.sh` installs the newest release, a canary with `--canary`, or a version with `--version`.
+- Canary pre-releases (`vX.Y.Z-canary.N`) are built from each change to `main` that touches shipped code.
+- `:settings` and `:set` open the Settings page on any terminal.
 - Files and folders open in other apps on Linux: `o` and `e` run `xdg-open`, `E` opens the row's folder, and `O` lists the apps that open a file from `gio mime`. A `.desktop` app in the `editor` or `open_with` settings starts through `gtk-launch`.
+
+### Changed
+
+- On Linux, a link goes to the freedesktop Trash, and the Trash dialog names the file manager's Restore. On macOS a link is still refused, since Finder cannot trash it.
 
 ## [0.11.0] - 2026-11-28
 

@@ -4,7 +4,7 @@
 
 ## Platform
 
-terminal. A native command-line app that draws a full-screen interface in the terminal. The first platform is macOS on Apple silicon.
+terminal. A native command-line app that draws a full-screen interface in the terminal. It runs on macOS (Apple silicon and Intel) and on Linux (x86_64 and aarch64). Windows is not supported yet.
 
 ## Stack
 
@@ -37,7 +37,7 @@ Started from a shell inside a project (`fmc`, `fmc <folder>`, `fmc <file>`). Use
 - Light and dark palettes that follow the terminal background.
 - File operations from the list: create, rename, copy, move, and delete (to the Trash). Nothing is overwritten.
 - No editing of file contents.
-- Not built yet: a SQLite and DuckDB viewer, platforms other than macOS on Apple silicon.
+- Not built yet: a SQLite and DuckDB viewer, and Windows.
 
 ## Brand Commitments
 
@@ -61,4 +61,4 @@ Every action has a key. Both palettes keep readable text contrast, checked by a 
 
 ## Roadmap
 
-Parity with Scouter is done. Next: file operations, a SQLite and DuckDB viewer, and more platforms.
+Parity with Scouter is done. Next: file operations, a SQLite and DuckDB viewer, and Windows.
