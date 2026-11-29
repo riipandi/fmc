@@ -1,7 +1,6 @@
-//! In-file search on the UI thread (Scouter `src/reader/document-search.ts`, `handleSearchKeyInReader`, `startSearch`,
-//! `escape`): the prompt takes the plain keys while it is open, `n` and `N` step through the hits, and the footer shows
-//! the query and the hit count. In the rendered Markdown view the hits are occurrences, marked in the view and counted
-//! over its rendered text (`reader/rendered_search.rs`); the code view's hits are lines.
+//! In-file search on the UI thread: the prompt takes the plain keys while it is open, `n` and `N` step through the
+//! hits, and the footer shows the query and the hit count. In the rendered Markdown view the hits are occurrences,
+//! marked in the view and counted over its rendered text (`reader/rendered_search.rs`); the code view's hits are lines.
 
 use fmc::keys::Key;
 use fmc::line_edit::{FieldEdit, edit_of, is_text};
@@ -12,7 +11,7 @@ use super::{Model, Ui};
 use crate::ui::footer::Message;
 use crate::ui::markdown_search::Mark;
 
-/// The footer's text when `n` or `N` comes before any search (Scouter `step`).
+/// The footer's text when `n` or `N` comes before any search.
 const NO_SEARCH: &str = "Press / to search this file.";
 
 fn show(m: &mut Model, text: String) {
@@ -34,7 +33,7 @@ fn top(m: &Model) -> usize {
     m.top.floor() as usize
 }
 
-/// Moves the code view to `line`, with half a view above it (Scouter `scrollToLine`).
+/// Moves the code view to `line`, with half a view above it.
 fn go(m: &Model, ui: &Ui, line: Option<usize>) {
     if let Some(line) = line {
         ui.viewer.scroll_to(0.0, fmc::reader::motion::line_top(line, m.viewport) as f64);
@@ -57,8 +56,7 @@ fn row_of(rendered: &Rendered, tops: &[(u32, u32)], hit: &Hit) -> Option<u32> {
     Some(top + row_within(hit.offset, rendered.block_len(hit.block), rows))
 }
 
-/// Finds the rendered view's hits of the edited query, and moves to the first hit at or below the top row (Scouter
-/// `type`).
+/// Finds the rendered view's hits of the edited query, and moves to the first hit at or below the top row.
 fn retype_marks(m: &Model, ui: &Ui, search: &mut Search) {
     let rendered = ui.markdown.index(&source(m));
     let tops = ui.markdown.block_tops();
@@ -67,16 +65,14 @@ fn retype_marks(m: &Model, ui: &Ui, search: &mut Search) {
     search.retype_marks(marks, top(m) as u32, row);
 }
 
-/// `/` in the reader: opens the prompt on an empty query (Scouter `startSearch`). The rendered view searches its own
-/// text, so its search says so.
+/// `/` in the reader: opens the prompt on an empty query. The rendered view searches its own text, and says so.
 pub fn start(m: &mut Model) {
     m.search = Some(if m.shown.previewing() { Search::start_rendered() } else { Search::start() });
     show(m, "/".into());
 }
 
 /// A key while the prompt is open: the query takes the field edits and the typed text at its caret, Enter and the
-/// arrows step, Esc closes (Scouter `handleKey`). Only plain keys and field edits reach here; other Ctrl and Alt keys
-/// keep their commands.
+/// arrows step, Esc closes. Only plain keys and field edits reach here; other Ctrl and Alt keys keep their commands.
 pub fn prompt_key(m: &mut Model, ui: &Ui, key: Key<'_>) {
     if m.shown.is_hex() {
         return super::hex::prompt_key(m, key);
@@ -154,7 +150,7 @@ fn reveal_current(m: &Model, ui: &Ui) {
     }
 }
 
-/// `n` (forward) and `N` or `p` (back): the next hit, wrapping (Scouter `step`).
+/// `n` (forward) and `N` or `p` (back): the next hit, wrapping.
 pub fn step(m: &mut Model, ui: &Ui, forward: bool) {
     if m.shown.is_hex() && m.search.is_some() {
         return super::hex::step(m, forward);
@@ -173,7 +169,7 @@ pub fn step(m: &mut Model, ui: &Ui, forward: bool) {
     }
 }
 
-/// Esc with a kept search: clears it (Scouter `dismiss`). Returns whether there was one to clear.
+/// Esc with a kept search: clears it. Returns whether there was one to clear.
 pub fn dismiss(m: &mut Model) -> bool {
     match m.search.as_ref() {
         Some(search) if !search.editing => {
@@ -192,7 +188,7 @@ pub fn clear(m: &mut Model) {
     }
 }
 
-/// A text that was shown again keeps the search, with its hits recomputed (Scouter `refresh`).
+/// A text that was shown again keeps the search, with its hits recomputed.
 pub fn follow(m: &mut Model, ui: &Ui) {
     let Some(search) = m.search.as_ref() else { return };
     if search.rendered {

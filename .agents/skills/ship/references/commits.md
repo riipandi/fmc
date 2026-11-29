@@ -44,7 +44,7 @@ feat(open): open the selected file with the default app
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Use the trailer from the session's attribution reminder; the line above is an example. A port of Scouter behaviour also ends with `Scouter-Base: v0.3.4 (434d000f)` (`rules.md`, "Parity with Scouter").
+Use the trailer from the session's attribution reminder; the line above is an example.
 
 ## Never
 

@@ -1,6 +1,6 @@
-//! The browsed tree with its selection and scroll position (Scouter `src/explorer/explorer.ts`, `handleListKey`).
+//! The browsed tree with its selection and scroll position.
 //! The list is drawn from `top` as rows; scrolling keeps the selected row in view from the nearest edge, as
-//! OpenTUI's `scrollChildIntoView` does for Scouter. While the finder shows, the rows are its flat list, and the
+//! OpenTUI's `scrollChildIntoView` does. While the finder shows, the rows are its flat list, and the
 //! selection is the row's index: a text search lists one file once per line, so a path does not name a row.
 
 use std::collections::BTreeSet;
@@ -109,14 +109,14 @@ impl Browser {
     }
 
     /// Shows `entries` as flat rows in place of the tree, selecting the first row whose path is `selected`, else the
-    /// first row (Scouter `show`).
+    /// first row.
     pub fn show(&mut self, entries: Vec<Flat>, selected: &Path) {
         self.flat = Some(entries);
         self.flat_at = 0;
         self.select(selected);
     }
 
-    /// Shows the tree again, selecting `selected` if it has a row, else the first row (Scouter `renderTree`).
+    /// Shows the tree again, selecting `selected` if it has a row, else the first row.
     pub fn show_tree(&mut self, selected: &Path) {
         self.flat = None;
         self.select(selected);
@@ -147,7 +147,7 @@ impl Browser {
         self.height
     }
 
-    /// Index of the selected row; the first row when there is none (Scouter `show`).
+    /// Index of the selected row; the first row when there is none.
     pub fn selected_index(&self) -> usize {
         if self.flat.is_some() {
             return self.flat_at.min(self.row_count().saturating_sub(1));
@@ -203,13 +203,13 @@ impl Browser {
         }
     }
 
-    /// Selects `path` if it has a row, else the first row (Scouter `show`, which renders after each change).
+    /// Selects `path` if it has a row, else the first row.
     pub fn select(&mut self, path: &Path) {
         let index = self.rows().iter().position(|row| row.entry.path == path).unwrap_or(0);
         self.set_index(index);
     }
 
-    /// Selects `path` if it has a row, and reports whether it did (Scouter `selectPath`).
+    /// Selects `path` if it has a row, and reports whether it did.
     pub fn select_row(&mut self, path: &Path) -> bool {
         let index = self.rows().iter().position(|row| row.entry.path == path);
         match index {
@@ -252,7 +252,7 @@ impl Browser {
         }
     }
 
-    /// Moves the selection a screen up or down: one row less than the viewport (Scouter `handleListKey`).
+    /// Moves the selection a screen up or down: one row less than the viewport.
     pub fn page(&mut self, down: bool) {
         let step = self.height.saturating_sub(1).max(1) as isize;
         self.move_by(if down { step } else { -step });
@@ -305,8 +305,7 @@ impl Browser {
     }
 }
 
-/// `path` relative to `root`, with `/` between parts, as git marks and the ignore list are keyed (Scouter
-/// `treeRelative`).
+/// `path` relative to `root`, with `/` between parts, as git marks and the ignore list are keyed.
 pub fn relative(root: &Path, path: &Path) -> String {
     path.strip_prefix(root).map_or_else(
         |_| path.to_string_lossy().into_owned(),

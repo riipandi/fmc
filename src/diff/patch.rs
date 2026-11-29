@@ -1,4 +1,4 @@
-//! Patch text for the changes screen (Scouter `src/diff/patch.ts`): the notices, the 1 MiB and 4 MiB limits, the split of
+//! Patch text for the changes screen: the notices, the 1 MiB and 4 MiB limits, the split of
 //! one whole-tree diff into files, and the patch of an untracked file. Pure: `services/git.rs` runs git and reads files.
 
 use std::collections::HashMap;
@@ -7,12 +7,12 @@ use super::{Change, ChangeKind};
 use crate::reader::document::Document;
 use crate::text::display_text;
 
-/// One file's patch may be this long, counted in UTF-16 units as Scouter counts (`src/diff/patch.ts:5`).
+/// One file's patch may be this long, counted in UTF-16 units (the length a JavaScript string reports).
 pub const PATCH_LIMIT: usize = 1024 * 1024;
-/// The whole-tree diff is read up to this many bytes, then split by file (`src/diff/patch.ts:6`).
+/// The whole-tree diff is read up to this many bytes, then split by file.
 pub const ALL_LIMIT: usize = 4 * 1024 * 1024;
 
-/// The line ends a regex `m` flag or JavaScript's `.` respects; Scouter's chunk and binary checks split on them.
+/// The line ends a regex `m` flag or JavaScript's `.` respects; the chunk and binary checks split on them.
 const LINE_ENDS: [char; 4] = ['\n', '\r', '\u{2028}', '\u{2029}'];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,13 +39,12 @@ pub fn not_shown() -> Patch {
     Patch::Notice("Too much to show at once. Press a to view this file alone.".into())
 }
 
-/// The length Scouter's `string.length` gives: UTF-16 code units, which the limits are counted in.
+/// The length JavaScript's `string.length` gives: UTF-16 code units, which the limits are counted in.
 pub fn utf16_len(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
-/// Scouter's `toPatch` (`src/diff/patch.ts:75-87`): a diff over the limit is too large, a binary diff is a notice, and
-/// a diff with no hunk says why it is empty.
+/// A diff over the limit is too large, a binary diff is a notice, and a diff with no hunk says why it is empty.
 pub fn from_diff(change: &Change, raw: &str) -> Patch {
     if utf16_len(raw) > PATCH_LIMIT {
         return too_large();
@@ -91,7 +90,7 @@ fn empty_message(change: &Change) -> String {
     }
 }
 
-/// Scouter's `splitPatch` (`src/diff/patch.ts:108-117`): the chunk of each file, by path. A cut diff drops its last
+/// The chunk of each file, by path. A cut diff drops its last
 /// chunk, which may be partly read; the last chunk wins when two share a path.
 pub fn split(text: &str, cut: bool) -> HashMap<String, &str> {
     let complete = if cut { text.rfind("\ndiff --git ").map_or("", |at| &text[..=at]) } else { text };
@@ -116,7 +115,7 @@ fn chunks_of(text: &str) -> Vec<&str> {
     starts.windows(2).map(|pair| &text[pair[0]..pair[1]]).collect()
 }
 
-/// The path a chunk is for (Scouter `chunkPath`, `src/diff/patch.ts:119-142`): the rename target, then the new side and
+/// The path a chunk is for: the rename target, then the new side and
 /// the old side of the file lines, then the header. Each pattern takes the first line that has it.
 fn chunk_path(chunk: &str) -> Option<String> {
     let lines = || chunk.split(LINE_ENDS);
@@ -133,7 +132,7 @@ fn chunk_path(chunk: &str) -> Option<String> {
     header_path(header)
 }
 
-/// A header names its path twice: `<path> b/<path>` after the `a/`. The check works in UTF-16 units, as Scouter's
+/// A header names its path twice: `<path> b/<path>` after the `a/`. The check works in UTF-16 units, as JavaScript's
 /// string lengths do, so a non-ASCII path splits at the same place.
 fn header_path(header: &str) -> Option<String> {
     let units: Vec<u16> = header.encode_utf16().collect();
@@ -147,15 +146,15 @@ fn header_path(header: &str) -> Option<String> {
     (units[half..half + 3] == separator[..] && names_twice).then(|| String::from_utf16_lossy(&units[..half]))
 }
 
-/// Scouter's `untrackedPatch` (`src/diff/patch.ts:158-186`): a new file as one hunk of additions. `read` is the file's
+/// A new file as one hunk of additions. `read` is the file's
 /// document, or the reason it could not be read.
-pub fn from_file(path: &str, read: Result<Document, String>) -> Patch {
+pub fn from_file(path: &str, read: Result<Document, String>, limit_mib: usize) -> Patch {
     let document = match read {
         Ok(document) => document,
         Err(message) => return Patch::Notice(format!("New file: {}", display_text(&message))),
     };
     if document.truncated {
-        return Patch::Notice("New file: File is too large (limit: 1 MiB).".into());
+        return Patch::Notice(format!("New file: File is too large (limit: {limit_mib} MiB)."));
     }
     if document.lines == 0 {
         return Patch::Notice("New empty file.".into());

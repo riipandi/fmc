@@ -29,7 +29,7 @@ Imperative, under about 70 characters, conventional prefix when one change domin
 
 ## Notes
 
-- <context: an approved parity deviation and where it is recorded; a known limit>
+- <context: a recorded decision and where it is recorded; a known limit>
 
 Closes #<n>
 
@@ -42,19 +42,19 @@ Drop `## Heads-up` and `## Notes` when empty. The last line is the PR trailer fr
 
 - **Testing** says what ran and its result, and a pre-existing failure verified on the default branch: "`cargo deny` fails on `main` too (advisory RUSTSEC-…), unrelated".
 - **Heads-up** is actions: merge order for stacked branches, a new dependency the owner must know, an owner check that needs a real terminal or app.
-- **Notes** is context: a parity deviation (name its `architecture.md` record), a new rule, a limit left on purpose.
+- **Notes** is context: a behaviour decision (name its `architecture.md` record), a new rule, a limit left on purpose.
 
 ## Example (from PR #19)
 
 ```markdown
 ## Summary
 
-- The diff body was always pane plus gutter wide, so the stat bar fell past the edge and panning hid the gutter even for short lines. The owner approved fitting the pane, a deviation from Scouter v0.3.4.
+- The diff body was always pane plus gutter wide, so the stat bar fell past the edge and panning hid the gutter even for short lines. The owner approved fitting the pane, a behaviour decision recorded in `architecture.md`.
 
 ## Changes
 
 - **Diff:** the stack is the pane, or the widest line's need when wider (`widest_line`, `stack_columns`).
-- **Docs:** deviation record in `architecture.md`, line in `docs/parity.md`, `CHANGELOG.md`.
+- **Docs:** decision record in `architecture.md`, `CHANGELOG.md`.
 
 ## Testing
 

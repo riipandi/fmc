@@ -1,4 +1,4 @@
-//! The file finder on the UI thread (Scouter `src/find/file-finder.ts`): `/` in the tree opens a prompt over the
+//! The file finder on the UI thread: `/` in the tree opens a prompt over the
 //! sidebar's header. A worker walks the folder, then the names or the text hits take the tree's rows until the prompt
 //! ends. Tab switches between the two searches; the highlighted hit is previewed in the reader; Enter opens it.
 
@@ -36,7 +36,7 @@ pub enum Mode {
     Text,
 }
 
-/// The finder while it is open (Scouter `Finding`).
+/// The finder while it is open.
 pub struct Finder {
     /// Names the workers that answer this finder; answers from an earlier finder are dropped.
     session: u64,
@@ -46,16 +46,16 @@ pub struct Finder {
     pub status: String,
     /// `None` until the worker has walked the folder.
     index: Option<Arc<Index>>,
-    /// The row selected when the finder opened; Esc shows the tree with it selected (Scouter `returnTo`).
+    /// The row selected when the finder opened; Esc shows the tree with it selected.
     returned_to: PathBuf,
     /// The latest text search; a debounce or a result for an older search is dropped.
     scan: Generation,
-    /// Set to stop the running text search (Scouter drops a scan when the query changes).
+    /// Set to stop the running text search when the query changes.
     cancelled: Option<Arc<AtomicBool>>,
     text: Option<Progress>,
     /// Counts the previews asked for; a file read that answers an older request is dropped.
     request: u64,
-    /// The file the reader shows in place of the document, while the finder is open (Scouter `previewHit`).
+    /// The file the reader shows in place of the document, while the finder is open.
     pub preview: Option<Preview>,
 }
 
@@ -80,7 +80,7 @@ struct Target {
     query: String,
 }
 
-/// A text hit to open once its file is shown (Scouter `openAt`).
+/// A text hit to open once its file is shown.
 pub struct OpenAt {
     pub path: PathBuf,
     /// One-based.
@@ -97,8 +97,7 @@ pub struct PreviewAt {
     pub settled: bool,
 }
 
-/// `/` in the tree (Scouter `startFind`). Refused while an open or a reveal is in flight, as Scouter refuses it while
-/// it loads.
+/// `/` in the tree. Refused while an open or a reveal is in flight, since the tree is still changing.
 pub fn start(m: &mut Model) {
     if m.finder.is_some() {
         return;
@@ -131,12 +130,13 @@ fn spawn_index(m: &Model, session: u64) {
     let root = m.browser.tree.root().to_path_buf();
     let marks = m.marks.clone();
     let dotfiles = m.browser.dotfiles();
+    let settings = m.settings.values.clone();
     services::spawn(&m.proxy, move || {
         let skip = |path: &Path| {
             let dot = path.file_name().is_some_and(|name| fmc::explorer::is_dotfile(&name.to_string_lossy()));
             (!dotfiles && dot) || marks.is_ignored(&fmc::explorer::relative(&root, path))
         };
-        Event::Indexed { session, index: services::find::index(&root, skip, find::MAX_INDEXED) }
+        Event::Indexed { session, index: services::find::index(&root, skip, find::MAX_INDEXED, &settings) }
     });
 }
 
@@ -157,7 +157,7 @@ pub fn reindex(m: &mut Model) {
     update(m);
 }
 
-/// The index arrives from its worker (Scouter `finding.entries = entries`).
+/// The index arrives from its worker.
 pub fn indexed(m: &mut Model, session: u64, index: Index) {
     let Some(finder) = m.finder.as_mut() else { return };
     if finder.session != session {
@@ -178,7 +178,7 @@ pub fn toggle_fuzzy(m: &mut Model) {
     update(m);
 }
 
-/// A key while the finder is open (Scouter `FileFinder.handleKey`): the query takes the field edits and the typed
+/// A key while the finder is open: the query takes the field edits and the typed
 /// text at its caret, the arrows move the caret or the highlight, Tab switches the search, and Enter and Esc end the
 /// finder. Other keys do nothing.
 pub fn prompt_key(m: &mut Model, key: Key<'_>) {
@@ -226,8 +226,7 @@ fn edit_query(m: &mut Model, edit: FieldEdit) {
     }
 }
 
-/// A text search starts after the debounce, if no key came in the meantime (Scouter `restartScan`). Any running
-/// search stops now.
+/// A text search starts after the debounce, if no key came in the meantime. Any running search stops now.
 fn restart_scan(m: &mut Model) {
     let Some(finder) = m.finder.as_mut() else { return };
     let scan = finder.scan.bump();
@@ -254,14 +253,19 @@ pub fn scan_due(m: &mut Model, session: u64, scan: u64) {
     let (Some(index), query) = (finder.index.clone(), finder.query.text().to_owned()) else { return };
     let cancelled = Arc::new(AtomicBool::new(false));
     finder.cancelled = Some(cancelled.clone());
+    let settings = m.settings.values.clone();
     services::stream(&m.proxy, move |send| {
-        services::find::search(&index, &query, &cancelled, &|progress| {
-            send(Event::Searched { session, scan, progress })
-        });
+        services::find::search(
+            &index,
+            &query,
+            &cancelled,
+            &|progress| send(Event::Searched { session, scan, progress }),
+            &settings,
+        );
     });
 }
 
-/// A text search's progress arrives (Scouter `showText`).
+/// A text search's progress arrives.
 pub fn searched(m: &mut Model, session: u64, scan: u64, progress: Progress) {
     let Some(finder) = m.finder.as_mut() else { return };
     if finder.session != session || !finder.scan.is_current(scan) {
@@ -272,7 +276,7 @@ pub fn searched(m: &mut Model, session: u64, scan: u64, progress: Progress) {
 }
 
 /// A preview's file has been read. A read the latest request does not wait for is dropped, and so is one that failed:
-/// the reader keeps what it showed (Scouter `show` returns false).
+/// the reader keeps what it showed.
 pub fn previewed(m: &mut Model, session: u64, request: u64, result: Result<Document, String>) {
     let Some(finder) = m.finder.as_mut() else { return };
     if finder.session != session {
@@ -288,7 +292,7 @@ pub fn previewed(m: &mut Model, session: u64, request: u64, result: Result<Docum
     }
 }
 
-/// Shows what the query asks for (Scouter `update`): the tree when it is empty, `indexing…` until the index arrives,
+/// Shows what the query asks for: the tree when it is empty, `indexing…` until the index arrives,
 /// then the names or the text hits.
 fn update(m: &mut Model) {
     let Some(finder) = m.finder.as_ref() else { return };
@@ -349,7 +353,7 @@ fn show_text(m: &mut Model, query: &str) {
             matched: Vec::new(),
         })
         .collect();
-    // The selection stays on its file while the file still has a hit (Scouter `showText`).
+    // The selection stays on its file while the file still has a hit.
     let kept = m.browser.selected().to_path_buf();
     let selected = match rows.iter().any(|row| row.entry.path == kept) {
         true => kept,
@@ -365,7 +369,7 @@ fn set_status(m: &mut Model, text: &str) {
     }
 }
 
-/// Previews the highlighted row when it is a text hit; any other row ends the preview (Scouter `preview`).
+/// Previews the highlighted row when it is a text hit; any other row ends the preview.
 fn preview_selected(m: &mut Model) {
     let target = m.browser.selected_flat().and_then(|flat| flat.hit.map(|(line, _)| (flat.entry.path, line)));
     match target {
@@ -389,17 +393,22 @@ fn request_preview(m: &mut Model, path: PathBuf, line: usize) {
     }
     let read = path.clone();
     preview.pending = Some(Target { request, path, line, query });
-    services::spawn(&m.proxy, move || Event::Previewed { session, request, result: services::find::preview(&read) });
+    let settings = m.settings.values.clone();
+    services::spawn(&m.proxy, move || Event::Previewed {
+        session,
+        request,
+        result: services::find::preview(&read, &settings),
+    });
 }
 
-/// Ends the preview (Scouter `endPreview`): the paint hides its view and the reader shows again with its own row.
+/// Ends the preview: the paint hides its view and the reader shows again with its own row.
 fn end_preview(m: &mut Model) {
     if let Some(finder) = m.finder.as_mut() {
         finder.preview = None;
     }
 }
 
-/// Enter (Scouter `pick`): the finder ends, then the picked row opens as the tree opens it when the query is empty, or
+/// Enter: the finder ends, then the picked row opens as the tree opens it when the query is empty, or
 /// is revealed (a folder expanded, a file opened) when it is not. A text hit opens at its line.
 pub fn pick(m: &mut Model) {
     let Some(finder) = m.finder.as_ref() else { return };
@@ -412,7 +421,7 @@ pub fn pick(m: &mut Model) {
         m.focus_reader_on_open = true;
         tree::reveal(m, flat.entry.path, false, true);
     } else if typed.trim().is_empty() {
-        // Scouter opens the file with the reader focused here, as it does for any file the finder opens.
+        // The file opens with the reader focused here, as any file the finder opens does.
         if flat.entry.kind != Kind::Directory {
             m.focus_reader_on_open = true;
         }
@@ -424,8 +433,8 @@ pub fn pick(m: &mut Model) {
     }
 }
 
-/// Ends the finder and shows the tree again: the row `select` names, else the row the finder opened on (Scouter
-/// `end`). A running text search is stopped; the preview goes with the finder.
+/// Ends the finder and shows the tree again: the row `select` names, else the row the finder opened on.
+/// A running text search is stopped; the preview goes with the finder.
 pub(super) fn end(m: &mut Model, select: Option<PathBuf>) {
     let Some(finder) = m.finder.take() else { return };
     if let Some(flag) = finder.cancelled {
@@ -437,9 +446,8 @@ pub(super) fn end(m: &mut Model, select: Option<PathBuf>) {
 /// The paints an open-at scroll is set in before it is dropped: a view that lays out after the scroll may clamp it.
 pub const OPEN_SCROLL_TRIES: u8 = 20;
 
-/// Enter on a text hit, once its file is shown (Scouter `openAt`): a Markdown file opens in its source, the line goes to
-/// the top of the view, and the query stays as a search for `n` and `N`. The top is where Scouter's live run puts it;
-/// its `scrollToLine` would centre the line, so the difference is observed, not read from the source.
+/// Enter on a text hit, once its file is shown: a Markdown file opens in its source, the line goes to
+/// the top of the view, and the query stays as a search for `n` and `N`. The top is where a live run puts the match.
 pub fn arrive(m: &mut Model, path: &Path) {
     if !m.open_at.as_ref().is_some_and(|open| open.path == path) {
         return;
@@ -449,7 +457,7 @@ pub fn arrive(m: &mut Model, path: &Path) {
         reader::toggle_markdown(m);
     }
     let Some((document, ..)) = m.shown.text() else { return };
-    // A file the changes screen opens has no query, so it starts no search (Scouter `openChanged`).
+    // A file the changes screen opens has no query, so it starts no search.
     if !open.query.is_empty() {
         let search = Search::seed(document.content(), &open.query, open.line - 1);
         m.message = Some(Message { text: search.message(), error: false });
@@ -459,7 +467,7 @@ pub fn arrive(m: &mut Model, path: &Path) {
     m.pending_top = Some((open.line - 1, OPEN_SCROLL_TRIES));
 }
 
-/// Shows the preview in its own view beside the reader (Scouter's `HitPreview` root): the text is set when the file or
+/// Shows the preview in its own view beside the reader: the text is set when the file or
 /// the query changes, and the view scrolls until it takes the target line a third of the way down.
 pub fn paint_preview(m: &Model, ui: &mut Ui, p: &Palette) {
     let shown = m.finder.as_ref().and_then(|finder| finder.preview.as_ref()).and_then(|preview| preview.shown.as_ref());

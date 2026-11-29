@@ -79,22 +79,6 @@ scripts/demo-repo.sh /tmp/fmc-demo
 
 Run it again at any time to get the same repository back. The script only replaces a folder that it made itself, or an empty one.
 
-## Parity reference
-
-fmc was originally ported from Scouter. To compare the two, run Scouter on the same OpenTUI version as fmc (0.9.9). You need [Bun](https://bun.sh).
-
-```sh
-git clone https://github.com/indrazm/scouter /tmp/scouter
-cd /tmp/scouter
-git checkout 434d000f0f934fb04fced8b1bc1d0e673c6ed4fe
-bun install
-bun add @opentui/core@0.9.9 --exact
-cd /tmp/fmc-demo
-bun --config=/dev/null --no-env-file /tmp/scouter/src/index.ts .
-```
-
-Open fmc on the same folder in a terminal of the same size, press the same keys, and compare the two screens. [Differences from Scouter](parity.md) lists the differences that are expected.
-
 ## Releasing
 
 A release is a version number, a changelog section, and a tag. The tag starts the `release` workflow, which builds every archive and package and publishes the GitHub Release. Each target builds on its own runner: macOS on Apple silicon and Intel, and Linux on x86_64 and aarch64. The Linux binaries link glibc 2.17, so they run on distributions from about 2014 on. A manual run of the workflow (`gh workflow run release.yml --ref <branch>`) builds the same files and uploads them as artifacts, without publishing.

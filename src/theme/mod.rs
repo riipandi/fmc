@@ -1,5 +1,5 @@
-//! The dark and light palettes, brightness, the tint, and the system-theme reading (Scouter `src/ui/theme.ts`,
-//! `src/ui/system-theme.ts`). Colors are `#rrggbb` values (`Hex`), as in Scouter; the views turn them into engine colors.
+//! The dark and light palettes, brightness, the tint, and the system-theme reading. Colors are `#rrggbb` values
+//! (`Hex`); the views turn them into engine colors.
 //! The catalog of themes and the choice from settings are in `catalog.rs`.
 
 use std::fmt;
@@ -272,7 +272,7 @@ pub struct SystemTheme {
     pub background: Option<String>,
 }
 
-/// Decides when a terminal reading changes the theme (Scouter `SystemThemeWatcher`). The app asks the terminal for
+/// Decides when a terminal reading changes the theme. The app asks the terminal for
 /// its background at start and every 3 s, and again when the terminal announces a new mode.
 #[derive(Debug, Default)]
 pub struct ThemeWatch {

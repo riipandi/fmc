@@ -31,7 +31,7 @@ Started from a shell inside a project (`fmc`, `fmc <folder>`, `fmc <file>`). Use
 ## Capabilities and Constraints
 
 - File tree with git status marks, icons, and ignored files dimmed.
-- Reader for text with syntax colours for Scouter's languages and fmc's extra ones, Markdown rendered (with Mermaid diagrams) or as source, images, and a notice for binary files.
+- Reader for text with syntax colours for many languages, Markdown rendered (with Mermaid diagrams) or as source, images, and a notice for binary files.
 - Find a file by name (substring or fuzzy), or search text inside files with a preview.
 - Changes view: every changed file as a stacked diff, unified or split, with folding and hunk navigation.
 - Light and dark palettes that follow the terminal background.
@@ -50,7 +50,7 @@ Started from a shell inside a project (`fmc`, `fmc <folder>`, `fmc <file>`). Use
 
 ## Product Principles
 
-1. Parity first. Until it matches Scouter, a difference from Scouter is a bug unless it was chosen on purpose.
+1. Chosen behaviour. Each behaviour is decided on purpose and recorded, so a change to it is a decision, not a side effect.
 2. Read first. The default is reading; changing files comes later and only on request.
 3. Speed decides. Opening, moving, and scrolling never wait on disk or git.
 4. Show, do not claim. Real captures and measured numbers only.
@@ -61,4 +61,4 @@ Every action has a key. Both palettes keep readable text contrast, checked by a 
 
 ## Roadmap
 
-Next: a SQLite and DuckDB viewer, and Windows. The differences from Scouter are listed in `docs/parity.md`.
+Next: a SQLite and DuckDB viewer, and Windows.

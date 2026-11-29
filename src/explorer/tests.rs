@@ -23,7 +23,7 @@ fn sorted_names(names: &[&str]) -> Vec<String> {
 
 #[test]
 fn sort_follows_intl_collator_order() {
-    // Expected order from Bun's `Intl.Collator()` (en-US), the collator Scouter sorts with.
+    // Expected order from Bun's `Intl.Collator()` (en-US), the collator the tree's sort order follows.
     let names = [
         "README.md",
         "app.log",
@@ -106,10 +106,10 @@ fn folders_come_before_files() {
 #[test]
 fn noise_list_is_fixed() {
     for name in [".git", ".hg", ".svn", ".DS_Store", ".AppleDouble", "Thumbs.db", "desktop.ini"] {
-        assert!(is_noise(name), "{name}");
+        assert!(is_noise(name, &[]), "{name}");
     }
     for name in [".gitignore", "Desktop", ".env", "git"] {
-        assert!(!is_noise(name), "{name}");
+        assert!(!is_noise(name, &[]), "{name}");
     }
 }
 
@@ -617,4 +617,12 @@ fn a_new_browser_starts_with_no_marks_and_clear_marks_drops_them_all() {
     assert!(browser.marked().is_empty());
     let fresh = Browser::new(Tree::new(PathBuf::from("/vault")));
     assert!(fresh.marked().is_empty());
+}
+
+#[test]
+fn a_name_the_settings_hide_is_noise_like_the_built_in_list() {
+    let hidden = ["Marauders.map".to_string()];
+    assert!(is_noise("Marauders.map", &hidden));
+    assert!(!is_noise("Marauders.map", &[".Trash".to_string()]), "only the names the settings give");
+    assert!(is_noise(".git", &[]), "the built-in list stays");
 }

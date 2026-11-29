@@ -1,4 +1,4 @@
-//! The binary notice (Scouter `src/reader/binary-view.ts`): a centred block with the file's name and size, what the
+//! The binary notice: a centred block with the file's name and size, what the
 //! reader does show, and the choices it offers instead, as buttons a key or a click takes.
 
 use fmc::keys::Action;

@@ -1,5 +1,5 @@
-//! The stacked diff of the changes screen (Scouter `src/diff/diff-blocks.ts`, and the empty state of
-//! `src/diff/diff-screen.ts`): one block per changed file, a header over an OpenTUI `Diff` or a notice, in a scroll box.
+//! The stacked diff of the changes screen: one block per changed file, a header over an OpenTUI `Diff` or a notice, in
+//! a scroll box.
 //! The text and the layout facts are the core's (`fmc::diff`); this view builds the widgets and measures them after a
 //! frame, since a wrapped row count and a block's top exist only once the frame laid them out.
 
@@ -18,8 +18,7 @@ use super::styled::{Seg, color, content};
 use super::syntax;
 use super::viewer::Viewer;
 
-/// The gutter's columns beside the line-number digits: a space each side, and the two-column sign (Scouter's gutter
-/// `paddingLeft` and `paddingRight` of 1, with `SIGN_WIDTH`).
+/// The gutter's columns beside the line-number digits: a space each side, and the two-column sign (`SIGN_WIDTH`).
 const GUTTER_OUTSIDE_DIGITS: usize = 4;
 
 /// The key the blocks were built from: the listing's session and its generation, the line-number width, and the color
@@ -72,7 +71,7 @@ impl DiffBody {
         message.add(&title).add(&detail);
         message.visible(false);
         let scroller = Viewer::new(app);
-        // As Scouter's stack: at least the pane's width, and wider when a line is (the pane pans then).
+        // At least the pane's width, and wider when a line is (the pane pans then).
         scroller.widget().content_view().column().min_width(Length::percent(100.0));
         scroller.visible(false);
         root.add(&message).add(&scroller.widget());
@@ -90,8 +89,8 @@ impl DiffBody {
         }
     }
 
-    /// Sizes the blocks to the pane. Scouter's stack is pane-wide and its diff overflows by the gutter; this view
-    /// fits the diff's lines instead, so the view pans only over a line that is wider than the pane.
+    /// Sizes the blocks to the pane. A pane-wide diff overflows the pane by its gutter, so this view fits the diff's
+    /// lines instead, and pans only over a line that is wider than the pane.
     pub fn set_pane(&self, columns: u32) {
         if self.pane.replace(columns) == columns {
             return;
@@ -99,10 +98,9 @@ impl DiffBody {
         self.apply_widths();
     }
 
-    /// Scouter's stack is as wide as its widest visible block, and each header is 100% of its block. Here the stack is
-    /// as wide as the widest line of the unfolded diffs, or the pane (`stack_columns`), so a header's counts and stat
-    /// bar sit at the pane's edge while every line fits, and past it while one does not. A folded block and a notice
-    /// are not counted, and a wrapped body is pane-wide.
+    /// The stack is as wide as the widest line of the unfolded diffs, or the pane (`stack_columns`), so a header's
+    /// counts and stat bar sit at the pane's edge while every line fits, and past it while one does not. A folded block
+    /// and a notice are not counted, and a wrapped body is pane-wide.
     fn apply_widths(&self) {
         let blocks = self.blocks.borrow();
         let pane = self.pane.get() as usize;
@@ -118,7 +116,7 @@ impl DiffBody {
         }
     }
 
-    /// Shows the empty state: a title and a detail, centred, with no blocks (Scouter `showEmpty`).
+    /// Shows the empty state: a title and a detail, centred, with no blocks.
     pub fn empty(&self, title: &str, detail: &str, p: &Palette) {
         self.clear();
         self.title.set_text(content(&[Seg::new(title, p.text).bold()], p.text));
@@ -127,13 +125,12 @@ impl DiffBody {
         self.scroller.visible(false);
     }
 
-    /// Builds the blocks of `files` when `key` differs from the blocks shown (Scouter `show`, which reuses them when
-    /// the files stay the same).
     /// The key the blocks were last built for; a change of it means the blocks were rebuilt.
     pub fn built_key(&self) -> Option<Key> {
         self.built.get()
     }
 
+    /// Builds the blocks of `files` when `key` differs from the blocks shown; the same key keeps them.
     /// `filetype` names each file's highlighting: the `file_associations` setting decides it, as the reader's does.
     pub fn sync(
         &self,
@@ -170,8 +167,8 @@ impl DiffBody {
         self.built.set(None);
     }
 
-    /// Paints each header's title for the active file and its fold (Scouter `paintHeader`), its tint, and each body's
-    /// visibility. A title is set only when its state changed.
+    /// Paints each header's title for the active file and its fold, its tint, and each body's visibility. A title is
+    /// set only when its state changed.
     pub fn paint_headers(&self, files: &[FilePatch], active: Option<&str>, folds: &Folds, tint: Hex, p: &Palette) {
         for (block, file) in self.blocks.borrow().iter().zip(files) {
             block.header.bg(color(tint));
@@ -195,8 +192,7 @@ impl DiffBody {
         self.apply_widths();
     }
 
-    /// Sets the view of every diff: side by side when `split`, else one column (Scouter `toggleView`). The blocks built
-    /// after it take it too.
+    /// Sets the view of every diff: side by side when `split`, else one column. The blocks built after it take it too.
     pub fn set_split(&self, split: bool) {
         if self.split.replace(split) == split {
             return;
@@ -209,7 +205,7 @@ impl DiffBody {
         }
     }
 
-    /// The block whose header holds the screen row `y`, by the header's last frame (a click, Scouter `onMouseDown`).
+    /// The block whose header holds the screen row `y`, by the header's last frame (a click).
     pub fn header_at(&self, y: f64) -> Option<usize> {
         self.blocks.borrow().iter().position(|block| {
             let rect = block.header.rect();
@@ -218,8 +214,8 @@ impl DiffBody {
         })
     }
 
-    /// The hunks of the shown blocks, in stack order, from the laid-out rows (Scouter `hunkEntries`): a folded file has
-    /// none. Empty until the frame has laid the blocks out.
+    /// The hunks of the shown blocks, in stack order, from the laid-out rows: a folded file has none. Empty until the
+    /// frame has laid the blocks out.
     pub fn hunks(&self, files: &[FilePatch], folds: &Folds) -> Vec<Hunk> {
         let mut hunks = Vec::new();
         if self.tops().is_none() {
@@ -242,8 +238,8 @@ impl DiffBody {
         hunks
     }
 
-    /// Each hunk's first row in a diff: its logical line, or under wrap its first wrapped row, as Scouter's
-    /// `computeHunkRowOffsets` counts (`@opentui/core` `DiffRenderable`, the left code's `lineSources`).
+    /// Each hunk's first row in a diff: its logical line, or under wrap its first wrapped row, so a jump lands on the
+    /// row shown.
     fn offsets(&self, block: &Block, diff: &Diff) -> Vec<usize> {
         let logical: Vec<usize> = diff.hunk_lines().into_iter().map(|line| line as usize).collect();
         if !self.wrapped.get() || logical.is_empty() {
@@ -268,8 +264,8 @@ impl DiffBody {
             .collect()
     }
 
-    /// Sets the wrapping of every block (Scouter `applyWrap`): wrapped lines take the pane's width, unwrapped ones
-    /// pan. The scroll position is kept.
+    /// Sets the wrapping of every block: wrapped lines take the pane's width, unwrapped ones pan. The scroll position
+    /// is kept.
     pub fn set_wrap(&self, wrap: bool) {
         if self.wrapped.replace(wrap) == wrap {
             return;
@@ -316,8 +312,6 @@ impl DiffBody {
     }
 }
 
-/// One file's block. Blocks after the first have a blank row above them and a hairline on their header (Scouter
-/// `createBlock`, `createHeader`).
 /// How the stacked body lays out a file: the line-number digits, and whether lines wrap and the diff splits.
 #[derive(Clone, Copy)]
 struct Layout {
@@ -326,6 +320,7 @@ struct Layout {
     split: bool,
 }
 
+/// One file's block. Blocks after the first have a blank row above them and a hairline on their header.
 fn block(
     app: &App,
     index: usize,
@@ -368,7 +363,7 @@ fn block(
     Block { root, header, title, counts, body, painted: Cell::new(None), need, counter: RefCell::new(None) }
 }
 
-/// A file's patch as a unified diff, with the file's syntax and the palette's line colors (Scouter `createDiff`).
+/// A file's patch as a unified diff, with the file's syntax and the palette's line colors.
 fn diff(app: &App, language: Option<&'static str>, text: &str, layout: Layout, p: &Palette) -> Diff {
     let Layout { digits, wrap, split } = layout;
     let gutter = DiffGutter { padding_left: 1, min_digits: Some(digits as u32) };
@@ -381,7 +376,7 @@ fn diff(app: &App, language: Option<&'static str>, text: &str, layout: Layout, p
         .wrap(if wrap { WrapMode::Word } else { WrapMode::None })
         .shrink(if wrap { 1.0 } else { 0.0 });
     diff.set_diff(text);
-    // Scouter's diff text is the palette's text color, not the syntax theme's default (`src/diff/diff-blocks.ts`).
+    // The diff text takes the palette's text color, not the syntax theme's default.
     let (left, right) = diff.code_views();
     left.fg(color(p.text));
     right.fg(color(p.text));

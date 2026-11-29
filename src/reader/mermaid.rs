@@ -1,5 +1,5 @@
 //! Mermaid fences in rendered Markdown: the engine's box diagram at the reader's width, or the fence's source in a frame
-//! with the reason it was not drawn. Scouter has no Mermaid and shows the fence as plain code; fmc draws it as boxes.
+//! with the reason it was not drawn. Mermaid is drawn as boxes rather than left as plain code.
 //! The rows are plain text; `ui/mermaid.rs`
 //! colours and places them.
 

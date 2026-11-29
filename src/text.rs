@@ -1,4 +1,4 @@
-//! Text made safe for one terminal line (Scouter `src/core/files.ts`, `displayText` and `displayLabel`).
+//! Text made safe for one terminal line.
 
 use crate::theme::Hex;
 
@@ -36,7 +36,7 @@ impl Seg {
         Self { text: text.into(), fg: Some(fg), bg: None, bold: false }
     }
 
-    /// Text in the default color (Scouter's `theme.text`).
+    /// Text in the default color.
     pub fn plain(text: impl Into<String>) -> Self {
         Self { text: text.into(), fg: None, bg: None, bold: false }
     }
@@ -63,8 +63,7 @@ mod tests {
     }
 }
 
-/// What `y` says after a copy (Scouter `copiedSummary`, `src/core/clipboard.ts`): the lines, or the characters, with
-/// thousands separators as `en-US` writes them.
+/// What `y` says after a copy: the lines, or the characters, with thousands separators as `en-US` writes them.
 pub fn copied_summary(text: &str) -> String {
     let lines = text.split('\n').count();
     if lines > 1 {
@@ -93,7 +92,7 @@ mod copy_tests {
     use super::*;
 
     #[test]
-    fn the_summary_counts_lines_or_characters_like_scouter() {
+    fn the_summary_counts_lines_or_characters() {
         assert_eq!(copied_summary("Hermione"), "Copied 8 characters.");
         assert_eq!(copied_summary("x"), "Copied 1 character.");
         assert_eq!(copied_summary("Hermione\nGranger"), "Copied 2 lines.");

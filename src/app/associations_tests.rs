@@ -1,6 +1,7 @@
 //! `file_associations` in the reader: an association decides how a file is highlighted and whether
-//! `m` renders it as Markdown, and a file with no association keeps Scouter's lookup.
+//! `m` renders it as Markdown, and a file with no association keeps the default lookup.
 
+use fmc::reader::document::Limits;
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -36,7 +37,7 @@ fn reading(name: &str, text: &str, associations: &[(&str, &str)]) -> (TestApp, R
         m.browser.listed(&root, vec![Entry::new(&root, name, Kind::File)]);
         m.browser.select(&file);
     }
-    let document = decode(text.as_bytes()).expect("a text document");
+    let document = decode(text.as_bytes(), Limits::default()).expect("a text document");
     reader::show_text(&mut model.borrow_mut(), &ui.borrow(), &file, document, String::new());
     model.borrow_mut().focus = Focus::Reader;
     paint(app.app(), &mut model.borrow_mut(), &mut ui.borrow_mut());

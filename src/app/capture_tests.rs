@@ -1,3 +1,4 @@
+use fmc::reader::document::Limits;
 use std::path::PathBuf;
 
 use fmc::reader::document::decode;
@@ -18,7 +19,7 @@ fn reading_text(columns: u16, text: &str) -> (TestApp, Rc<RefCell<Model>>, Rc<Re
     let ui = Rc::new(RefCell::new(build(app.app(), model.borrow().palette(), true)));
     wire_mouse(&model, &ui);
     capture::wire(app.app(), &model, &ui);
-    let document = decode(text.as_bytes()).expect("a text document");
+    let document = decode(text.as_bytes(), Limits::default()).expect("a text document");
     ui.borrow().reader.show(&document, None);
     model.borrow_mut().shown = reader::Shown::Text {
         path: PathBuf::from("/hogwarts/spells.txt"),

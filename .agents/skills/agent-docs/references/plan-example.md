@@ -79,7 +79,6 @@ phases:
 | Build       | `cargo build`                                                       | Builds                               |
 | Full suite  | `cargo test`                                                        | All green                            |
 | Live run    | the `run` skill or Rex, the changed screen at 80x24                 | <the observable on screen>           |
-| Parity      | `parity-audit` on the changed screen                                | <no open difference, or each one recorded> |
 | E2E         | — recorded n/a with the reason (no E2E harness exists)              | —                                    |
 
 ### Explicitly out of scope

@@ -15,8 +15,8 @@ use tempfile::TempDir;
 
 use super::*;
 
-/// The page on a 120 by 40 screen, with the settings file at `file` in a temporary config folder. The page's events are
-/// wired as `run` wires them, so a save's answer reaches the model.
+/// The page on a screen of `columns` by `rows`, with the settings file at `file` in a temporary config folder. The
+/// page's events are wired as `run` wires them, so a save's answer reaches the model.
 struct Paged {
     app: TestApp,
     model: Rc<RefCell<Model>>,
@@ -26,6 +26,10 @@ struct Paged {
 }
 
 fn paged(text: Option<&str>) -> Paged {
+    paged_at(120, 40, text)
+}
+
+fn paged_at(columns: u16, rows: u16, text: Option<&str>) -> Paged {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().canonicalize().unwrap();
     let file = root.join("config").join("fmc").join("settings.json");
@@ -33,7 +37,7 @@ fn paged(text: Option<&str>) -> Paged {
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(&file, text).unwrap();
     }
-    let app = TestApp::new(120, 40);
+    let app = TestApp::new(columns, rows);
     let model = Rc::new(RefCell::new(new_model(app.app(), root.clone(), None)));
     model.borrow_mut().settings.path = Some(file.clone());
     let ui = Rc::new(RefCell::new(build(app.app(), model.borrow().palette(), true)));
@@ -157,7 +161,7 @@ fn up_and_down_move_the_selection_within_the_rows_and_q_closes() {
     p.app.press("up");
     p.app.press("up");
     assert_eq!(p.selected(), 0, "the selection stops at the first row");
-    for _ in 0..10 {
+    for _ in 0..Row::ALL.len() + 5 {
         p.app.press("down");
     }
     assert_eq!(p.selected(), Row::ALL.len() - 1, "the selection stops at the last row");
@@ -232,10 +236,11 @@ fn a_missing_config_folder_refuses_the_save_and_the_value_goes_back() {
 fn a_theme_row_chooses_the_mode_at_once_and_saves_it() {
     let p = paged(None);
     p.open();
-    for _ in 0..5 {
+    let theme = Row::ALL.iter().position(|row| *row == Row::ThemeMode).expect("the page has a theme mode row");
+    for _ in 0..theme {
         p.app.press("down");
     }
-    assert_eq!(p.selected(), 5, "theme_mode is the sixth row");
+    assert_eq!(p.selected(), theme, "theme_mode is the row the page lists it at");
     p.app.press("space");
     assert_eq!(p.model.borrow().choice, ModeChoice::Dark, "the forced mode applies at once");
     p.await_saved("theme_mode", Value::from("dark"));
@@ -312,4 +317,73 @@ fn a_click_on_the_list_behind_the_page_does_nothing() {
     p.app.click(5, LIST_TOP);
     assert!(p.model.borrow().settings.page.is_some(), "the page stays open");
     assert_eq!(p.model.borrow().focus, Focus::Reader, "the list behind the page does not take the focus");
+}
+
+/// A row's name as the page draws it in the label column.
+fn label(row: Row) -> String {
+    format!("    {}", row.title())
+}
+
+/// The screen line that holds `text`, if one does.
+fn line_of(screen: &str, text: &str) -> Option<usize> {
+    screen.lines().position(|line| line.contains(text))
+}
+
+/// Asserts that `row` is drawn in the list, above the key line, with its help under the key line.
+fn assert_row_above_key(p: &Paged, row: Row) {
+    let screen = p.app.text();
+    let key = line_of(&screen, &format!("settings.json  {}", row.key()));
+    let shown = line_of(&screen, &label(row));
+    assert!(
+        matches!((shown, key), (Some(shown), Some(key)) if shown < key),
+        "{} is drawn above the key line, not in:\n{screen}",
+        row.title()
+    );
+    assert!(screen.contains(row.help()), "the help of {} is drawn", row.title());
+}
+
+#[test]
+fn every_row_of_the_page_is_reached_and_drawn_at_80_by_24() {
+    let p = paged_at(80, 24, None);
+    p.open();
+    for (index, row) in Row::ALL.iter().enumerate() {
+        if index > 0 {
+            p.app.press("down");
+        }
+        assert_eq!(p.selected(), index, "the selection reaches {}", row.title());
+        assert!(p.app.text().contains(&label(*row)), "{} is drawn at 80 by 24", row.title());
+    }
+}
+
+#[test]
+fn the_selected_row_stays_in_the_list_above_the_key_at_80_by_24() {
+    let p = paged_at(80, 24, None);
+    p.open();
+    for index in 1..Row::ALL.len() {
+        p.app.press("down");
+        assert_eq!(p.selected(), index);
+        assert_row_above_key(&p, Row::ALL[index]);
+    }
+    for index in (0..Row::ALL.len() - 1).rev() {
+        p.app.press("up");
+        assert_eq!(p.selected(), index);
+        assert_row_above_key(&p, Row::ALL[index]);
+    }
+}
+
+#[test]
+fn the_page_at_120_by_40_draws_every_row_on_its_first_paint_and_does_not_scroll() {
+    let p = paged(None);
+    p.open();
+    let screen = p.app.text();
+    for row in Row::ALL {
+        assert!(screen.contains(&label(row)), "the first paint draws {}", row.title());
+    }
+    for heading in ["BROWSING", "APPEARANCE", "READING"] {
+        assert!(screen.contains(heading), "the first paint draws the {heading} heading");
+    }
+    for _ in 1..Row::ALL.len() {
+        p.app.press("down");
+    }
+    assert!(p.app.text().contains(&label(Row::AutoPreview)), "the first row stays drawn when the last is selected");
 }

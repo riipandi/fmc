@@ -1,12 +1,12 @@
-//! The command line (Scouter `src/index.ts`): help, version, and one optional file or folder.
+//! The command line: help, version, and one optional file or folder.
 
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 
 use clap::Parser;
 
-/// The positional arguments. `-h`/`--help` and `-v`/`--version` are matched as exact tokens before clap runs:
-/// Scouter honors them anywhere in argv, and treats every other argument, even `-x` or `-hv`, as a path.
+/// The positional arguments. `-h`/`--help` and `-v`/`--version` are matched as exact tokens before clap runs, so they
+/// work anywhere in argv. Every other argument, even `-x` or `-hv`, is a path.
 #[derive(Parser, Debug)]
 #[command(name = "fmc", disable_help_flag = true, disable_version_flag = true)]
 struct Args {
@@ -44,7 +44,7 @@ pub fn version_text() -> String {
     format!("fmc {}", env!("CARGO_PKG_VERSION"))
 }
 
-/// Parses argv (without the program name), in Scouter's order: help, version, then one path.
+/// Parses argv (without the program name): help, then version, then one path.
 pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String> {
     let args: Vec<OsString> = args.into_iter().collect();
     let has = |flags: [&str; 2]| args.iter().any(|a| flags.iter().any(|f| a == f));

@@ -1,23 +1,26 @@
-//! The polls (Scouter `BrowseWatcher` and `DiffScreen.watch`): the browse poll runs for the life of the app, and the
-//! changes poll runs while the changes screen shows its session. A tick starts one job on a worker; the job's answer
-//! schedules the next tick, after a back-off of three times the job's duration (`src/explorer/browse-watcher.ts`).
+//! The polls: the browse poll runs for the life of the app, and the changes poll runs while the changes screen shows
+//! its session. A tick starts one job on a worker; the job's answer schedules the next tick, after a back-off of three
+//! times the job's duration.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
+use fmc::settings::Settings;
 use opentui::prelude::App;
 
 use super::{Model, Ui, gutter, reader};
 use crate::services;
 
-/// Scouter's poll interval (`src/app/app.ts:43-44`), and its longest wait (`MAX_POLL_MS`).
-pub const POLL: Duration = Duration::from_secs(2);
-const MAX_POLL: Duration = Duration::from_secs(30);
+/// The wait between polls, and the floor of the back-off: `poll_seconds` in `settings.json`. Since v0.14.0.
+pub fn interval(settings: &Settings) -> Duration {
+    Duration::from_secs(u64::from(settings.poll_seconds))
+}
 
-/// The next wait after a poll that took `elapsed`: three times its duration, within [2 s, 30 s].
-pub fn backoff(elapsed: Duration) -> Duration {
-    (elapsed * 3).clamp(POLL, MAX_POLL)
+/// The next wait after a poll that took `elapsed`: three times its duration, within `base` and fifteen times `base`
+/// (2 s to 30 s at the default).
+pub fn backoff(elapsed: Duration, base: Duration) -> Duration {
+    (elapsed * 3).clamp(base, base * 15)
 }
 
 /// Which poll a tick belongs to. A changes tick ends when its session has left the screen.
@@ -34,14 +37,37 @@ pub struct Tick {
     pub delay: Duration,
 }
 
-/// Schedules the ticks the model asked for since the last call.
+/// Schedules the ticks the model asked for since the last call. Each chain's timer is kept, so `retime` can cancel it.
 pub fn schedule(app: &App, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) {
     let ticks = std::mem::take(&mut model.borrow_mut().ticks);
     for tick in ticks {
-        let (model, ui) = (model.clone(), ui.clone());
-        app.set_timeout(tick.delay, move |cx| {
-            fire(cx.app(), &model, &ui, tick.chain);
+        let (fired_model, fired_ui) = (model.clone(), ui.clone());
+        let timer = app.set_timeout(tick.delay, move |cx| {
+            fire(cx.app(), &fired_model, &fired_ui, tick.chain);
         });
+        let mut m = model.borrow_mut();
+        match tick.chain {
+            Chain::Browse => m.browse_timer = Some(timer),
+            Chain::Diff(_) => m.diff_timer = Some(timer),
+        }
+    }
+}
+
+/// The poll interval changed on the Settings page: the waiting polls are cancelled, and each chain whose poll is not on
+/// a worker is due now, so the new interval holds at once. A poll on a worker schedules its next tick at the new
+/// interval when it answers. Since v0.14.0.
+pub fn retime(app: &App, m: &mut Model) {
+    for timer in [m.browse_timer.take(), m.diff_timer.take()].into_iter().flatten() {
+        app.cancel_timer(timer);
+    }
+    let delay = interval(&m.settings.values);
+    if m.browse_started.is_none() {
+        m.ticks.push(Tick { chain: Chain::Browse, delay });
+    }
+    if let Some(session) = m.changes.as_ref().map(|changes| changes.session)
+        && m.diff_started.is_none()
+    {
+        m.ticks.push(Tick { chain: Chain::Diff(session), delay });
     }
 }
 
@@ -57,16 +83,16 @@ fn fire(app: &App, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>, chain: Chai
 }
 
 fn browse_tick(m: &mut Model) {
-    // Scouter's refresh does nothing on the changes screen or while a file opens; the chain still goes on.
+    // Nothing to refresh on the changes screen or while a file opens; the chain still goes on so polling resumes.
     if m.changes.is_some() || m.loading {
-        m.ticks.push(Tick { chain: Chain::Browse, delay: POLL });
+        m.ticks.push(Tick { chain: Chain::Browse, delay: interval(&m.settings.values) });
         return;
     }
     m.browse_started = Some(std::time::Instant::now());
     browse_now(m, true);
 }
 
-/// Starts a browse poll now: the expanded folders, the marks, and the open text document (Scouter `refreshBrowse`).
+/// Starts a browse poll now: the expanded folders, the marks, and the open text document.
 /// `chain` says whether its answer schedules the next timed poll.
 pub fn browse_now(m: &Model, chain: bool) {
     let root = m.browser.tree.root().to_path_buf();
@@ -84,7 +110,7 @@ pub fn browse_now(m: &Model, chain: bool) {
         reader::Shown::Text { path, stamp: Some(stamp), .. } => Some((path.clone(), stamp.clone())),
         _ => None,
     };
-    services::poll::browse(&m.proxy, chain, root, folders, document);
+    services::poll::browse(&m.proxy, chain, root, folders, document, m.settings.values.clone());
     gutter::request(m);
 }
 
@@ -99,3 +125,7 @@ fn diff_tick(m: &mut Model, session: u64) {
     let selected = m.change_list.selected().map(|change| change.path.clone());
     services::changes::poll(&m.proxy, session, repository, all, selected);
 }
+
+#[cfg(test)]
+#[path = "poll_tests.rs"]
+mod tests;

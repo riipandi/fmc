@@ -64,8 +64,10 @@ pub fn load(path: &Path) -> Parsed {
 
 /// Sets `changes` in the settings file at `path` and writes the file (the Settings page's save, on its worker). The file
 /// is read here, not when the page changed, so a hand edit made since the start is kept. A missing file starts from `{}`;
-/// a file that does not parse is refused and left as it is (`settings::merged`).
+/// a file that does not parse is refused and left as it is (`settings::merged`). The `meta` folder is locked for the
+/// read and the write, as a state save locks it, so the two never interleave.
 pub fn update(path: &Path, changes: &[(&str, Value)]) -> Result<(), String> {
+    let _lock = path.parent().and_then(|dir| super::lock_folder(&dir.join("meta")));
     let text = match super::read_config(path) {
         Ok(text) => text,
         Err(ReadError::Io(error)) if error.kind() == ErrorKind::NotFound => "{}".into(),

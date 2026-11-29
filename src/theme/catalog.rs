@@ -7,7 +7,7 @@ use serde_json::Value;
 use super::{DARK, Hex, LIGHT, Mode, Palette, Syntax, channels};
 use crate::text::display_label;
 
-/// The id of Scouter's own pair: `DARK` in a dark slot, `LIGHT` in a light slot.
+/// The id of the built-in pair: `DARK` in a dark slot, `LIGHT` in a light slot.
 pub const DEFAULT_THEME: &str = "default";
 
 /// The roles fmc does not map: they are read and must be valid, and no palette field takes them.
@@ -42,7 +42,7 @@ pub struct Theme {
 }
 
 /// The file's text as a theme named `id`. Strict JSON; unknown keys are ignored. A bad mode, a missing or bad role, or
-/// the id `default` (Scouter's pair is built in) is an error, which the caller turns into a notice.
+/// the id `default` (the built-in pair has no file to read) is an error, which the caller turns into a notice.
 pub fn parse(id: &str, text: &str) -> Result<Theme, String> {
     if id == DEFAULT_THEME {
         return Err(format!("{DEFAULT_THEME} is fmc's built-in pair"));
@@ -136,8 +136,8 @@ pub struct Chosen {
 }
 
 /// The dark and light palettes for the ids in settings. The user's themes replace a bundled theme with the same id. An
-/// id names one mode and is used only in its own slot; `default` is Scouter's pair in either slot. A bad id keeps that
-/// slot's Scouter palette and adds a notice.
+/// id names one mode and is used only in its own slot; `default` is the built-in pair in either slot. A bad id keeps
+/// that slot's built-in palette and adds a notice.
 pub fn choose(user: Vec<Theme>, dark_id: &str, light_id: &str) -> Chosen {
     let mut themes = merged(user);
     let mut notices = Vec::new();

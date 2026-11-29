@@ -1,4 +1,4 @@
-//! The git marks the tree draws (Scouter `src/diff/marks.ts`): a status letter on a changed file, a dot on a folder
+//! The git marks the tree draws: a status letter on a changed file, a dot on a folder
 //! that holds one, and the ignored entries.
 
 use std::collections::{HashMap, HashSet};
@@ -34,7 +34,7 @@ pub struct Marks {
 impl Marks {
     pub fn new(listing: Listing) -> Self {
         let Listing { within, mut changes, ignored } = listing;
-        // Scouter caps before it filters to the browsed folder, so a change outside it still uses up a slot.
+        // The cap applies before the filter to the browsed folder, so a change outside it still uses up a slot.
         order(&mut changes);
         changes.truncate(MAX_CHANGES);
         let mut marks = Self::default();
@@ -51,7 +51,7 @@ impl Marks {
         marks
     }
 
-    /// The change at `path`, or a dot on a folder that holds one (Scouter `styleOf`).
+    /// The change at `path`, or a dot on a folder that holds one.
     pub fn mark(&self, path: &str, p: &Palette) -> Option<Mark> {
         if let Some(kind) = self.changes.get(path) {
             return Some(Mark { letter: kind.letter(), color: kind.color(p) });
@@ -59,7 +59,7 @@ impl Marks {
         self.folders.contains(path).then_some(Mark { letter: "•", color: p.modified })
     }
 
-    /// Whether `path`, or a folder above it, is git-ignored (Scouter `isIgnored`).
+    /// Whether `path`, or a folder above it, is git-ignored.
     pub fn is_ignored(&self, path: &str) -> bool {
         self.ignored.contains(path) || folders_above(path).iter().any(|folder| self.ignored.contains(folder))
     }

@@ -1,7 +1,7 @@
-//! The text view (Scouter `src/reader/code-view.ts`): the document's lines in a line-number gutter, coloured by its
-//! filetype. It scrolls inside the viewer (`ui/viewer.rs`); wrapping and the width it takes are set here. Unwrapped
-//! text keeps its numbers in a gutter outside the scroll, so a pan moves only the text; wrapped text keeps them inside,
-//! where the rows of a wrapped line stay with its number.
+//! The text view: the document's lines in a line-number gutter, coloured by its filetype. It scrolls inside the viewer
+//! (`ui/viewer.rs`); wrapping and the width it takes are set here. Unwrapped text keeps its numbers in a gutter outside
+//! the scroll, so a pan moves only the text; wrapped text keeps them inside, where the rows of a wrapped line stay with
+//! its number.
 
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
@@ -20,10 +20,10 @@ use super::syntax;
 /// The signs a paint drew, and whether the gutters kept the strip's column.
 type DrawnSigns = (Vec<(u32, Sign)>, bool);
 
-/// Shown in place of an empty file's lines, with no gutter (`src/reader/code-view.ts:288`).
+/// Shown in place of an empty file's lines, with no gutter.
 const EMPTY_FILE: &str = "(empty file)";
 
-/// The layer the search marks go on, drawn over the syntax layer (1), as Scouter's `search.match` group is.
+/// The layer the search marks go on, drawn over the syntax layer (1) so a mark shows over the code's colors.
 const SEARCH_LAYER: u32 = 2;
 
 pub struct CodeView {
@@ -40,8 +40,8 @@ pub struct CodeView {
     numbered: Cell<bool>,
     /// A second view of the code's text, which counts the rows the text takes when it wraps.
     counter: Option<TextView>,
-    /// The columns the text takes without wrapping: the pane's width. Scouter's text is pane-wide, so the viewer pans
-    /// only past the gutter (six columns), and longer lines are cut at the pane's edge.
+    /// The columns the text takes without wrapping: the pane's width. The viewer pans only past the gutter (six
+    /// columns), and longer lines are cut at the pane's edge.
     width: Cell<u32>,
     wrap: Cell<bool>,
     /// The search marks last applied, as the query and the current line: skipped while they stay the same.
@@ -53,7 +53,8 @@ pub struct CodeView {
 impl CodeView {
     pub fn new(app: &App, p: &Palette) -> Self {
         let code = Code::new(app);
-        // Scouter's gutter is a `LineNumberRenderable` with `minWidth: 3` and `paddingRight: 2` (`code-view.ts:99-108`).
+        // A three-column minimum keeps the gutter from changing width at small line counts; two columns of padding
+        // separate the numbers from the text.
         let numbers = LineNumbers::new(app, &code).gutter_min_width(3).gutter_padding(2).visible(false);
         let line_rows = Code::new(app).width(Length::Cells(0.0));
         let gutter = LineNumbers::new(app, &line_rows).gutter_min_width(3).gutter_padding(2);
@@ -95,7 +96,7 @@ impl CodeView {
         self.draw_signs(p);
     }
 
-    /// Shows a document; `language` is its filetype when Scouter highlights it.
+    /// Shows a document; `language` is its filetype for highlighting, and an empty file has none.
     pub fn show(&self, document: &Document, language: Option<&str>) {
         let empty = document.lines == 0;
         self.code.filetype(if empty { None } else { language });
@@ -112,7 +113,7 @@ impl CodeView {
         self.apply_width();
     }
 
-    /// The search's marks over the code, and its current line in the gutter (Scouter `markMatches`, `setActiveLine`).
+    /// The search's marks over the code, and its current line in the gutter.
     /// Nothing changes when the query and the line stay the same.
     pub fn sync_search(&self, p: &Palette, query: &str, current: Option<usize>, text: &str) {
         let key = (query.to_owned(), current);
@@ -182,7 +183,7 @@ impl CodeView {
         self.gutter_box.visible(self.visible.get() && !wrap && numbered);
     }
 
-    /// Wrapping long lines; without it a line runs past the edge and the viewer pans (Scouter `setWrap`).
+    /// Wrapping long lines; without it a line runs past the edge and the viewer pans.
     pub fn set_wrap(&self, wrap: bool) {
         if self.wrap.replace(wrap) != wrap {
             self.code.wrap(if wrap { WrapMode::Word } else { WrapMode::None });
@@ -191,7 +192,7 @@ impl CodeView {
         }
     }
 
-    /// The rows the text takes at the width it has: its lines, or its wrapped rows (Scouter's `scrollHeight`).
+    /// The rows the text takes at the width it has, which the scroll range counts: its lines, or its wrapped rows.
     pub fn rows(&self, lines: usize) -> usize {
         let Some(counter) = self.counter.as_ref().filter(|_| self.wrap.get()) else { return lines };
         let width = self.code.element().rect().width.max(1.0) as u32;

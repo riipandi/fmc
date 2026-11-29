@@ -1,4 +1,4 @@
-//! The file finder's index, matching, and result order (Scouter `src/find/search.ts`, `matchEntries`, `compareRelative`).
+//! The file finder's index, matching, and result order.
 //! Pure: the index is built by `services/find.rs`, and the app shows what this module returns.
 
 pub mod text;
@@ -12,12 +12,12 @@ use neo_frizbee::{CaseMatching, Config, Matcher};
 
 use crate::explorer::{Entry, Kind};
 
-/// Entries the index holds before it stops (Scouter `MAX_INDEXED_ENTRIES`).
+/// Entries the index holds before it stops, so a huge tree cannot exhaust memory.
 pub const MAX_INDEXED: usize = 20_000;
-/// Rows the name search shows (Scouter `MAX_MATCHES`).
+/// Rows the name search shows, which keeps the list quick to draw and to scan.
 pub const MAX_MATCHES: usize = 200;
 
-/// How a name query matches a path: Scouter's words (`Substring`, the default) or one fuzzy needle (`Fuzzy`).
+/// How a name query matches a path: the words as substrings (`Substring`, the default) or one fuzzy needle (`Fuzzy`).
 /// `settings.json` `find_mode` picks the start, and `Ctrl+F` in the finder flips it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Matching {
@@ -55,8 +55,8 @@ impl Matching {
     }
 }
 
-/// One indexed path: `entry.name` is the path relative to the searched folder, `/` between parts, as Scouter's
-/// `IndexedEntry.relative`. The lowercase forms and the UTF-16 length are kept for matching and order.
+/// One indexed path: `entry.name` is the path relative to the searched folder, `/` between parts. The lowercase forms
+/// and the UTF-16 length are kept for matching and order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Indexed {
     pub entry: Entry,
@@ -96,8 +96,8 @@ pub struct Matches<'a> {
     pub total: usize,
 }
 
-/// Folders first, then names by UTF-16 code unit (Scouter `compareEntryName`). The walk lists in this order, so the
-/// index is cut in the same place.
+/// Folders first, then names by UTF-16 code unit (the order JavaScript's string comparison gives). The walk lists in
+/// this order, so the index is cut in the same place.
 pub fn sort_listing(entries: &mut [Entry]) {
     entries.sort_by(|left, right| {
         let folders = (right.kind == Kind::Directory).cmp(&(left.kind == Kind::Directory));
@@ -106,7 +106,7 @@ pub fn sort_listing(entries: &mut [Entry]) {
 }
 
 /// Each word must appear in the lowercase path. A path whose name holds the first word comes first; within a group,
-/// the shorter path (in UTF-16 units) comes first, then code-unit order (Scouter `compareRelative`).
+/// the shorter path (in UTF-16 units) comes first, then code-unit order.
 fn compare(left: &Indexed, right: &Indexed) -> Ordering {
     left.units.cmp(&right.units).then_with(|| left.entry.name.encode_utf16().cmp(right.entry.name.encode_utf16()))
 }
@@ -153,7 +153,8 @@ fn plain(entry: &Entry) -> Found<'_> {
 }
 
 /// The query is one needle, spaces included, matched as a subsequence of the path with no typos. The ranking is the
-/// match's score, then Scouter's order (`compare`) for equal scores. The case is ignored, as the substring match is.
+/// match's score, then the shorter path and code-unit order (`compare`) for equal scores. The case is ignored, as the
+/// substring match is.
 fn fuzzy<'a>(index: &'a [Indexed], query: &str) -> Matches<'a> {
     if query.is_empty() {
         return Matches { entries: Vec::new(), total: 0 };
@@ -188,7 +189,7 @@ fn char_positions(name: &str, bytes: &[u32]) -> Vec<usize> {
         .collect()
 }
 
-/// The footer's count for a name query (Scouter `file-finder.ts` `showNames`): `no matches`, or the count with
+/// The footer's count for a name query: `no matches`, or the count with
 /// `, first 20,000 files` when the index stopped early. A fuzzy query names its mode first, where a narrow sidebar still shows it.
 pub fn names_status(total: usize, truncated: bool, matching: Matching) -> String {
     let count = if total == 0 {

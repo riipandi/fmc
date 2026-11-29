@@ -1,6 +1,7 @@
 //! A Mermaid fence in the rendered Markdown view: drawn as a diagram, framed when it cannot be,
 //! measured again on a resize, and left as text in the source view.
 
+use fmc::reader::document::Limits;
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -28,7 +29,7 @@ fn reading_markdown(columns: u16, markdown: &str) -> (TestApp, Rc<RefCell<Model>
         m.browser.listed(&root, vec![Entry::new(&root, "notes.md", Kind::File)]);
         m.browser.select(&notes);
     }
-    let document = decode(markdown.as_bytes()).expect("a text document");
+    let document = decode(markdown.as_bytes(), Limits::default()).expect("a text document");
     reader::show_text(&mut model.borrow_mut(), &ui.borrow(), &notes, document, String::new());
     paint(app.app(), &mut model.borrow_mut(), &mut ui.borrow_mut());
     app.render();

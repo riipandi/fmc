@@ -1,11 +1,11 @@
-//! The empty reader (Scouter `src/ui/welcome.ts`): the wordmark, the tagline, a key card, and a closing line.
+//! The empty reader: the wordmark, the tagline, a key card, and a closing line.
 
 use fmc::theme::Palette;
 use opentui::prelude::*;
 
 use super::styled::{Seg, color, content};
 
-/// `FMC` in the three-row block letters of Scouter's wordmark.
+/// `FMC` in three rows of block letters.
 const WORDMARK: [&str; 3] = ["█▀▀ █▀▄▀█ █▀▀", "█▀▀ █ ▀ █ █  ", "▀   ▀   ▀ ▀▀▀"];
 
 const HINTS: [(&str, &str); 5] = [
@@ -36,10 +36,10 @@ fn line(app: &App, segments: &[Seg], p: &Palette, margin_top: u16) -> Text {
 }
 
 const PROMPT: &str = "Select a file and press Enter.";
-/// The tagline, after the wordmark: fmc is a file manager as well as a viewer, where Scouter says
-/// `a quiet, read-only file viewer` (`src/ui/welcome.ts:46`).
+/// The tagline, after the wordmark: fmc is a file manager as well as a viewer, so it does not say read-only.
 const TAGLINE: &str = "A handy terminal file manager";
-/// The closing line after `Press ? for every key.`; Scouter says `No editing. Just reading.` (`src/ui/welcome.ts:80`).
+/// The closing line after `Press ? for every key.` It points at the menu: fmc writes files, so the origin's
+/// "No editing" line would be false here.
 const MENU_HINT: &str = "Space opens the menu.";
 
 /// The welcome screen: its key card, its prompt, and its closing lines. The compact tier has no welcome screen.

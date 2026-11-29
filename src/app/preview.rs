@@ -31,7 +31,11 @@ pub fn moved(app: &App, model: &Rc<RefCell<Model>>) {
         let Some(path) = due(&m, generation) else { return };
         let parents = m.browser.tree.ancestors(&path);
         let work = path.clone();
-        services::spawn(&m.proxy, move || Event::Selected { path: work.clone(), result: fs::open(&work, &parents) });
+        let settings = m.settings.values.clone();
+        services::spawn(&m.proxy, move || Event::Selected {
+            path: work.clone(),
+            result: fs::open(&work, &parents, &settings),
+        });
     });
 }
 

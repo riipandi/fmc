@@ -1,5 +1,5 @@
-//! Styled text segments and fitting to a width (Scouter `src/ui/styled.ts`). Widths come from a measure function,
-//! so the logic runs in tests without a terminal.
+//! Styled text segments and fitting to a width. Widths come from a measure function, so the logic runs in tests
+//! without a terminal.
 
 use fmc::theme::Hex;
 use opentui::prelude::*;

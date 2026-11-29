@@ -1,4 +1,4 @@
-//! Markdown's two views (Scouter `src/reader/code-view.ts`, `previewing` and `toggleSource`): the rendered view is the
+//! Markdown's two views: the rendered view is the
 //! default, `m` switches to the source, and the paragraph motions refuse while the rendered view shows (search runs in
 //! both views, `reader/rendered_search.rs`).
 
@@ -23,10 +23,10 @@ impl View {
     }
 }
 
-/// The footer message for `{` or `}` in the rendered view (Scouter `src/reader/reader-motion.ts:103-106`).
+/// The footer message for `{` or `}` in the rendered view.
 pub const PARAGRAPH_REFUSED: &str = "Press m to move by paragraph in this Markdown file's source.";
 
-/// Whether a filetype is Markdown: `.md` and `.markdown` (Scouter `languageFor`, `src/reader/code-view.ts:230-232`).
+/// Whether a filetype is Markdown: `.md` and `.markdown`.
 pub fn is_markdown(filetype: &str) -> bool {
     filetype == "markdown"
 }

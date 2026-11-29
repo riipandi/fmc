@@ -18,7 +18,7 @@ fn startup_band_and_hints_at_80_columns() {
     let (left, right, hints) = state.render(80, &DARK, &chars);
     assert_eq!(plain(&left), " FILES  /private/tmp/fmc-ref/demo-repo");
     assert!(right.is_empty());
-    // Scouter's capture at 80 columns (screen 01).
+    // At 80 columns the wide tier keeps every hint, in its fixed order.
     assert_eq!(plain(&hints), " j k move   Enter open   / find   - up   h back   Tab reader   ^q quit");
     assert_eq!(left[2], Seg::new("/private/tmp/fmc-ref/", DARK.dim));
     assert_eq!(left[3], Seg::new("demo-repo", DARK.muted));
@@ -92,7 +92,7 @@ fn a_detached_head_shows_its_short_hash_with_the_glyph() {
 }
 
 #[test]
-fn hints_at_160_columns_match_scouter() {
+fn hints_at_160_columns_are_in_order() {
     let state = FooterState::default();
     let (_, _, hints) = state.render(160, &DARK, &chars);
     assert_eq!(
@@ -102,7 +102,7 @@ fn hints_at_160_columns_match_scouter() {
 }
 
 #[test]
-fn facts_drop_in_scouter_order() {
+fn facts_drop_in_the_footer_order() {
     let state = FooterState {
         root: "/hogwarts/library/restricted-section/spells.md".into(),
         document: Some(DocumentInfo::Text {
@@ -243,7 +243,7 @@ fn below_80_columns_the_hint_that_leaves_the_prompt_comes_first() {
     let state = FooterState { prompt: Some(Prompt::Reader), ..FooterState::default() };
     let hints = |columns| plain(&state.render(columns, &DARK, &chars).2);
     assert!(hints(40).starts_with(" Esc close"), "{}", hints(40));
-    assert!(hints(80).starts_with(" type search"), "at 80 columns the order is Scouter's: {}", hints(80));
+    assert!(hints(80).starts_with(" type search"), "at 80 columns the order is the wide tier's: {}", hints(80));
 }
 
 #[test]

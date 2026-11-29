@@ -13,6 +13,15 @@ fmc reads one optional settings file when it starts. You can edit it by hand, an
 | `auto_preview` | `true` or `false` | `true` | Whether moving through the file list shows each file in the reader. |
 | `sidebar_jump` | whole number, 1 or more | `2` | How many rows `[` and `]` move the file list. |
 | `reader_jump` | whole number, 1 or more | `5` | How many lines `[` and `]` scroll the reader. |
+| `poll_seconds` | whole number, 1 to 60 | `2` | Seconds between checks of the open folder for changes made outside fmc. A check that takes long waits longer before the next one, up to fifteen times this. |
+| `tab_width` | whole number, 1 to 8 | `4` | How many spaces a tab takes in the text reader. |
+| `images` | `true` or `false` | `true` | Whether the rendered Markdown view draws the pictures in its image boxes. Off, a box keeps its name and its rows, without the picture. |
+| `icons` | `"nerd"` or `"plain"` | `"nerd"` | `nerd` draws a Nerd Font icon for each file and folder. `plain` draws only `▸` and `▾` for folders, for a terminal without a Nerd Font. |
+| `max_text_size` | whole number of MiB, 1 to 64 | `1` | The most of a text file the reader shows, in MiB. A longer file is cut, and the footer says `first N MiB`. |
+| `diff_context` | whole number, 0 to 50 | `3` | Lines of unchanged text shown around each change in the changes view. |
+| `diff_context_wide` | whole number, 0 to 200 | `12` | Lines of unchanged text shown around each change in the wide view, which `x` switches to. |
+| `hidden_names` | list of names | `[]` | Names the file list hides in every folder, such as `.Trash`, on top of the names fmc always hides (`.git`, `.DS_Store`, and a few more). Read at start: the Settings page does not edit it. |
+| `mouse` | `true` or `false` | `true` | Whether fmc turns on mouse tracking. Read at start, so a change applies the next time fmc starts. |
 | `git_gutter` | `true` or `false` | `true` | Whether the reader marks the lines that differ from `HEAD` in a file inside a git repository. The marks appear in a strip left of the line numbers, and beside the changed blocks of the rendered Markdown view. |
 | `file_associations` | object of pattern to filetype name | none | Which filetype a file is highlighted as, and whether `m` renders it as Markdown. See [File associations](#file-associations). |
 | `editor` | string: an app name or an app path | `""` | The app that `e` opens the browsed folder with. Empty opens the folder in Finder (macOS) or File Manager (Linux). See [Opening in other apps](#opening-in-other-apps). |
@@ -28,7 +37,7 @@ The settings file holds only these keys. fmc keeps other state in its own file, 
 
 ## Remembered state
 
-fmc keeps some of your choices across runs in `$XDG_CONFIG_HOME/fmc/meta/state.json`, or `~/.config/fmc/meta/state.json` when `XDG_CONFIG_HOME` is unset, empty, or relative. It writes the file about a second after your last change. A change still waiting when you quit is written before fmc exits.
+fmc keeps some of your choices across runs, for each folder you browse, in `$XDG_CONFIG_HOME/fmc/meta/state.json`, or `~/.config/fmc/meta/state.json` when `XDG_CONFIG_HOME` is unset, empty, or relative. It writes the file about a second after your last change. A change still waiting when you quit is written before fmc exits.
 
 The file keeps these choices:
 
@@ -38,9 +47,11 @@ The file keeps these choices:
 - the dotfiles (`Ctrl+.` or `.`), which stay as you set them when you go up a folder with `-`;
 - the finder's name matching (`Ctrl+F`), and a `find_mode` you set on the Settings page.
 
+Each folder keeps its own choices. A folder you open for the first time starts from the choices of the folder you used last, except the finder's matching, which starts from `find_mode` in `settings.json`. fmc keeps the 50 folders you used most recently; a folder you have not used for longer than those is forgotten. A file from an earlier version of fmc is not read, so its choices reset once.
+
 Two choices are not kept. The file list's visibility (`Ctrl+/`) returns to automatic when a document opens or closes, and at the 80-column crossing. The folds of the changes screen reset as well.
 
-Once the state holds a finder matching, `find_mode` in `settings.json` no longer sets the start, so editing it by hand has no effect. A file that does not parse, or holds a value of the wrong type, reads as its default with no message. The next save replaces the file. If the folder cannot be written, the footer says so once per run.
+A folder's finder matching is saved once you flip it with `Ctrl+F` or change `find_mode` on the Settings page. Until then, `find_mode` in `settings.json` sets the start, so a hand edit of it applies. A file that does not parse, or holds a value of the wrong type, reads as its default with no message. The next save replaces the file. The file lists folder paths, so fmc writes it readable by you alone. If the folder cannot be written, the footer says so once per run.
 
 ## Errors
 
@@ -60,7 +71,7 @@ At each start, fmc writes a JSON Schema for the settings file to `$XDG_CONFIG_HO
 
 ## Saving from the Settings page
 
-The Settings page edits eight keys: `auto_preview`, `sidebar_jump`, `reader_jump`, `git_gutter`, `find_mode`, `theme_mode`, `dark_theme`, and `light_theme`. Edit `file_associations`, `editor`, and `open_with` by hand.
+The Settings page edits fifteen keys: `auto_preview`, `sidebar_jump`, `reader_jump`, `git_gutter`, `find_mode`, `poll_seconds`, `tab_width`, `images`, `max_text_size`, `diff_context`, `diff_context_wide`, `icons`, `theme_mode`, `dark_theme`, and `light_theme`. Edit `file_associations`, `hidden_names`, `mouse`, `editor`, and `open_with` by hand.
 
 - Each change saves when you make it. A save reads the file again and sets only the keys the page changed. Every other key stays as it is, including keys fmc does not know and hand edits made since fmc started.
 - A save writes the keys in alphabetical order, so the first save of a file that was in another order reorders it. Values keep their types.
@@ -116,7 +127,7 @@ A theme file is strict JSON, with no comments:
 - A pattern with no `/` matches the file name in any folder. A pattern with a `/` matches the path from the folder fmc opened. A file outside that folder matches by its name only.
 - `*` matches any run of characters within one name or folder. `**` matches any number of folders, so `docs/**/*.txt` matches `docs/owls.txt` too. `?` matches one character, and `{a,b}` matches either alternative.
 - Case follows the filesystem. A pattern ignores case on macOS and Windows, and matches case exactly elsewhere.
-- Values are fmc's filetype names, such as `rust`, `bash`, `json`, `markdown`, or `typescriptreact`. Besides the languages Scouter colours, fmc highlights `astro`, `cmake`, `cpp`, `csharp`, `dart`, `diff`, `dockerfile`, `editorconfig`, `elixir`, `gitattributes`, `gitconfig`, `gitignore`, `graphql`, `heex`, `hcl`, `ini`, `jsdoc`, `json5`, `just`, `kotlin`, `lua`, `make`, `nix`, `php`, `properties`, `proto`, `query`, `regex`, `ruby`, `scss`, `sql`, `svelte`, `swift`, `vim`, `vimdoc`, `vue`, and `xml`.
+- Values are fmc's filetype names, such as `rust`, `bash`, `json`, `markdown`, or `typescriptreact`. Besides the languages fmc colours from its first port, it highlights `astro`, `cmake`, `cpp`, `csharp`, `dart`, `diff`, `dockerfile`, `editorconfig`, `elixir`, `gitattributes`, `gitconfig`, `gitignore`, `graphql`, `heex`, `hcl`, `ini`, `jsdoc`, `json5`, `just`, `kotlin`, `lua`, `make`, `nix`, `php`, `properties`, `proto`, `query`, `regex`, `ruby`, `scss`, `sql`, `svelte`, `swift`, `vim`, `vimdoc`, `vue`, and `xml`.
 - `query` is a tree-sitter query (`.scm` files). `shellscript` means `bash`, and `jsonc` means `json`. `dotenv` and `env` mean `bash`, which reads `KEY=value` lines and `#` comments. `plaintext` shows a file as plain text, with no highlighting.
 - `vimdoc` is Vim help. A file gets it only from an association, such as `"doc/*.txt": "vimdoc"` for a plugin's help folder, because a `.txt` file is plain text by default.
 - A name fmc does not know is skipped with a notice that names the pattern.
@@ -129,7 +140,7 @@ A theme file is strict JSON, with no comments:
 
 `find_mode` sets how the file finder (`/`) matches a name when it opens. `"substring"` is the default. Every word of the query must appear in the path, ignoring case. `"fuzzy"` takes the whole query as one pattern, spaces included, and matches its letters in order anywhere in the path, ignoring case. The best matches come first, and the matched letters are highlighted.
 
-`Ctrl+F` in the finder flips the match for the current run only, and the query runs again. The footer shows `fuzzy` while fuzzy matching is on. A restart returns to `find_mode`, because a flip is not saved. To keep a different start, change `find_mode` on the Settings page. A value that is neither name is ignored with a notice, and `"substring"` is used.
+`Ctrl+F` in the finder flips the match, and the query runs again. The footer shows `fuzzy` while fuzzy matching is on. The flip is saved for the folder you browse, so a restart there keeps it; a new folder starts from `find_mode`. To change the start for every folder that has no flip yet, change `find_mode` on the Settings page. A value that is neither name is ignored with a notice, and `"substring"` is used.
 
 ## Opening in other apps
 

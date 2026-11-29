@@ -1,10 +1,10 @@
-//! The filetypes fmc highlights: Scouter's (`src/reader/code-view.ts:20-29`, `languageFor`) and the owner's extra
-//! grammars. Other files show as plain text.
+//! The filetypes fmc highlights: the bundled and vendored grammars below, plus the owner's extra ones. Other files
+//! show as plain text.
 
 use std::path::Path;
 
-/// OpenTUI's bundled grammars (JavaScript, TypeScript, TSX, Markdown, Zig, and Rust), the ten vendored ones Scouter
-/// uses, and the ones the owner added. `javascriptreact` is an alias of the JavaScript grammar.
+/// OpenTUI's bundled grammars (JavaScript, TypeScript, TSX, Markdown, Zig, and Rust), the ten vendored ones,
+/// and the ones the owner added. `javascriptreact` is an alias of the JavaScript grammar.
 pub const HIGHLIGHTED: &[&str] = &[
     "javascript",
     "javascriptreact",
@@ -142,7 +142,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn highlights_scouters_languages_and_the_owners_extra_ones_and_no_others() {
+    fn highlights_the_listed_languages_and_no_others() {
         assert_eq!(HIGHLIGHTED.len(), 55);
         assert!(is_highlighted("rust") && is_highlighted("javascriptreact") && is_highlighted("markdown_inline"));
         assert!(is_highlighted("elixir") && is_highlighted("hcl") && is_highlighted("vim"));

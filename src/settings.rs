@@ -5,6 +5,7 @@ use serde_json::{Map, Value, json};
 
 use crate::find::Matching;
 use crate::reader::associations::{Associations, Language, OpenWith};
+use crate::reader::document::{Limits, MIB};
 use crate::text::display_label;
 use crate::theme::catalog::{DEFAULT_THEME, Theme, slot_ids};
 use crate::theme::{Mode, ModeChoice};
@@ -28,12 +29,58 @@ pub const RESTORE_MANY: &str = if cfg!(target_os = "linux") {
     "Finder's Put Back restores them:"
 };
 
+mod row;
+pub use row::Row;
+
 pub const AUTO_PREVIEW: bool = true;
 pub const SIDEBAR_JUMP: u32 = 2;
 pub const READER_JUMP: u32 = 5;
 pub const GIT_GUTTER: bool = true;
 pub const FIND_MODE: Matching = Matching::Substring;
 pub const THEME_MODE: ModeChoice = ModeChoice::Auto;
+/// The names the tree hides on top of the built-in noise list (`explorer::is_noise`). Since v0.14.0.
+pub const HIDDEN_NAMES: &[&str] = &[];
+/// The context lines around a change, normal and wide, in the changes view. Since v0.14.0.
+pub const DIFF_CONTEXT: u32 = 3;
+pub const DIFF_CONTEXT_WIDE: u32 = 12;
+/// The spaces a tab becomes in the text reader. Since v0.14.0.
+pub const TAB_WIDTH: u32 = 4;
+/// Whether the rendered Markdown view draws the pictures its image boxes name. Since v0.14.0.
+pub const IMAGES: bool = true;
+/// The glyphs of the tree: Nerd Font icons, or plain `▸` and `▾` for folders. Since v0.14.0.
+pub const ICONS: Icons = Icons::Nerd;
+/// Whether the app turns mouse tracking on at start; a change applies at the next start. Since v0.14.0.
+pub const MOUSE: bool = true;
+/// The most MiB of a text file the reader reads, and the most the changes view reads of an untracked file. Since v0.14.0.
+pub const MAX_TEXT_SIZE: u32 = 1;
+/// Seconds between the browse poll's checks, and the base of its back-off. Since v0.14.0.
+pub const POLL_SECONDS: u32 = 2;
+
+/// The tree's glyphs: `Nerd` draws a Nerd Font icon per row, `Plain` draws folder markers only, for a terminal
+/// without a Nerd Font. Since v0.14.0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Icons {
+    Nerd,
+    Plain,
+}
+
+impl Icons {
+    /// Every choice, in the order the Settings page and the schema list them. Since v0.14.0.
+    pub const ALL: [Self; 2] = [Self::Nerd, Self::Plain];
+
+    /// The word `icons` holds for this choice. Since v0.14.0.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Nerd => "nerd",
+            Self::Plain => "plain",
+        }
+    }
+
+    /// The choice a word names, or `None` for any other text. Since v0.14.0.
+    pub fn named(value: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|choice| choice.name() == value)
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
@@ -42,13 +89,30 @@ pub struct Settings {
     pub reader_jump: u32,
     pub git_gutter: bool,
     pub file_associations: Associations,
+    /// Names hidden in every folder, added to the built-in list (`explorer::is_noise`). Read at start: the page does
+    /// not edit lists. Since v0.14.0.
+    pub hidden_names: Vec<String>,
+    /// The context lines of the changes view, normal and wide (`diff_context`, `diff_context_wide`). Since v0.14.0.
+    pub diff_context: u32,
+    pub diff_context_wide: u32,
+    /// The spaces a tab becomes in the text reader. Since v0.14.0.
+    pub tab_width: u32,
+    /// Whether the rendered Markdown view draws pictures; off, its image boxes stay without them. Since v0.14.0.
+    pub images: bool,
+    pub icons: Icons,
+    /// Whether mouse tracking is on at start (`mouse`). Since v0.14.0.
+    pub mouse: bool,
+    /// The most MiB of a text file the reader reads (`max_text_size`). Since v0.14.0.
+    pub max_text_size: u32,
+    /// Seconds between the browse poll's checks (`poll_seconds`). Since v0.14.0.
+    pub poll_seconds: u32,
     /// An app's name or path that `e` opens the folder with; empty opens the folder in the file manager.
     pub editor: String,
     /// The apps the Open With picker offers for a file, by the pattern that wins for it.
     pub open_with: OpenWith,
     pub find_mode: Matching,
     pub theme_mode: ModeChoice,
-    /// A catalog id for the dark slot; `default` is Scouter's pair (`theme::catalog`). Checked there, not here.
+    /// A catalog id for the dark slot; `default` is the built-in pair (`theme::catalog`). Checked there, not here.
     pub dark_theme: String,
     pub light_theme: String,
 }
@@ -61,6 +125,15 @@ impl Default for Settings {
             reader_jump: READER_JUMP,
             git_gutter: GIT_GUTTER,
             file_associations: Associations::default(),
+            hidden_names: HIDDEN_NAMES.iter().map(|name| (*name).into()).collect(),
+            diff_context: DIFF_CONTEXT,
+            diff_context_wide: DIFF_CONTEXT_WIDE,
+            tab_width: TAB_WIDTH,
+            images: IMAGES,
+            icons: ICONS,
+            mouse: MOUSE,
+            max_text_size: MAX_TEXT_SIZE,
+            poll_seconds: POLL_SECONDS,
             editor: String::new(),
             open_with: OpenWith::default(),
             find_mode: FIND_MODE,
@@ -99,10 +172,19 @@ pub fn parse(text: &str) -> Parsed {
     let notices = &mut parsed.notices;
     parsed.settings = Settings {
         auto_preview: boolean(&object, "auto_preview", AUTO_PREVIEW, notices),
-        sidebar_jump: whole(&object, "sidebar_jump", SIDEBAR_JUMP, notices),
-        reader_jump: whole(&object, "reader_jump", READER_JUMP, notices),
+        sidebar_jump: whole(&object, Row::SidebarJump, SIDEBAR_JUMP, notices),
+        reader_jump: whole(&object, Row::ReaderJump, READER_JUMP, notices),
         git_gutter: boolean(&object, "git_gutter", GIT_GUTTER, notices),
         file_associations: associations(&object, notices),
+        hidden_names: hidden_names(&object, notices),
+        diff_context: whole(&object, Row::DiffContext, DIFF_CONTEXT, notices),
+        diff_context_wide: whole(&object, Row::DiffContextWide, DIFF_CONTEXT_WIDE, notices),
+        tab_width: whole(&object, Row::TabWidth, TAB_WIDTH, notices),
+        images: boolean(&object, "images", IMAGES, notices),
+        icons: icons(&object, notices),
+        mouse: boolean(&object, "mouse", MOUSE, notices),
+        max_text_size: whole(&object, Row::MaxTextSize, MAX_TEXT_SIZE, notices),
+        poll_seconds: whole(&object, Row::PollSeconds, POLL_SECONDS, notices),
         editor: editor(&object, notices),
         open_with: open_with(&object, notices),
         find_mode: finding(&object, notices),
@@ -116,12 +198,21 @@ pub fn parse(text: &str) -> Parsed {
 /// The keys `parse` reads: the Settings page's rows and `file_associations`. Every lookup goes through `field`, which
 /// asserts its key is here, and the schema's properties are tested against this list, so a key cannot be parsed
 /// without a schema property.
-pub const KEYS: [&str; 11] = [
+pub const KEYS: [&str; 20] = [
     "auto_preview",
     "sidebar_jump",
     "reader_jump",
     "git_gutter",
     "file_associations",
+    "hidden_names",
+    "diff_context",
+    "diff_context_wide",
+    "tab_width",
+    "images",
+    "icons",
+    "mouse",
+    "max_text_size",
+    "poll_seconds",
     "editor",
     "open_with",
     "find_mode",
@@ -203,6 +294,23 @@ pub fn schema() -> String {
         }),
     );
     properties.insert(
+        "hidden_names".into(),
+        json!({
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 },
+            "default": HIDDEN_NAMES,
+            "description": "Names the tree hides in every folder, such as .git, added to the names fmc always hides.",
+        }),
+    );
+    properties.insert(
+        "mouse".into(),
+        json!({
+            "type": "boolean",
+            "default": MOUSE,
+            "description": "Whether the mouse works in fmc. Read when fmc starts: a change applies at the next start.",
+        }),
+    );
+    properties.insert(
         "editor".into(),
         json!({ "type": "string", "default": "", "description": format!("An app name or path, such as Zed or /Applications/Zed.app, that e opens the folder with. Empty opens the folder in {FILE_MANAGER}.") }),
     );
@@ -234,8 +342,22 @@ fn row_property(row: Row, defaults: &Settings) -> Value {
         Row::AutoPreview | Row::GitGutter => {
             json!({ "type": "boolean", "default": default, "description": help })
         }
-        Row::SidebarJump | Row::ReaderJump => {
-            json!({ "type": "integer", "minimum": 1, "maximum": u32::MAX, "default": default, "description": help })
+        Row::SidebarJump
+        | Row::ReaderJump
+        | Row::PollSeconds
+        | Row::TabWidth
+        | Row::MaxTextSize
+        | Row::DiffContext
+        | Row::DiffContextWide => {
+            // INVARIANT: each of these rows is a number row, and `Row::range` gives it one.
+            let range = row.range().expect("a number row has a range");
+            json!({ "type": "integer", "minimum": range.start(), "maximum": range.end(), "default": default, "description": help })
+        }
+        Row::Images => {
+            json!({ "type": "boolean", "default": default, "description": help })
+        }
+        Row::Icons => {
+            json!({ "type": "string", "enum": Icons::ALL.map(Icons::name), "default": default, "description": help })
         }
         Row::FindMode => {
             json!({ "type": "string", "enum": Matching::ALL.map(Matching::name), "default": default, "description": help })
@@ -332,7 +454,7 @@ fn open_with(object: &Map<String, Value>, notices: &mut Vec<String>) -> OpenWith
     table
 }
 
-/// `find_mode`: the name matching the finder starts with. Any other value keeps Scouter's substring match and says so,
+/// `find_mode`: the name matching the finder starts with. Any other value keeps the substring match and says so,
 /// as the other keys do.
 fn finding(object: &Map<String, Value>, notices: &mut Vec<String>) -> Matching {
     match field(object, "find_mode") {
@@ -342,6 +464,39 @@ fn finding(object: &Map<String, Value>, notices: &mut Vec<String>) -> Matching {
             FIND_MODE
         }),
     }
+}
+
+/// `icons`: `nerd` draws a Nerd Font icon per row, `plain` only folder markers. Any other value keeps `nerd` and says so. Since v0.14.0.
+fn icons(object: &Map<String, Value>, notices: &mut Vec<String>) -> Icons {
+    match field(object, "icons") {
+        None => ICONS,
+        Some(value) => value.as_str().and_then(Icons::named).unwrap_or_else(|| {
+            notices.push("settings.json: icons must be \"nerd\" or \"plain\"; \"nerd\" is used.".into());
+            ICONS
+        }),
+    }
+}
+
+/// `hidden_names`: a list of non-empty names. Any other value adds no name and says so, so the list stays what the file
+/// wrote or the default. Since v0.14.0.
+fn hidden_names(object: &Map<String, Value>, notices: &mut Vec<String>) -> Vec<String> {
+    let names = match field(object, "hidden_names") {
+        None => return default_hidden_names(),
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|item| item.as_str().filter(|name| !name.is_empty()).map(str::to_owned))
+            .collect::<Option<Vec<String>>>(),
+        Some(_) => None,
+    };
+    names.unwrap_or_else(|| {
+        notices.push("settings.json: hidden_names must be a list of non-empty strings; no name is added.".into());
+        default_hidden_names()
+    })
+}
+
+/// The built-in hidden names as the settings hold them, the default of `hidden_names`. Since v0.14.0.
+fn default_hidden_names() -> Vec<String> {
+    HIDDEN_NAMES.iter().map(|name| (*name).into()).collect()
 }
 
 /// `theme_mode`: `auto` follows the terminal, `dark` and `light` force a mode.
@@ -378,100 +533,24 @@ fn boolean(object: &Map<String, Value>, key: &str, default: bool, notices: &mut 
     }
 }
 
-fn whole(object: &Map<String, Value>, key: &str, default: u32, notices: &mut Vec<String>) -> u32 {
+/// A whole number in `range`; any other value keeps the default and says so.
+fn whole(object: &Map<String, Value>, row: Row, default: u32, notices: &mut Vec<String>) -> u32 {
+    let key = row.key();
+    // INVARIANT: only the keys of number rows are read as whole numbers, and each of those has a range.
+    let range = row.range().expect("a whole-number key has a range");
     match field(object, key) {
         None => default,
-        Some(value) => value.as_u64().and_then(|n| u32::try_from(n).ok()).filter(|&n| n >= 1).unwrap_or_else(|| {
-            notices.push(format!("settings.json: {key} must be a positive whole number; {default} is used."));
-            default
-        }),
-    }
-}
-
-/// One row of the Settings page: a key of the file the page edits. The label is the key's word.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Row {
-    AutoPreview,
-    SidebarJump,
-    ReaderJump,
-    GitGutter,
-    FindMode,
-    ThemeMode,
-    DarkTheme,
-    LightTheme,
-}
-
-impl Row {
-    /// The page's rows, top to bottom.
-    pub const ALL: [Row; 8] = [
-        Row::AutoPreview,
-        Row::SidebarJump,
-        Row::ReaderJump,
-        Row::GitGutter,
-        Row::FindMode,
-        Row::ThemeMode,
-        Row::DarkTheme,
-        Row::LightTheme,
-    ];
-
-    /// The key the row edits in `settings.json`.
-    pub fn key(self) -> &'static str {
-        match self {
-            Row::AutoPreview => "auto_preview",
-            Row::SidebarJump => "sidebar_jump",
-            Row::ReaderJump => "reader_jump",
-            Row::GitGutter => "git_gutter",
-            Row::FindMode => "find_mode",
-            Row::ThemeMode => "theme_mode",
-            Row::DarkTheme => "dark_theme",
-            Row::LightTheme => "light_theme",
+        Some(value) => {
+            value.as_u64().and_then(|n| u32::try_from(n).ok()).filter(|n| range.contains(n)).unwrap_or_else(|| {
+                let words = if range == (1..=u32::MAX) {
+                    "a positive whole number".to_string()
+                } else {
+                    format!("a whole number from {} to {}", range.start(), range.end())
+                };
+                notices.push(format!("settings.json: {key} must be {words}; {default} is used."));
+                default
+            })
         }
-    }
-
-    /// The row's name on the page; the help line names its `settings.json` key.
-    pub fn title(self) -> &'static str {
-        match self {
-            Row::AutoPreview => "Auto preview",
-            Row::SidebarJump => "List jump",
-            Row::ReaderJump => "Reader jump",
-            Row::GitGutter => "Git gutter",
-            Row::FindMode => "Find mode",
-            Row::ThemeMode => "Theme mode",
-            Row::DarkTheme => "Dark theme",
-            Row::LightTheme => "Light theme",
-        }
-    }
-
-    /// The group the row sits in on the page: the rows of a group are adjacent in `ALL`.
-    pub fn section(self) -> &'static str {
-        match self {
-            Row::ThemeMode | Row::DarkTheme | Row::LightTheme => "Appearance",
-            _ => "Browsing",
-        }
-    }
-
-    /// A row whose value is on or off.
-    pub fn toggle(self) -> bool {
-        matches!(self, Row::AutoPreview | Row::GitGutter)
-    }
-
-    /// The row's one-line help, under the list while the row is selected.
-    pub fn help(self) -> &'static str {
-        match self {
-            Row::AutoPreview => "Reader shows the file the list selects.",
-            Row::SidebarJump => "Rows the list moves for ] and [.",
-            Row::ReaderJump => "Lines the reader scrolls for ] and [.",
-            Row::GitGutter => "Marks changed lines in a git repository.",
-            Row::FindMode => "Finder matches substring words or fuzzy.",
-            Row::ThemeMode => "Follow the terminal, or force dark or light.",
-            Row::DarkTheme => "The dark palette: default, or a dark theme.",
-            Row::LightTheme => "The light palette: default, or a light theme.",
-        }
-    }
-
-    /// A number row opens a dialog to type its value; every other row changes in place.
-    pub fn number(self) -> bool {
-        matches!(self, Row::SidebarJump | Row::ReaderJump)
     }
 }
 
@@ -484,6 +563,13 @@ impl Settings {
             Row::ReaderJump => self.reader_jump.to_string(),
             Row::GitGutter => self.git_gutter.to_string(),
             Row::FindMode => self.find_mode.name().into(),
+            Row::PollSeconds => self.poll_seconds.to_string(),
+            Row::TabWidth => self.tab_width.to_string(),
+            Row::Images => self.images.to_string(),
+            Row::MaxTextSize => self.max_text_size.to_string(),
+            Row::DiffContext => self.diff_context.to_string(),
+            Row::DiffContextWide => self.diff_context_wide.to_string(),
+            Row::Icons => self.icons.name().into(),
             Row::ThemeMode => self.theme_mode.name().into(),
             Row::DarkTheme => self.dark_theme.clone(),
             Row::LightTheme => self.light_theme.clone(),
@@ -498,6 +584,13 @@ impl Settings {
             Row::ReaderJump => Value::from(self.reader_jump),
             Row::GitGutter => Value::Bool(self.git_gutter),
             Row::FindMode => Value::from(self.find_mode.name()),
+            Row::PollSeconds => Value::from(self.poll_seconds),
+            Row::TabWidth => Value::from(self.tab_width),
+            Row::Images => Value::Bool(self.images),
+            Row::MaxTextSize => Value::from(self.max_text_size),
+            Row::DiffContext => Value::from(self.diff_context),
+            Row::DiffContextWide => Value::from(self.diff_context_wide),
+            Row::Icons => Value::from(self.icons.name()),
             Row::ThemeMode => Value::from(self.theme_mode.name()),
             Row::DarkTheme => Value::from(self.dark_theme.as_str()),
             Row::LightTheme => Value::from(self.light_theme.as_str()),
@@ -512,6 +605,13 @@ impl Settings {
             Row::ReaderJump => self.reader_jump = from.reader_jump,
             Row::GitGutter => self.git_gutter = from.git_gutter,
             Row::FindMode => self.find_mode = from.find_mode,
+            Row::PollSeconds => self.poll_seconds = from.poll_seconds,
+            Row::TabWidth => self.tab_width = from.tab_width,
+            Row::Images => self.images = from.images,
+            Row::MaxTextSize => self.max_text_size = from.max_text_size,
+            Row::DiffContext => self.diff_context = from.diff_context,
+            Row::DiffContextWide => self.diff_context_wide = from.diff_context_wide,
+            Row::Icons => self.icons = from.icons,
             Row::ThemeMode => self.theme_mode = from.theme_mode,
             Row::DarkTheme => self.dark_theme.clone_from(&from.dark_theme),
             Row::LightTheme => self.light_theme.clone_from(&from.light_theme),
@@ -524,9 +624,20 @@ impl Settings {
         match row {
             Row::SidebarJump => next.sidebar_jump = value,
             Row::ReaderJump => next.reader_jump = value,
+            Row::PollSeconds => next.poll_seconds = value,
+            Row::TabWidth => next.tab_width = value,
+            Row::MaxTextSize => next.max_text_size = value,
+            Row::DiffContext => next.diff_context = value,
+            Row::DiffContextWide => next.diff_context_wide = value,
             _ => {}
         }
         next
+    }
+
+    /// The reader's limits: the most bytes it reads of a text file and the width of a tab (`max_text_size`, `tab_width`).
+    /// Since v0.14.0.
+    pub fn limits(&self) -> Limits {
+        Limits { max_bytes: self.max_text_size as usize * MIB, tab_width: self.tab_width as usize }
     }
 
     /// The settings after one step of `row`: a toggle flips, and a choice moves to the next value, or the previous one
@@ -537,7 +648,15 @@ impl Settings {
         match row {
             Row::AutoPreview => next.auto_preview = !self.auto_preview,
             Row::GitGutter => next.git_gutter = !self.git_gutter,
-            Row::SidebarJump | Row::ReaderJump => return None,
+            Row::Images => next.images = !self.images,
+            Row::SidebarJump
+            | Row::ReaderJump
+            | Row::PollSeconds
+            | Row::TabWidth
+            | Row::MaxTextSize
+            | Row::DiffContext
+            | Row::DiffContextWide => return None,
+            Row::Icons => next.icons = along(&Icons::ALL, &self.icons, forward)?,
             Row::FindMode => next.find_mode = along(&Matching::ALL, &self.find_mode, forward)?,
             Row::ThemeMode => next.theme_mode = along(&ModeChoice::ALL, &self.theme_mode, forward)?,
             Row::DarkTheme => {

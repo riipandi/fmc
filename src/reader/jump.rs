@@ -1,4 +1,4 @@
-//! The jump history (Scouter `src/reader/jump-history.ts`): the places opened, back and forward, at most 100 each way.
+//! The jump history: the places opened, back and forward, at most 100 each way.
 
 use std::path::PathBuf;
 

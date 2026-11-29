@@ -1,6 +1,7 @@
 //! The finder's fuzzy matching through the keys: `find_mode` sets the start, `Ctrl+F` flips it for
 //! the session, and the footer names fuzzy while it is on. The index is walked at once, as the finder's worker walks it.
 
+use fmc::settings::Settings;
 use std::cell::RefCell;
 use std::fs;
 use std::path::Path;
@@ -20,7 +21,7 @@ fn finding(dir: &Path, matching: Matching) -> (TestApp, Rc<RefCell<Model>>, Rc<R
     app.press("/");
     {
         let mut m = model.borrow_mut();
-        let index = crate::services::find::index(dir, |_| false, fmc::find::MAX_INDEXED);
+        let index = crate::services::find::index(dir, |_| false, fmc::find::MAX_INDEXED, &Settings::default());
         let session = m.find_session;
         find::indexed(&mut m, session, index);
     }

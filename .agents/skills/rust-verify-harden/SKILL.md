@@ -41,7 +41,7 @@ Scope: files changed in Phase 1 plus their direct callers and callees.
 4. **Terminal state** (once the code touches the terminal): raw mode, the alternate screen, and mouse capture are restored on normal exit, on error, and on panic.
 5. **Untrusted input**: file names, file contents, and `git` output that reach a shell, a path join, or the terminal as raw control sequences. Fix locally when the fix is small; otherwise report it for `security-review`.
 
-Apply a fix only when it is local and low-risk, with one line of reasoning. Report instead of fixing anything that changes behavior, ownership structure, or public API. A behavior change is also a parity question: check `rules.md` first.
+Apply a fix only when it is local and low-risk, with one line of reasoning. Report instead of fixing anything that changes behavior, ownership structure, or public API. A behavior change is a decision: check `architecture.md` first.
 
 ## Phase 3 — Performance pass
 

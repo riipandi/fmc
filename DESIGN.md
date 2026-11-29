@@ -1,6 +1,6 @@
 ---
 name: fmc
-description: A handy terminal viewer and file manager. The look is Scouter's, cell for cell; the menu and the dialog are fmc's own.
+description: A handy terminal viewer and file manager. Two bordered panels, colour for meaning, and a menu and a dialog of its own.
 colors:
   dark:
     text: "#d4d8de"
@@ -87,7 +87,7 @@ layout:
 
 ## Overview
 
-fmc looks like Scouter. Until parity is reached, Scouter's screen is the reference, and this file only describes it. If this file and Scouter disagree, Scouter wins and this file is wrong.
+This file describes fmc's screens as they are. If the app and this file disagree, this file is wrong and gets fixed.
 
 The interface is quiet: two bordered panels, a two-row footer (one row below 60 columns), and colour used for meaning (focus, git state, matches), not decoration.
 
@@ -104,24 +104,24 @@ Two complete palettes, dark and light, in the frontmatter. fmc picks one from th
 
 ### Catalog
 
-Scouter's pair above is the default for both modes, and `theme_mode`, `dark_theme`, and `light_theme` in the settings file choose another (`docs/configuration.md`, "Themes"). The catalog holds 16 bundled themes, from bjarneo/editor (MIT): nine dark and seven light. Each has 24 colour roles, and fmc takes its tokens from them:
+The pair above is the default for both modes, and `theme_mode`, `dark_theme`, and `light_theme` in the settings file choose another (`docs/configuration.md`, "Themes"). The catalog holds 16 bundled themes, from bjarneo/editor (MIT): nine dark and seven light. Each has 24 colour roles, and fmc takes its tokens from them:
 
 - `bg` to `fallback-background` and `match-fg`; `fg` to `text`; `fg2` to `muted`; `fg3` to `dim`; `bd` to `border`; `bg3` to `row-active-bg` and `hover`; `ac` to `accent`; `on` to `accent-ink`; `sel` to `selection-bg`; `err` to `error` and `removed`; `warn` to `modified` and `match-bg`; `ins` to `added`; and `kw`, `fn`, `str`, `num`, `com`, and `pun` to the six syntax tokens.
 - The other tokens are mixes of two roles, with fmc's own weights: `accent-soft`, `ignored`, `folder`, `added-bg`, `removed-bg`, `added-gutter`, `removed-gutter`, `target-bg`, `target-gutter`, and the first and last `wordmark`. The middle `wordmark` is `accent`.
 
-The page background is the terminal's, tinted as above. Not every bundled theme reaches the contrast Scouter's pair does on its selection, tints, and match colours; `src/theme/theme_tests.rs` lists which pairs fall short.
+The page background is the terminal's, tinted as above. Not every bundled theme reaches the contrast the default pair does on its selection, tints, and match colours; `src/theme/theme_tests.rs` lists which pairs fall short.
 
 ## Typography
 
 The terminal font is the user's. Emphasis is bold and colour; comments are italic. File icons are Nerd Font glyphs, not emoji.
 
-A heading in the rendered Markdown view keeps its marker (`# `, `## `, `### `, and so on) in the heading's own colour and weight, so the level reads without a larger font. Emphasis, code, and link markers stay hidden. Scouter hides the heading marker too; the difference is in `docs/parity.md`.
+A heading in the rendered Markdown view keeps its marker (`# `, `## `, `### `, and so on) in the heading's own colour and weight, so the level reads without a larger font. Emphasis, code, and link markers stay hidden.
 
 ## Layout
 
 A column: a row of two panels that fills the screen, then the footer.
 
-- **Sidebar** (left): the file tree, or the change list on the changes screen. Width `min(40, max(28, 25% of the terminal))`; at least 24 columns, and the reader keeps at least 28. A width the user sets is kept for the session. From 60 to 79 columns it hides while a document is open: the `›` at the reader's title shows it and the `‹` at the list's title hides it. Below 60 columns the list is a page of its own. At 80 columns and wider `Ctrl+/` or the mark on its border shows it (`docs/parity.md`, Layout).
+- **Sidebar** (left): the file tree, or the change list on the changes screen. Width `min(40, max(28, 25% of the terminal))`; at least 24 columns, and the reader keeps at least 28. A width the user sets is kept for the session. From 60 to 79 columns it hides while a document is open: the `›` at the reader's title shows it and the `‹` at the list's title hides it. Below 60 columns the list is a page of its own. At 80 columns and wider `Ctrl+/` or the mark on its border shows it.
 - **Reader** (right): the file, the rendered Markdown, the image, or the stacked diff.
 - **Panels**: rounded borders in every tier; the focused panel border is accent, the other is `border`.
 - **Header**: two rows at the top of each panel, with a hairline under it, in every tier.
@@ -167,13 +167,13 @@ The width picks one of three layouts. The sketches are excerpts from live runs o
  q close   ? help   / find   d changes   Enter open   ^q quit
 ```
 
-- **Wide, 80 columns and wider**: Scouter's layout, with the `«` and `»` marks on the sidebar's border (`docs/parity.md`, Layout).
+- **Wide, 80 columns and wider**: the sidebar and the reader side by side, with the `«` and `»` marks on the sidebar's border.
 
 ## Components
 
 ### Tree row
 
-`▎` on the selected row, depth guides `│ `, the folder chevron `▾` or `▸`, the icon, the name (folders end with `/`), and on the right a bold git letter or a `•` for a folder with changes. The selected row has the `row-active-bg` surface and an accent, bold name. Ignored files use `ignored`. A marked row (`s`) shows `✓` in `accent-soft` in the bar's cell, in place of `▎`, and keeps its name; a marked row that is also selected keeps the surface. Scouter has no marks: the mark is fmc's own (plan-00014).
+`▎` on the selected row, depth guides `│ `, the folder chevron `▾` or `▸`, the icon, the name (folders end with `/`), and on the right a bold git letter or a `•` for a folder with changes. The selected row has the `row-active-bg` surface and an accent, bold name. Ignored files use `ignored`. A marked row (`s`) shows `✓` in `accent-soft` in the bar's cell, in place of `▎`, and keeps its name; a marked row that is also selected keeps the surface. The mark is fmc's own (plan-00014).
 
 The footer's facts start with `N marked` in `accent-soft` while marks exist, and the compact bottom bar starts its Files page with the same text (plan-00014, D8).
 
@@ -183,17 +183,17 @@ The sidebar shows the folder name with a quiet `files` badge (`no dotfiles` whil
 
 ### Binary notice and hex view
 
-A post-parity addition: Scouter's notice has three lines and no action (`architecture.md`, "a file the reader refuses opens in a hex view, or as text"). The notice is centred: a bold title in `text` (the refusal), the name in `accent-soft` and the size in `muted` split by a `·` in `ignored`, the hint in `dim`, then a row of buttons three columns apart, each a key in bold `accent-soft` and its action in `dim` (`t as text`, `X hex view`, `o open in the default app`), like the footer hints. The hex view fills the reader: an offset in `dim`, two spaces, the hex bytes with one space between and two between groups of eight, two spaces, then the ASCII column with `.` for a byte that does not print. A byte takes the colour of its kind in both columns: NUL `ignored`, printable ASCII `text`, ASCII whitespace `added`, other ASCII controls `accent-soft`, and bytes past ASCII `modified`. A search hit takes `match-fg` on `match-bg`, the spaces between its bytes included. The narrow bar sits at the right edge.
+The notice for a refused file (`architecture.md`, "a file the reader refuses opens in a hex view, or as text") is centred: a bold title in `text` (the refusal), the name in `accent-soft` and the size in `muted` split by a `·` in `ignored`, the hint in `dim`, then a row of buttons three columns apart, each a key in bold `accent-soft` and its action in `dim` (`t as text`, `X hex view`, `o open in the default app`), like the footer hints. The hex view fills the reader: an offset in `dim`, two spaces, the hex bytes with one space between and two between groups of eight, two spaces, then the ASCII column with `.` for a byte that does not print. A byte takes the colour of its kind in both columns: NUL `ignored`, printable ASCII `text`, ASCII whitespace `added`, other ASCII controls `accent-soft`, and bytes past ASCII `modified`. A search hit takes `match-fg` on `match-bg`, the spaces between its bytes included. The narrow bar sits at the right edge.
 
 ### Reader sign strip
 
-One column left of the line numbers in the text view, inside a git repository. `▎` in `added` marks an added line and `▎` in `modified` a changed one. `▁` in `removed` sits on the line above a deletion, and `▔` on line 1 when the deletion is above it. The column stays blank while nothing changed, so the numbers do not move. Rendered Markdown, images, and the changes screen have none. Scouter has no strip (`docs/parity.md`).
+One column left of the line numbers in the text view, inside a git repository. `▎` in `added` marks an added line and `▎` in `modified` a changed one. `▁` in `removed` sits on the line above a deletion, and `▔` on line 1 when the deletion is above it. The column stays blank while nothing changed, so the numbers do not move. Rendered Markdown, images, and the changes screen have none.
 
 ### Rendered search marks
 
-In the rendered Markdown view, `/` marks each occurrence of the query in the text the view draws. Every match takes `match-fg` on `match-bg`, as the code view's match does. The current match takes the text colour on `target-bg`, so `n` and `N` show which one they reached. A fenced block in a highlighted language is marked the same way; a block of another language is counted and not marked. Scouter has no marks here (it refuses the search), so this is a recorded deviation (`docs/parity.md`).
+In the rendered Markdown view, `/` marks each occurrence of the query in the text the view draws. Every match takes `match-fg` on `match-bg`, as the code view's match does. The current match takes the text colour on `target-bg`, so `n` and `N` show which one they reached. A fenced block in a highlighted language is marked the same way; a block of another language is counted and not marked. The marks are fmc's own (`architecture.md`, "search runs in the rendered Markdown view").
 
-In the rendered view, the same signs sit at the left edge beside each changed block: a bar in `added` or `modified` for the block's rows (the stronger one when a block has both), and `▁` in `removed` under the block above a deletion. The text does not move. The sign column is over the padding, so a block with a change keeps its width. Scouter has no signs here; this is a recorded deviation (`docs/parity.md`).
+In the rendered view, the same signs sit at the left edge beside each changed block: a bar in `added` or `modified` for the block's rows (the stronger one when a block has both), and `▁` in `removed` under the block above a deletion. The text does not move. The sign column is over the padding, so a block with a change keeps its width. The signs are a decision of their own (`architecture.md`, "the rendered view shows git change signs beside its blocks").
 
 ### Footer pills and hints
 
@@ -201,7 +201,7 @@ Pills name the context: `FILES`, `READER`, `CHANGES`, `DIFF`, `FIND`, `TEXT`, `S
 
 ### Mermaid diagram
 
-A `mermaid` fence in the rendered view is drawn on `fallback-background`, across the reader's text width, the same span a code block takes, with the diagram at its left. Box lines take `border`, labels `text`, and a fallback's reason `muted`; a fallback's framed source sits on the same fill. Scouter draws the fence as plain text, so this is an approved deviation (`architecture.md`, "a Mermaid fence in rendered Markdown is drawn as a diagram").
+A `mermaid` fence in the rendered view is drawn on `fallback-background`, across the reader's text width, the same span a code block takes, with the diagram at its left. Box lines take `border`, labels `text`, and a fallback's reason `muted`; a fallback's framed source sits on the same fill. A fence drawn as a diagram is a decision of its own (`architecture.md`, "a Mermaid fence in rendered Markdown is drawn as a diagram").
 
 ### Diff file band
 
@@ -213,7 +213,7 @@ One band per changed file on the tinted background: the marker, a fold chevron, 
 
 ### Context menu
 
-A rounded border in `accent` on the `tint` background, over the page at the pointer or at the selected row (`Space`, or a right-click on a row). Each row is one line, padded two columns on each side: the label in `text` and the row's key at the right edge in `muted`. The selected row fills with `row-active-bg` and its label is bold; it has no `▎` marker (the owner, 2026-11-27). Delete's label is in `error`. A disabled row (Paste with nothing copied) is `muted`, its key `dim`, and the selection skips it. A rule in `border` separates the groups: creating (New file, New folder), changing an entry (Rename to Duplicate), and Delete. The box is the longest label, a three-column gap, and the longest key, plus six columns wide, and the rows and rules plus two tall. It sits at its anchor and flips above it, or moves left, to stay on the screen. In the compact tier it is a bottom sheet across the full width, above the bottom bar. Scouter has no menu (`architecture.md`, "The context menu and the dialog are fmc views").
+A rounded border in `accent` on the `tint` background, over the page at the pointer or at the selected row (`Space`, or a right-click on a row). Each row is one line, padded two columns on each side: the label in `text` and the row's key at the right edge in `muted`. The selected row fills with `row-active-bg` and its label is bold; it has no `▎` marker (the owner, 2026-11-27). Delete's label is in `error`. A disabled row (Paste with nothing copied) is `muted`, its key `dim`, and the selection skips it. A rule in `border` separates the groups: creating (New file, New folder), changing an entry (Rename to Duplicate), and Delete. The box is the longest label, a three-column gap, and the longest key, plus six columns wide, and the rows and rules plus two tall. It sits at its anchor and flips above it, or moves left, to stay on the screen. In the compact tier it is a bottom sheet across the full width, above the bottom bar. The menu is fmc's own (`architecture.md`, "The context menu and the dialog are fmc views").
 
 A menu longer than its window scrolls. The window shows up to sixteen rows, or fewer on a short screen, and moves with the selection, so the Open With picker fits any terminal. The menu's look does not change while it scrolls.
 
@@ -223,7 +223,7 @@ A rounded border in `accent` on the `tint` background, centred and at most 56 co
 
 ### Settings page
 
-A post-parity addition: Scouter has no settings page (`architecture.md`, "the Settings page edits settings.json"). It fills the content area as the changes screen does, and in the compact tier it is a page of the stack. The rows sit in two groups, Browsing and Appearance, each under an uppercase heading in bold `dim`, with a blank row above the page and between the groups. One row per setting, indented four columns: its name (`Auto preview`) in `muted` in an 18-column label column, then the value. An on-or-off value is `● on` in `accent` or `○ off` in `muted`; a number is in `accent-soft`; a choice is in `accent-soft` between `‹ ›`, which are `dim`, or `muted` on the selected row. The selected row fills with `row-active-bg` and its name is bold in `text`. Under the rows, after a blank row: `settings.json` and the selected row's key in `dim`, then its help line in `muted`. There are no boxes or Save button: Enter or Space changes a row, and the change saves at once.
+The Settings page (`architecture.md`, "the Settings page edits settings.json") fills the content area as the changes screen does, and in the compact tier it is a page of the stack. The rows sit in three groups, Browsing, Reading, and Appearance, each under an uppercase heading in bold `dim`, with a blank row above the page and between the groups. When the rows are taller than the content area, the list scrolls to follow the selected row, and the key and help stay at the bottom. One row per setting, indented four columns: its name (`Auto preview`) in `muted` in an 18-column label column, then the value. An on-or-off value is `● on` in `accent` or `○ off` in `muted`; a number is in `accent-soft`; a choice is in `accent-soft` between `‹ ›`, which are `dim`, or `muted` on the selected row. The selected row fills with `row-active-bg` and its name is bold in `text`. Under the rows, after a blank row: `settings.json` and the selected row's key in `dim`, then its help line in `muted`. There are no boxes or Save button: Enter or Space changes a row, and the change saves at once.
 
 ### Welcome
 
@@ -233,11 +233,11 @@ A three-row block wordmark in the three `wordmark` colours, a tagline with the v
 
 ### Do
 
-- Match Scouter's screen first; describe it here second.
+- Keep the look the app has; describe it here.
 - Use the palette tokens by name.
 
 ### Don't
 
 - Add colour for decoration.
 - Use emoji for icons.
-- Let this file overrule Scouter during the parity phase.
+- Let the app drift from this file without a fix to one of them.

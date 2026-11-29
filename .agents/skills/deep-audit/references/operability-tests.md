@@ -13,7 +13,7 @@
 
 - Coverage of critical flows and failure paths, not just a coverage percentage.
 - Flaky tests (timing, ordering, file-system state, shared temporary directories) → stabilize or quarantine with a note.
-- Screen tests assert the rendered cells of a fixed-size buffer, not the implementation. Where parity is the claim, the expected output comes from a Scouter capture (`parity-audit`).
+- Screen tests assert the rendered cells of a fixed-size buffer, not the implementation.
 - Over-mocking: prefer a real directory tree in a temporary directory and a real `git` repository over mocks at the file-system and `git` boundaries.
 - Tests asserting implementation instead of behavior (brittle under refactor).
 - Missing tests for symbolic link loops, non-UTF-8 names, very large files, and terminal sizes at the edges.

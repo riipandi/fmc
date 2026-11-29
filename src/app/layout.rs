@@ -83,7 +83,7 @@ pub fn toggle_key(m: &mut Model, columns: u16) {
     }
 }
 
-/// Ctrl+←/→: two columns narrower or wider, kept for the session (Scouter `nudge`). A hidden sidebar takes no key.
+/// Ctrl+←/→: two columns narrower or wider, kept for the session. A hidden sidebar takes no key.
 pub fn resize(m: &mut Model, columns: u16, step: i8) {
     if !shown(m, columns) || tier(columns) == Tier::Compact {
         return;

@@ -1,6 +1,7 @@
 //! The hex view through the model and the key path: `X` from the notice, the blocks a worker reads, the scroll keys,
 //! the `:` offset jump, a click on the notice's button, and a late block of another file.
 
+use fmc::settings::Settings;
 use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -38,7 +39,7 @@ fn notice(bytes: &[u8]) -> Viewing {
             paint(cx.app(), &mut model.borrow_mut(), &mut ui.borrow_mut());
         });
     }
-    let entries = crate::services::fs::list(&root, &[]).unwrap();
+    let entries = crate::services::fs::list(&root, &[], &Settings::default()).unwrap();
     {
         let mut m = model.borrow_mut();
         m.browser.listed(&root, entries);

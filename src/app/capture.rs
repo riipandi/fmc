@@ -1,4 +1,4 @@
-//! The key capture (Scouter `onKeyPress`): every key reaches the parser here before any widget sees it. A key the
+//! The key capture: every key reaches the parser here before any widget sees it. A key the
 //! parser hands to fmc stops here, so a focused OpenTUI widget cannot act on it as well: the reader's scroll box binds
 //! the arrows and h/j/k/l, and a tree arrow must not pan the reader too.
 
@@ -24,7 +24,7 @@ fn prompt_takes(key: fmc::keys::Key<'_>) -> bool {
 /// keys through here, so it runs the same Action as the key.
 pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>, named: &keys::Named) {
     let mut m = model.borrow_mut();
-    // Scouter clears the reader's error notice on every key (`src/app/app.ts:531-534`).
+    // Every key clears the reader's error notice, so the notice lasts until the next key.
     m.notice = None;
     let state = m.key_state();
     // An open menu or dialog takes every key, so the page under it does not act; Ctrl+q and Ctrl+c still quit.
@@ -42,8 +42,7 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
         paint(cx.app(), &mut m, &mut ui.borrow_mut());
         return;
     }
-    // While the finder is open, its plain keys and field edits edit the query before any command (Scouter
-    // `onKeyPress`).
+    // While the finder is open, its plain keys and field edits edit the query before any command.
     if m.finder.is_some() && prompt_takes(named.key()) {
         cx.stop_propagation();
         find::prompt_key(&mut m, named.key());
@@ -61,8 +60,7 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
         repaint_after_layout(cx.app(), model, ui);
         return;
     }
-    // While the search prompt is open, its plain keys and field edits edit the query before any command (Scouter
-    // `onKeyPress`).
+    // While the search prompt is open, its plain keys and field edits edit the query before any command.
     if m.search.as_ref().is_some_and(|search| search.editing) && prompt_takes(named.key()) {
         cx.stop_propagation();
         search::prompt_key(&mut m, &ui.borrow(), named.key());
@@ -85,11 +83,11 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
         Action::OpenSettings => settings::open(&mut m),
         // In compact `q` goes back a page; the list page at the root has nothing to go back to.
         Action::Close if m.compact() && m.pages.top() != Page::Files => pages::back(&mut m, &ui.borrow()),
-        // `q` on the changes screen goes back to browsing, as `d` does, where Scouter's `q` quits.
+        // `q` on the changes screen goes back to browsing, as `d` does; Ctrl+q is the key that quits.
         Action::Close if body => changes::leave(&mut m),
         Action::Close => reader::close(&mut m, &ui.borrow()),
         Action::ToggleChanges => changes::toggle(&mut m),
-        // The changes keys work in any focus while the body shows (Scouter `handleDiffKey`).
+        // The changes keys do not depend on focus: they work in any pane while the body shows.
         Action::ToggleSplit if body => {
             let columns = pane_columns(cx.app(), &m);
             changes::toggle_split(&mut m, columns);
@@ -106,7 +104,7 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
             cx.app().clear_selection();
         }
         Action::Escape if m.shown.shows_keys() => reader::close_keys(&mut m, &ui.borrow()),
-        // Tab moves to the reader only when it shows a document (Scouter `switchPane`).
+        // Tab moves to the reader only when it shows a document; an empty reader cannot take focus.
         Action::SwitchPane if m.focus == Focus::List && m.shown.has_document() => m.focus = Focus::Reader,
         Action::Escape if m.focus == Focus::Reader && search::dismiss(&mut m) => {}
         Action::Escape if m.compact() && m.pages.top() != Page::Files => pages::back(&mut m, &ui.borrow()),
@@ -147,7 +145,7 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
         }
         Action::JumpBack | Action::JumpForward => {
             if let Some(target) = scroll::jump(&mut m, action == Action::JumpBack) {
-                // Leaving the changes screen comes first, as Scouter's `jump` does.
+                // Leaving the changes screen comes first, so the jump opens in the browsing view.
                 changes::leave(&mut m);
                 m.restore = Some((target.path.clone(), target.top));
                 tree::open_entry(&mut m, target.path);

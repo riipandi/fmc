@@ -1,6 +1,6 @@
 # Shape
 
-updated: 2026-11-28T23:00:00+07:00
+updated: 2026-11-29T18:15:10+07:00
 
 The repository's shape: the layout, the toolchain, and the commands. Read once; return when a path or a command is needed.
 
@@ -27,8 +27,8 @@ The repository's shape: the layout, the toolchain, and the commands. Read once; 
 | `flake.nix` | The Nix package on the release archives (four systems; `autoPatchelf` on Linux, with `libxcb` and `wayland` as runtime dependencies for the clipboard's dlopen, see `architecture.md`). `flake.lock` is not committed: the first CI `nix` run generates it, and the owner commits it (an owner check). |
 | `scripts/install.sh`, `scripts/test-install.sh` | The install script (stable, `--canary`, `--version`; `--dry-run`; `FMC_API_BASE` and `FMC_RELEASE_BASE` point it at another mirror or a test folder), and the test that runs it on each CI runner against a fixture release list and a locally built archive. |
 | `scripts/opentui-native.sh [target] [version]`, `.cargo/config.toml` | Builds the OpenTUI native library with video off for one target (`aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`; default the host's) into `~/.cache/fmc/opentui-native/<version>/<target>` and links it at `.cache/opentui-native/<version>/<target>` (git-ignored); the link `host` is the host's target, which `.cargo/config.toml` points `OPENTUI_LIB_DIR` at. A cross build sets `OPENTUI_LIB_DIR` to its own link (cargo's `[env]` has no per-target form). Run it before the first build and after an `opentui` version bump (both files name the version). |
-| `scripts/demo-repo.sh <dir>` | Builds the deterministic demo git repository for live runs of fmc and Scouter (same hashes and `git status` every run); replaces `<dir>` only when it holds the script's marker `.git/fmc-demo-repo` or is empty. |
-| `docs/` | Human docs, starting at `index.md` (the reading order): `install.md`, `usage.md`, `keymaps.md`, `configuration.md`, `cli.md`, `parity.md` (every difference from Scouter, with the baseline), and `development.md` (build, checks, demo repository, parity reference, releasing). |
+| `scripts/demo-repo.sh <dir>` | Builds the deterministic demo git repository for live runs of fmc (same hashes and `git status` every run); replaces `<dir>` only when it holds the script's marker `.git/fmc-demo-repo` or is empty. |
+| `docs/` | Human docs, starting at `index.md` (the reading order): `install.md`, `usage.md`, `keymaps.md`, `configuration.md`, `cli.md`, `origins.md` (where fmc comes from), and `development.md` (build, checks, demo repository, comparing with the origin, releasing). |
 | `CHANGELOG.md` | Keep a Changelog; user-visible changes go under `[Unreleased]`. |
 | `README.md`, `CONTRIBUTING.md`, `PRODUCT.md`, `DESIGN.md` | Human docs: overview and usage, how to contribute, product purpose and principles, the design system (palettes, layout, components). |
 | `assets/brand/` | The logo and app icon: hand-written SVG sources (`mark.svg`, `mark-16.svg` for 16 px, `icon.svg`, `logo*.svg`, `favicon.svg`) and the files rendered from them (`png/`, `fmc.icns`, `favicon.ico`, `favicon-32.png`, `apple-touch-icon.png`). Its `README.md` gives the colours, clear space, and which file to use where. Rendered with `magick` and Quick Look (`qlmanage`); `magick` alone hangs on SVG here, since its `rsvg-convert` delegate is not installed. |
@@ -36,13 +36,13 @@ The repository's shape: the layout, the toolchain, and the commands. Read once; 
 | `.claude/` | Claude Code settings, the format hook, the project agents (`agents/executor.md`, `agents/scout.md`), and `CLAUDE.md`, a shim that imports the root `AGENTS.md` (`@../AGENTS.md`). |
 | `target/` | Build output, git-ignored. |
 
-No workspace, no `justfile`, no server, no database. Phase 1 is a read-only terminal app (`rules.md`, "Parity with Scouter").
+No workspace, no server, no database. fmc is a terminal app that reads the tree and writes only the file-manager operations and its own settings and state (`rules.md`, "Writes").
 
 ## Toolchain
 
 - Rust 1.100.0 pinned in `rust-toolchain.toml` with clippy and rustfmt; rustup installs it on first use. Edition 2024.
 - Formatting: `rustfmt.toml` (`max_width = 120`, `use_small_heuristics = "Max"`). The Claude Code `PostToolUse` hook (`.claude/hooks/format.sh`) formats each edited `.rs` file with `rustfmt --edition 2024`, and each edited `.md` file with `rumdl fmt`.
-- Tools: `jq` (the hook needs it), `rumdl` (optional: the Markdown branch of the hook skips it when missing), `just` (task shortcuts), Rex (the `rex` skill: live runs of fmc and of Scouter), zig 0.17.1 (the native library build), `cargo-deny` and `cargo-about` (`cargo install cargo-deny`, `cargo install cargo-about --locked --features cli`), kache (`cargo install kache --locked`; Apache-2.0; the compiler cache the just tasks use, `kache stats` for hits). Check that a tool is installed before relying on it; do not install one unasked.
+- Tools: `jq` (the hook needs it), `rumdl` (optional: the Markdown branch of the hook skips it when missing), `just` (task shortcuts), Rex (the `rex` skill: live runs of fmc), zig 0.17.1 (the native library build), `cargo-deny` and `cargo-about` (`cargo install cargo-deny`, `cargo install cargo-about --locked --features cli`), kache (`cargo install kache --locked`; Apache-2.0; the compiler cache the just tasks use, `kache stats` for hits). Check that a tool is installed before relying on it; do not install one unasked.
 
 ## Commands
 

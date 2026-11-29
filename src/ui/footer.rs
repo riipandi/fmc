@@ -1,4 +1,4 @@
-//! The two-row footer (Scouter `src/ui/footer.ts`): a band with the pill, the browsed root and its branch or a message,
+//! The two-row footer: a band with the pill, the browsed root and its branch or a message,
 //! and facts on the right; then a row of key hints that fit. In the compact tier the footer is one row, the bottom bar (`ui/bars.rs`).
 //! `FooterState::render` is pure; `Footer` holds the widgets.
 
@@ -111,7 +111,7 @@ impl Default for FooterState {
     }
 }
 
-/// `~` for the home folder, as Scouter's `tildify`.
+/// `~` for the home folder.
 pub fn tildify(path: &str, home: Option<&Path>) -> String {
     let Some(home) = home.and_then(Path::to_str) else { return path.to_string() };
     match path.strip_prefix(home) {
@@ -345,7 +345,7 @@ impl FooterState {
             }
         };
         // Below 80 columns a short row keeps the hints that leave the state first, and `Copy` leads while a selection
-        // exists. At 80 columns and wider the order is Scouter's.
+        // exists. At 80 columns and wider every hint keeps its fixed order.
         if tier(u16::try_from(columns).unwrap_or(u16::MAX)) != Tier::Wide {
             if self.selection && self.prompt.is_none() {
                 hints.retain(|hint| hint.0 != "y");

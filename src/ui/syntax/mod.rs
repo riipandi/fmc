@@ -1,5 +1,5 @@
-//! Syntax highlighting (Scouter `src/reader/grammars.ts`, `src/reader/code-view.ts`): the grammars and queries Scouter
-//! uses, the filetype a path gets, and the style of each capture name from the palette.
+//! Syntax highlighting: the grammars and queries in use, the filetype a path gets, and the style of each capture name
+//! from the palette.
 //! Rust is registered by `opentui`'s `tree-sitter` feature; the others are registered here.
 
 use std::path::Path;
@@ -174,8 +174,8 @@ pub fn register() {
     register_alias("javascriptreact", "javascript");
 }
 
-/// Overlapping captures cascade as Core's do (`core_captures`), which Scouter's highlighter applies to every grammar:
-/// without it, a TOML key takes the style of `(bare_key) @type` where Scouter shows `(pair) @property`. A grammar that
+/// Overlapping captures cascade as Core's do (`core_captures`), which every grammar here applies: without it, a TOML
+/// key takes the style of `(bare_key) @type` instead of `(pair) @property`. A grammar that
 /// does not compile leaves its files plain; the test below catches that. An injection query is compiled with the
 /// highlights, so a node name it does not know drops the whole grammar too.
 fn grammar(language: impl Into<Language>, highlights: &'static str) -> Option<CompiledGrammar> {
@@ -205,8 +205,8 @@ pub fn language_for(associations: &Associations, root: &Path, path: &Path) -> Op
     }
 }
 
-/// The style of each capture name, as Scouter's `syntaxStyles()` maps them. Unlisted names take their first dotted
-/// part's style, as Core's `SyntaxStyle.getStyle` does.
+/// The style of each capture name. Unlisted names take their first dotted part's style, as Core's
+/// `SyntaxStyle.getStyle` does.
 pub fn theme(p: &Palette) -> SyntaxTheme {
     let fg = |hex: Hex| Style::new().fg(color(hex));
     let s = &p.syntax;
@@ -361,8 +361,8 @@ const CAPTURE_NAMES: &[&str] = &[
 ];
 
 /// The style table of a code buffer: each capture name's style as the widget would register it, plus the search marks,
-/// which layers name as `opentui.search.match` (Scouter `search.match`) and `opentui.search.current` (the match the view
-/// is on). A buffer keeps the table it was given, so this one stands in for the widget's own.
+/// which layers name as `opentui.search.match` and `opentui.search.current` (the match the view is on). A buffer keeps
+/// the table it was given, so this one stands in for the widget's own.
 pub fn table(context: &Context, theme: &SyntaxTheme, search: Style, current: Style) -> Result<SyntaxStyle> {
     let table = SyntaxStyle::new(context)?;
     for name in CAPTURE_NAMES {

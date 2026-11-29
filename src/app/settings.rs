@@ -4,6 +4,7 @@
 //! race; a save that fails takes its changes back. The rows and their steps are `fmc::settings`; the drawing is
 //! `ui/settings.rs`.
 
+use std::ops::Range;
 use std::path::PathBuf;
 
 use fmc::keys::Key;
@@ -14,9 +15,7 @@ use serde_json::Value;
 
 use super::*;
 use crate::services;
-
-/// What a number row's dialog says when its text is not a whole number of 1 or more.
-const NUMBER_ERROR: &str = "Type a whole number of 1 or more.";
+use crate::ui::settings::{line_of, list_height, window_top};
 
 /// The page's state: the settings as the file has them, the user's themes, the page while it is open, and the saves.
 #[derive(Default)]
@@ -34,10 +33,20 @@ pub struct Store {
     queued: Vec<Change>,
 }
 
-/// The open page: its selected row, and the focus it replaced.
+/// The open page: its selected row, the list's window (its first line and its height, set at each paint), and the
+/// focus it replaced.
 pub struct Page {
     pub selected: usize,
+    top: usize,
+    height: usize,
     restore: Focus,
+}
+
+impl Page {
+    /// The list's lines on screen.
+    pub fn window(&self) -> Range<usize> {
+        self.top..self.top + self.height
+    }
 }
 
 /// One applied change: its row, the settings before it (a failed save takes it back), and the value the file gets.
@@ -51,8 +60,16 @@ struct Change {
 pub fn open(m: &mut Model) {
     if m.settings.page.is_none() {
         let restore = std::mem::replace(&mut m.focus, Focus::Reader);
-        m.settings.page = Some(Page { selected: 0, restore });
+        m.settings.page = Some(Page { selected: 0, top: 0, height: 0, restore });
     }
+}
+
+/// Sets the list's window for a content area `viewport` rows tall, and keeps the selected row in it. Each paint calls
+/// it, so a change of size brings the selection into view.
+pub fn fit(m: &mut Model, viewport: usize) {
+    let Some(page) = m.settings.page.as_mut() else { return };
+    page.height = list_height(viewport);
+    page.top = window_top(page.top, line_of(page.selected), page.height);
 }
 
 /// Closes the page and gives back the focus it replaced.
@@ -84,9 +101,40 @@ pub fn key(app: &App, m: &mut Model, ui: &mut Ui, key: Key<'_>) {
 /// Steps `row` one value, forward or back. A choice at its end does nothing, and a number row is typed, not stepped.
 fn step(app: &App, m: &mut Model, ui: &mut Ui, row: Row, forward: bool) {
     let Some(next) = m.settings.values.step(row, forward, &m.settings.themes) else { return };
-    if commit(m, row, next) {
+    let themed = commit(m, row, next);
+    if row == Row::Images {
+        picture::images(m, ui);
+    }
+    follow(app, m, row);
+    if themed {
         restyle(app, m, ui);
     }
+}
+
+/// What a change of `row` asks of the app beyond its model: the shown text is read again for a new tab width or text
+/// cap, the changes view reads its patches again for a new context or cap, and the polls run at the new interval now. Since v0.14.0.
+fn follow(app: &App, m: &mut Model, row: Row) {
+    match row {
+        Row::TabWidth => reread_shown(m),
+        Row::MaxTextSize => {
+            reread_shown(m);
+            changes::patches_changed(m);
+        }
+        Row::DiffContext | Row::DiffContextWide => changes::patches_changed(m),
+        Row::PollSeconds => poll::retime(app, m),
+        _ => {}
+    }
+}
+
+/// Reads the shown text again, as a poll does, so a change of `tab_width` or `max_text_size` shows at once. The reader
+/// keeps its scroll. Since v0.14.0.
+fn reread_shown(m: &Model) {
+    let super::reader::Shown::Text { path, .. } = &m.shown else { return };
+    let (work, settings) = (path.clone(), m.settings.values.clone());
+    services::spawn(&m.proxy, move || Event::Reread {
+        path: work.clone(),
+        result: services::fs::reread(&work, "", &settings),
+    });
 }
 
 /// Makes `next` the settings, applies `row` at once, and queues its save. Returns whether the colours changed, which
@@ -100,7 +148,8 @@ fn commit(m: &mut Model, row: Row, next: Settings) -> bool {
     themed
 }
 
-/// Carries `row`'s value from the settings into the model the app reads. Returns whether the palettes changed.
+/// Carries `row`'s value from the settings into the model the app reads. Returns whether the palettes changed. The rows
+/// that only the paint reads (the icons, the context lines, and so on) need no copy: the paint reads the settings.
 fn apply(m: &mut Model, row: Row) -> bool {
     match row {
         Row::AutoPreview => m.auto_preview = m.settings.values.auto_preview,
@@ -108,6 +157,13 @@ fn apply(m: &mut Model, row: Row) -> bool {
         Row::ReaderJump => m.reader_jump = m.settings.values.reader_jump,
         Row::GitGutter => m.git_gutter = m.settings.values.git_gutter,
         Row::FindMode => m.matching = m.settings.values.find_mode,
+        Row::PollSeconds
+        | Row::TabWidth
+        | Row::Images
+        | Row::MaxTextSize
+        | Row::DiffContext
+        | Row::DiffContextWide
+        | Row::Icons => {}
         Row::ThemeMode | Row::DarkTheme | Row::LightTheme => {
             let values = m.settings.values.clone();
             m.choice = values.theme_mode;
@@ -154,6 +210,10 @@ pub fn saved(app: &App, m: &mut Model, ui: &mut Ui, result: Result<(), String>) 
             for change in batch.iter().chain(&queued).rev() {
                 m.settings.values.take(change.row, &change.before);
                 themed |= apply(m, change.row);
+                if change.row == Row::Images {
+                    picture::images(m, ui);
+                }
+                follow(app, m, change.row);
             }
             if themed {
                 restyle(app, m, ui);
@@ -163,30 +223,40 @@ pub fn saved(app: &App, m: &mut Model, ui: &mut Ui, result: Result<(), String>) 
     }
 }
 
+/// The dialog's words for the values a number row takes, as the page's help names them. Since v0.14.0.
+fn bounds(row: Row) -> String {
+    match row.range() {
+        Some(range) if *range.end() == u32::MAX => format!("Type a whole number of {} or more.", range.start()),
+        Some(range) => format!("Type a whole number from {} to {}.", range.start(), range.end()),
+        None => String::new(),
+    }
+}
+
 /// Opens the dialog that types a number row's value, with the value in its field.
 fn open_number(m: &mut Model, ui: &mut Ui, row: Row) {
-    let message = format!("{} Type a whole number of 1 or more.", row.help());
+    let message = format!("{} {}", row.help(), bounds(row));
     let dialog = Dialog::new(row.key(), &message, true, &["Cancel", "OK"], 1);
     ui.overlay.dialog.field.set_value(m.settings.values.shown(row));
     m.overlay = Some(Overlay::Dialog(dialog));
     m.overlay_task = Some(write::Task::Setting(row));
 }
 
-/// The number dialog's OK (`write::submit`). A whole number of 1 or more is saved, or nothing when it is the value the row
-/// has; other text keeps the dialog open with its error.
+/// The number dialog's OK (`write::submit`). A whole number in the row's range is saved, or nothing when it is the value
+/// the row has; other text keeps the dialog open with its error.
 pub fn submit(app: &App, m: &mut Model, row: Row, typed: &str) {
     match typed.trim().parse::<u32>() {
-        Ok(value) if value >= 1 => {
+        Ok(value) if row.range().is_some_and(|range| range.contains(&value)) => {
             overlay::close(app, m);
             let next = m.settings.values.with_number(row, value);
             if next != m.settings.values {
                 // A number row changes no colour, so the return value does not matter here.
                 commit(m, row, next);
+                follow(app, m, row);
             }
         }
         _ => {
             if let Some(Overlay::Dialog(dialog)) = m.overlay.as_mut() {
-                dialog.error = Some(NUMBER_ERROR.into());
+                dialog.error = Some(bounds(row));
             }
         }
     }

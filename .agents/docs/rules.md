@@ -1,20 +1,14 @@
 # Rules
 
-updated: 2026-11-28T16:56:09+07:00
+updated: 2026-11-29T18:59:05+07:00
 
 The cross-area rules behind `AGENTS.md`. Rust code contracts: `rust.md`. Reasoning and decisions: `architecture.md`. Read the section a change touches before touching it.
 
-## Parity with Scouter
+## Reference
 
-Scouter (<https://github.com/indrazm/scouter>, MIT) is the reference: a read-only terminal file browser with a Markdown and Mermaid preview and a git diff viewer, written in TypeScript on `@opentui`. Phase 1 goal: 100% visual and functional parity with it. Later phases grow fmc into a full file manager.
+fmc's own behaviour is the reference: a change to it is a decision recorded in `architecture.md` (owner, 2026-11-29). The origin project, credited in `README.md`, supplied the first behaviours; it is not a standard to match.
 
-- **Parity-first.** A behavior difference is a defect unless the owner approved it and the approval is recorded in `architecture.md`.
-- **Verify before porting.** Establish a Scouter behavior from its source or from a live run through Rex, never from memory or from this file. Scouter's `docs/decision/` records (0001 to 0037) and its `src/` tree (`app/`, `core/`, `explorer/`, `reader/`, `diff/`, `find/`, `ui/`) are the starting map. Record the evidence in the plan or issue that carries the port.
-- **Writes are bounded to the file-manager operations.** The owner opened the file-manager phase on 2026-11-27 (plan-00012; `architecture.md`, "The file-manager operations are the one write path"): create, rename, copy, move, and delete, from the tree only, inside the browsed root, under "Writes" below. Any other write to the user's files (saving a file, a write outside the root) still needs the owner. fmc writes its own `settings.json` only through the settings save path, from the Settings page, and `meta/config.schema.json` in its config folder at start (plan-00015, D1; plan-00016, D1; "Writes" below). The remembered UI state (`meta/state.json`, below) is the one other file of fmc's own that it writes. No other config file is written.
 - **Library source.** The UI crates `opentui` and `opentui-sys` are read from the locked version (`Cargo.lock`), in the copy under `~/.cargo/registry/src/`. Their source wins over docs, READMEs, and examples.
-- **Baseline.** fmc ports Scouter v0.3.4, commit `434d000f0f934fb04fced8b1bc1d0e673c6ed4fe`. Every deviation record in `architecture.md` and the top of `docs/parity.md` names it once for the whole page. A commit that ports Scouter behavior ends with the trailer `Scouter-Base: v0.3.4 (434d000f)`. Moving the baseline is an owner decision; it re-checks every deviation and `research/scouter-inventory.md` against the new commit.
-- **Every deviation is documented.** An owner-approved difference lands in the same commit as its `architecture.md` record (rationale) and its `docs/parity.md` line (what users see). An unrecorded difference is a defect.
-- **Parity reference.** Scouter at commit `434d000` with `@opentui/core` bumped to 0.9.9, run from a scratch checkout outside this repository (`architecture.md`). Research snapshots of its behavior live in `research/`.
 
 ## Writes
 
@@ -27,7 +21,7 @@ The file-manager operations (plan-00012) are fmc's only writes to the user's fil
 - **Existence is checked right before the call.** The race with another process is accepted and recorded as a `shortcut:` comment, because std has no no-clobber rename without libc (`architecture.md`, "Every write checks its path before it acts").
 - **Delete is the Trash.** On macOS a deleted entry goes to the Trash through Finder, where Put Back restores it; on Linux it goes to the freedesktop Trash, where the file manager's Restore does. There is no permanent delete (`architecture.md`, "Deleted entries go to the Trash through Finder" and "the Trash per platform").
 - **fmc's settings file is written whole, atomically, and never over text it cannot read.** The Settings page writes it (`app/settings.rs`, through `services/settings.rs` `update`), and that save adds `"$schema": "./meta/config.schema.json"` when the file has none (plan-00016, O1 (b)). The one other write is at start: `services/settings.rs` `link_schema` inserts that `$schema` as the first key of an existing file that parses and has none, through `settings::linked`, which keeps every other byte and checks that the result parses to the same values plus the key (O1 amended by the owner, 2026-11-28). A missing file is not created at start; a failed insert is a footer notice. `services/mod.rs` `save_atomic` writes a temp file beside the target (`create_new`, `sync_all`), then renames it over the target; the temp file is removed on any error. The new text is `settings::merged` over the file as it is now: a file that is not a JSON object is refused and keeps its bytes (plan-00015, A2). A link is written through to its target, and the link stays (D14). Keys are sorted on each save (A3). Themes and the keymap are never written.
-- **fmc's remembered state is written a second after the last change, atomically, on a worker, as a whole file.** `meta/state.json` in the config folder holds the values `fmc::state` names (the sidebar's width, wrap, the changes view's options, dotfiles, and the finder's matching). `app/remember.rs` `sync` compares the model's values at each paint and arms one write; `services/state.rs` `save` writes it through `save_atomic`. A write still waiting when the app quits is made before the process ends. The file is read once at start, and a value it cannot use reads as its default with no notice. A failed write is one footer notice per run.
+- **fmc's remembered state is one entry per browsed folder in `meta/state.json`, written a second after the last change.** A save takes an exclusive lock on the config folder's `meta` folder, re-reads the file, and writes only the keys that changed since its last save, under its own folder, with mode 0600. `services::save_private` is the file's only writer (`architecture.md`, "A save takes one lock and writes only the keys it changed"). The settings file's write takes the same lock. A save whose folder cannot be locked goes ahead unlocked. A failed write is one footer notice per run.
 - **fmc's schema file is written at start, when it differs, and the `$schema` insert is the only other start write.** `meta/config.schema.json` in the config folder is fmc's own. At each start that opens the UI, `services/settings.rs` `ensure_schema` writes it through `save_atomic` when it is missing, unreadable, or differs from `settings::schema()`, and a failed write is a footer notice. A hand edit is overwritten (plan-00016, D1, D5, O2 (a)).
 - **Copy, move, duplicate, and Trash run on a worker, one item at a time.** A paste or a duplicate runs off the frame, and the footer says `copying` or `moving` while it runs, with `copying 2 of 5…` for several entries. The first error stops a run, and the marks clear only when every item landed (plan-00014, D7 and D13). Create and rename run inline, as one call each (D8). A Trash is a run too, since each one waits for Finder (plan-00014, D12). A duplicate checks its name first, so a taken name keeps its dialog open.
 
@@ -48,13 +42,13 @@ fmc hands a file or folder to the platform's launcher through `services/launch.r
 | --- | --- |
 | A Rust contract or trap | `rust.md` |
 | A contract or trap across areas | this file |
-| A decision, its rejected alternatives, or an approved parity deviation | `architecture.md`; a deviation also gets a line in `docs/parity.md` |
+| A decision or its rejected alternatives | `architecture.md` |
 | A path, tool, or command | `shape.md` |
 | A dependency approved, or a license rule | this file ("Dependencies", "Licenses") |
 | A new or moved agent document | `index.md` |
-| A user-visible behavior | the `docs/` page it belongs to (`usage.md` for a screen, `keymaps.md` for a key, `configuration.md` for a settings key, `cli.md` for an argument, `parity.md` for a difference from Scouter, `install.md` or `development.md` for setup and releases; `docs/index.md` lists them), `README.md` when the front page changes, and the `[Unreleased]` section of `CHANGELOG.md` (Keep a Changelog) |
+| A user-visible behavior | the `docs/` page it belongs to (`usage.md` for a screen, `keymaps.md` for a key, `configuration.md` for a settings key, `cli.md` for an argument, `install.md` or `development.md` for setup and releases; `docs/index.md` lists them), `README.md` when the front page changes, and the `[Unreleased]` section of `CHANGELOG.md` (Keep a Changelog) |
 | Product purpose, users, principles | `PRODUCT.md` |
-| A palette token, layout metric, or component look | `DESIGN.md` (describes Scouter's look during parity; Scouter wins on disagreement) and `theme/` (`mod.rs`, `catalog.rs`, the `catalog/*.json` files) |
+| A palette token, layout metric, or component look | `DESIGN.md` (describes the app's look) and `theme/` (`mod.rs`, `catalog.rs`, the `catalog/*.json` files) |
 
 ## Dependencies
 
@@ -72,8 +66,8 @@ Versions are the crates.io snapshot of 2026-11-26 (`research/dependency-survey.m
 | `clap` | `4.6` | `default-features = false`, `std`, `derive`, `help`, `usage` | Command line |
 | `anyhow` | `1.0` | default | Error plumbing |
 | `imagesize` | `0.15` | default | Image width, height, and format from the header |
-| `icu_collator` | `2.4` | default (`compiled_data`) | Tree sort order (`Intl.Collator` parity) |
-| `tree-sitter-json` `=0.24.8`, `tree-sitter-css` `=0.25.0`, `tree-sitter-html` `=0.23.2`, `tree-sitter-go` `=0.25.0`, `tree-sitter-python` `=0.25.0`, `tree-sitter-bash` `=0.25.1`, `tree-sitter-yaml` `=0.7.2`, `tree-sitter-toml-ng` `=0.7.0`, `tree-sitter-c` `=0.24.2`, `tree-sitter-java` `=0.23.5` | exact | default | The grammars Scouter vendors beyond OpenTUI's bundled set |
+| `icu_collator` | `2.4` | default (`compiled_data`) | Tree sort order (the order of `Intl.Collator`) |
+| `tree-sitter-json` `=0.24.8`, `tree-sitter-css` `=0.25.0`, `tree-sitter-html` `=0.23.2`, `tree-sitter-go` `=0.25.0`, `tree-sitter-python` `=0.25.0`, `tree-sitter-bash` `=0.25.1`, `tree-sitter-yaml` `=0.7.2`, `tree-sitter-toml-ng` `=0.7.0`, `tree-sitter-c` `=0.24.2`, `tree-sitter-java` `=0.23.5` | exact | default | The grammars the origin project vendors beyond OpenTUI's bundled set |
 | `tree-sitter-javascript` `=0.25.0`, `tree-sitter-typescript` `=0.23.2`, `tree-sitter-md` `=0.5.4`, `tree-sitter-zig` `=1.1.2` | exact (the versions `opentui` already links) | default | Language handles to register Core's highlight queries for JS, TS, TSX, JSX, Markdown, and Zig (owner, 2026-11-26) |
 | dev: `insta` `1.49`, `assert_cmd` `2.2`, `tempfile` `3.27` | | default | Snapshots, CLI tests, fixture repositories |
 
@@ -184,7 +178,7 @@ Decisions O1 (a) and O2 of `plan-00024-common-grammars.md`: the wave-2 language 
 | `tree-sitter-swift` | `=0.7.4` | default | Swift (`swift`); MIT |
 | `tree-sitter-dart` | `=0.3.0` | default | Dart (`dart`); MIT |
 
-### Approved for after parity (owner, 2026-11-26)
+### Approved for later (owner, 2026-11-26)
 
 - `serde` (feature `derive`) and `serde_json`: persistent settings and themes (`roadmap-00001-post-parity.md`, RI-9 and RI-10). Not before plan-00001 closes.
 
@@ -195,7 +189,7 @@ Decisions O1 (a) and O2 of `plan-00024-common-grammars.md`: the wave-2 language 
 - One documented exception: `opentui-sys` declares `MIT AND LGPL-2.1-or-later` (`opentui` itself is `MIT`) because the upstream release library embeds FFmpeg. fmc links a library built with `-Dvideo=false`, which contains no FFmpeg code; the exception is valid only while that holds.
 - Never copy code from a GPL project (sqltui is GPL-3.0): ideas only.
 - The bundled theme catalog (`src/theme/catalog/*.json`, the 16 themes) is bjarneo/editor's (`src/theme.rs` of that project, MIT, `Copyright (c) 2026 The editor authors`), with its `LICENSE` beside the files (plan-00015, A4). Its colour values are the source's; fmc's derived values are its own (`architecture.md`, "Approved deviation: fmc offers a theme catalog").
-- The vendored highlight queries (`src/ui/syntax/queries/<filetype>/highlights.scm`) are Scouter's copies, or `@opentui/core` 0.9.9's for JavaScript, TypeScript, TSX, Markdown, and Zig, each with its MIT `LICENSE` beside it; a copy keeps both files together.
+- The vendored highlight queries (`src/ui/syntax/queries/<filetype>/highlights.scm`) are the origin project's copies, or `@opentui/core` 0.9.9's for JavaScript, TypeScript, TSX, Markdown, and Zig, each with its MIT `LICENSE` beside it; a copy keeps both files together.
 - An `injections.scm` beside a highlight query (plan-00013) is the grammar crate's own file, copied under the crate's licence (the header of each file names the crate and version), or fmc's own where no crate ships one (MIT, the project's licence). The Elixir highlights differ from the crate's by one rule, and the JavaScript, TypeScript, and TSX highlights differ from Core's by three host rules that leave injected text to its injection (`rust.md`, "Contracts and traps").
 - The owner's twelve queries (plan-00006 phase 4) are the grammar crates' own, each with its upstream `LICENSE` beside it: MIT for most, Apache-2.0 for elixir and astro (the `LICENSE` each crate ships), and nvim-treesitter's Apache-2.0 `LICENSE` for hcl, whose query is adapted from nvim-treesitter's. The archives of heex, lua, diff, svelte, vim, and xml ship no `LICENSE`, so theirs come from the upstream repository.
 - The query and JSON5 queries (plan-00018 phase 1) are the crates' own: `queries/query/` is `tree-sitter-tsquery` 0.8.0's (Apache-2.0, with its `LICENSE`; its header names the three changes), and `queries/json5/` is `tree-sitter-json5-orchard` 0.1.1's (MIT, with its `LICENSE`, unchanged).

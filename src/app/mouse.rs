@@ -46,7 +46,7 @@ pub fn wire_mouse(model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) {
         }
     });
 
-    // The changes list: a click selects its row and opens it (Scouter `ChangeList`), and the wheel scrolls it.
+    // The changes list: a click selects its row and opens it, and the wheel scrolls it.
     let changes_list = ui.borrow().changes.root.clone();
     changes_list.on_mouse({
         let (model, ui) = (model.clone(), ui.clone());
@@ -79,7 +79,7 @@ pub fn wire_mouse(model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) {
         }
     });
 
-    // A press anywhere in a pane focuses it, its header and its bar included, where Scouter only takes a click on a row.
+    // A press anywhere in a pane focuses it, its header and its bar included.
     // A row press has already set the focus and stopped here, so the row's own action is what the focus ends on.
     let (sidebar, viewer) = {
         let u = ui.borrow();
@@ -103,7 +103,7 @@ pub fn wire_mouse(model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) {
         }
     });
 
-    // The bars: a drag, a track click, and a wheel step move the pane each bar belongs to (Scouter's scroll box bars).
+    // The bars: a drag, a track click, and a wheel step move the pane each bar belongs to.
     let tree_track = ui.borrow().tree.track();
     wire_bar(
         model,
@@ -245,7 +245,7 @@ fn press_acts(m: &Model, columns: u16) -> bool {
 /// is a click on the tree (a folder toggles, a file is selected).
 fn act_on_row(m: &mut Model, index: usize, columns: u16) {
     m.browser.select_index(index);
-    // A click on a finder row picks it, as Enter does (Scouter `onExplorerActivate`).
+    // A click on a finder row picks it, as Enter does.
     if m.finder.is_some() {
         find::pick(m);
     } else if tree::is_file(m, m.browser.selected()) && tier(columns) == Tier::Compact {
@@ -258,7 +258,7 @@ fn act_on_row(m: &mut Model, index: usize, columns: u16) {
 }
 
 /// A click completes on the release that ends a press at one cell, with no drag between.
-/// A header folds on it, where Scouter folds on the press, and so does a list row. A swipe that starts on a row is a drag,
+/// A header folds on it, and so does a list row. A swipe that starts on a row is a drag,
 /// so it acts on nothing.
 #[derive(Default)]
 pub struct Click(Option<(u16, u16)>);

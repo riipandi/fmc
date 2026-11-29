@@ -1,5 +1,5 @@
-//! The change list's rows and scrollbar (Scouter `src/diff/changes.ts` `ChangeList`). The rows are `fmc::diff::list_row`
-//! and the note is `truncated_note`; the thumb is the tree's, since Scouter draws both with one routine.
+//! The change list's rows and scrollbar. The rows are `fmc::diff::list_row` and the note is `truncated_note`; the
+//! thumb is the tree's, since both lists draw it with one routine.
 
 use fmc::diff::{ChangeList, list_row, truncated_note};
 use fmc::theme::Palette;
@@ -9,7 +9,7 @@ use super::scrollbar;
 use super::styled::{Seg, color, content};
 use super::tree::thumb;
 
-/// The status column's width: the selection bar, the letter, a space, and the index mark (Scouter `width: 5`).
+/// The status column's width: the selection bar, the letter, a space, and the index mark.
 const STATUS_WIDTH: u32 = 5;
 
 /// One change row's widgets: the status, the name, and the counts at the right.

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the demo git repository used for live runs of fmc and of the parity reference (Scouter).
+# Builds the demo git repository used for live runs of fmc.
 # The result is deterministic: same files, same commit hashes, same `git status` on every run.
 # Usage: scripts/demo-repo.sh <dir>
 set -eu

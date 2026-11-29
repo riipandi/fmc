@@ -82,7 +82,7 @@ Inside a git repository, the reader marks the lines that differ from `HEAD`. A s
 
 `/` in the file list opens the finder. Its matches replace the tree until you press `Esc`, and then the tree returns where it was. The query has a caret. `←` and `→` move it, and `Option` or `Ctrl` with them moves by word. The other [text field keys](keymaps.md#text-fields) also work.
 
-Typing filters by name. By default (`substring`), every word of the query must appear in the path, ignoring case, and the finder lists up to 200 matches with the total. `Ctrl+F` switches to fuzzy matching. The whole query is then one pattern whose letters must appear in order anywhere in the path. The best matches come first, and the matched letters are highlighted. The footer shows `fuzzy` while fuzzy matching is on, including before you type a letter. The `find_mode` setting picks the starting mode.
+Typing filters by name. By default (`substring`), every word of the query must appear in the path, ignoring case, and the finder lists up to 200 matches with the total. `Ctrl+F` switches to fuzzy matching. The whole query is then one pattern whose letters must appear in order anywhere in the path. The best matches come first, and the matched letters are highlighted. The footer shows `fuzzy` while fuzzy matching is on, including before you type a letter. The `find_mode` setting picks the starting mode, until you flip it with `Ctrl+F` in a folder; that flip is kept for the folder.
 
 `Enter` opens the file, or reveals the folder that matched. `Tab` switches to search inside the files. From two characters on, the finder lists the matching lines, and the highlighted line shows in the reader. `Enter` opens that file at the line, and `n` and `N` step through the matches.
 
@@ -128,11 +128,11 @@ The footer reports the launch. It says `Opened <name>.` when the launch works, o
 
 ## Settings page
 
-`Ctrl+,` opens the Settings page in the content area. `:settings`, or `:set`, opens the same page in any terminal. The page lists the eight settings that fmc saves, in two groups, Browsing and Appearance. Under the list, it names the selected setting's key in `settings.json` and says what the setting does. The [configuration](configuration.md) page describes each key.
+`Ctrl+,` opens the Settings page in the content area. `:settings`, or `:set`, opens the same page in any terminal. The page lists the fifteen settings that fmc saves, in three groups, Browsing, Reading, and Appearance. Under the list, it names the selected setting's key in `settings.json` and says what the setting does. On a short screen the list scrolls to follow the selected setting, and the key and its help stay at the bottom. The [configuration](configuration.md) page describes each key.
 
 - `j` and `k`, or the arrows, move between the rows.
 - `Enter` or `Space` changes the selected row. A setting that is on or off flips. A choice, such as `theme_mode` or `find_mode`, moves to its next value. `h` and `←` step a choice back, and `l` and `→` step it forward. A choice stops at its first and last values.
-- `sidebar_jump` and `reader_jump` are numbers. `Enter` opens a dialog with the value in its field. Type a whole number of 1 or more, and press `Return`.
+- `sidebar_jump`, `reader_jump`, `poll_seconds`, `tab_width`, `max_text_size`, `diff_context`, and `diff_context_wide` are numbers. `Enter` opens a dialog with the value in its field and the whole numbers it takes. Type one of them, and press `Return`.
 - Each change applies at once and saves at once to `settings.json`. A theme change repaints the screen at once. A save that fails takes the value back and says why in the footer.
 - `Esc` or `q` closes the page, and the screen you were on is still there.
 

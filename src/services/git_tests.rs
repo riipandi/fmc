@@ -1,6 +1,7 @@
 //! Runs real `git` on temporary repositories: each kind of change, the empty and non-repository cases, the limits and
 //! the timeout, and the promise that the user's index is untouched.
 
+use fmc::reader::document::Limits;
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::Path;
@@ -168,7 +169,7 @@ fn both_marks_show_when_a_change_is_staged_and_then_edited() {
 #[test]
 fn a_conflicted_file_is_listed_as_git_reports_it_against_the_base() {
     // `git diff <base> --name-status` reports a conflicted file as modified; the `U` letter does not come from this
-    // command, so Scouter's and fmc's lists show it as `M`.
+    // command, so the list shows it as `M`.
     let dir = conflicted();
     let set = Repository::open(dir.path()).unwrap().changes().unwrap();
     assert_eq!(kinds(&set.changes), [pair("Hogwarts.md", ChangeKind::Modified)]);
@@ -254,7 +255,7 @@ fn the_repository_index_is_byte_identical_after_every_read() {
     let modified = fs::metadata(&index).unwrap().modified().unwrap();
     let repository = Repository::open(dir.path()).unwrap();
     let set = repository.changes().unwrap();
-    repository.patches(&set.changes, 3).unwrap();
+    repository.patches(&set.changes, 3, Limits::default()).unwrap();
     marks(dir.path()).unwrap();
     assert_eq!(fs::read(&index).unwrap(), before);
     assert_eq!(fs::metadata(&index).unwrap().modified().unwrap(), modified);
@@ -265,7 +266,7 @@ fn patches_cover_each_kind_of_change() {
     let dir = every_kind();
     let repository = Repository::open(dir.path()).unwrap();
     let set = repository.changes().unwrap();
-    let patches = repository.patches(&set.changes, 3).unwrap();
+    let patches = repository.patches(&set.changes, 3, Limits::default()).unwrap();
     let patch = |path: &str| &patches.iter().find(|file| file.change.path == path).unwrap().patch;
     assert!(matches!(patch("spells/lumos.md"), Patch::Text { hunks: 1, added: 1, removed: 1, .. }));
     assert!(matches!(patch("spells/alohomora.md"), Patch::Text { hunks: 1, added: 1, removed: 0, .. }));
@@ -275,7 +276,28 @@ fn patches_cover_each_kind_of_change() {
     assert_eq!(patch("spells/new.md"), &Patch::Notice("Renamed from spells/old.md with no content changes.".into()));
     // The one-file call agrees with the stacked call.
     let lumos = set.changes.iter().find(|change| change.path == "spells/lumos.md").unwrap();
-    assert_eq!(&repository.patch(lumos, 3).unwrap(), patch("spells/lumos.md"));
+    assert_eq!(&repository.patch(lumos, 3, Limits::default()).unwrap(), patch("spells/lumos.md"));
+}
+
+#[test]
+fn the_context_lines_a_patch_shows_are_the_count_it_is_read_with() {
+    let dir = initialized();
+    let root = dir.path();
+    let lines: String = (1..=30).map(|n| format!("Line {n}\n")).collect();
+    fs::write(root.join("Marauders.md"), &lines).unwrap();
+    git(root, &["add", "."]);
+    git(root, &["commit", "-q", "-m", "Chapters"]);
+    fs::write(root.join("Marauders.md"), lines.replace("Line 15\n", "Line fifteen\n")).unwrap();
+    let repository = Repository::open(root).unwrap();
+    let set = repository.changes().unwrap();
+    let change = set.changes.iter().find(|change| change.path == "Marauders.md").unwrap();
+    let context_lines = |context: usize| match repository.patch(change, context, Limits::default()).unwrap() {
+        Patch::Text { text, .. } => text.lines().filter(|line| line.starts_with(' ')).count(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(context_lines(0), 0);
+    assert_eq!(context_lines(3), 6, "three lines before and after the change");
+    assert_eq!(context_lines(12), 24, "the wide view's twelve");
 }
 
 #[test]
@@ -286,7 +308,7 @@ fn a_file_patch_past_one_mebibyte_is_too_large() {
     let repository = Repository::open(root).unwrap();
     let set = repository.changes().unwrap();
     let lumos = set.changes.iter().find(|change| change.path == "spells/lumos.md").unwrap();
-    assert_eq!(repository.patch(lumos, 3).unwrap(), too_large());
+    assert_eq!(repository.patch(lumos, 3, Limits::default()).unwrap(), too_large());
 }
 
 #[test]
@@ -298,7 +320,7 @@ fn the_stacked_diff_stops_at_four_mebibytes_and_the_rest_is_not_shown() {
     }
     let repository = Repository::open(root).unwrap();
     let set = repository.changes().unwrap();
-    let patches = repository.patches(&set.changes, 3).unwrap();
+    let patches = repository.patches(&set.changes, 3, Limits::default()).unwrap();
     let shown = patches.iter().filter(|file| matches!(file.patch, Patch::Text { .. })).count();
     // Each file's patch is about 720 KB, so the sixth one crosses the 4 MiB budget and the last two are not shown.
     assert_eq!(shown, 6);
@@ -306,7 +328,7 @@ fn the_stacked_diff_stops_at_four_mebibytes_and_the_rest_is_not_shown() {
 }
 
 #[test]
-fn a_timed_out_command_ends_with_scouters_status() {
+fn a_timed_out_command_ends_with_status_143() {
     let mut sleep = Command::new("sleep");
     sleep.arg("5");
     let error = capture(sleep, LIST_LIMIT, false, Duration::from_millis(200)).err();
@@ -427,46 +449,46 @@ fn committed_spells(edit: Option<&str>) -> TempDir {
 #[test]
 fn an_edited_line_is_modified_and_the_others_have_no_sign() {
     let dir = committed_spells(Some("Hermione Granger\nLeigh Teabing\nSophie Neveu\n"));
-    assert_eq!(signs(&dir.path().join("spells.txt")), Ok(vec![(1, Sign::Modified)]));
+    assert_eq!(signs(&dir.path().join("spells.txt"), Limits::default()), Ok(vec![(1, Sign::Modified)]));
 }
 
 #[test]
 fn a_line_added_at_the_end_is_added() {
     let dir = committed_spells(Some("Hermione Granger\nRobert Langdon\nSophie Neveu\nVittoria Vetra\n"));
-    assert_eq!(signs(&dir.path().join("spells.txt")), Ok(vec![(3, Sign::Added)]));
+    assert_eq!(signs(&dir.path().join("spells.txt"), Limits::default()), Ok(vec![(3, Sign::Added)]));
 }
 
 #[test]
 fn a_deleted_line_is_drawn_on_the_line_above() {
     let dir = committed_spells(Some("Hermione Granger\nSophie Neveu\n"));
-    assert_eq!(signs(&dir.path().join("spells.txt")), Ok(vec![(0, Sign::DeletedBelow)]));
+    assert_eq!(signs(&dir.path().join("spells.txt"), Limits::default()), Ok(vec![(0, Sign::DeletedBelow)]));
 }
 
 #[test]
 fn a_committed_file_has_no_signs() {
     let dir = committed_spells(None);
-    assert_eq!(signs(&dir.path().join("spells.txt")), Ok(Vec::new()));
+    assert_eq!(signs(&dir.path().join("spells.txt"), Limits::default()), Ok(Vec::new()));
 }
 
 #[test]
 fn an_untracked_file_is_all_added() {
     let dir = initialized();
     fs::write(dir.path().join("letter.txt"), "Albus Dumbledore\nMinerva McGonagall\n").unwrap();
-    assert_eq!(signs(&dir.path().join("letter.txt")), Ok(vec![(0, Sign::Added), (1, Sign::Added)]));
+    assert_eq!(signs(&dir.path().join("letter.txt"), Limits::default()), Ok(vec![(0, Sign::Added), (1, Sign::Added)]));
 }
 
 #[test]
 fn a_file_outside_a_repository_is_an_error() {
     let dir = tempfile::tempdir().unwrap();
     fs::write(dir.path().join("spells.txt"), "Hogwarts\n").unwrap();
-    assert_eq!(signs(&dir.path().join("spells.txt")), Err(NOT_A_REPOSITORY.to_string()));
+    assert_eq!(signs(&dir.path().join("spells.txt"), Limits::default()), Err(NOT_A_REPOSITORY.to_string()));
 }
 
 #[test]
 fn a_pure_rename_has_no_signs_as_the_changes_screen_shows_it() {
     let dir = committed_spells(None);
     git(dir.path(), &["mv", "spells.txt", "incantations.txt"]);
-    assert_eq!(signs(&dir.path().join("incantations.txt")), Ok(Vec::new()));
+    assert_eq!(signs(&dir.path().join("incantations.txt"), Limits::default()), Ok(Vec::new()));
 }
 
 #[test]
@@ -474,7 +496,7 @@ fn a_renamed_file_is_diffed_from_its_old_path() {
     let dir = committed_spells(None);
     git(dir.path(), &["mv", "spells.txt", "incantations.txt"]);
     fs::write(dir.path().join("incantations.txt"), "Hermione Granger\nLeigh Teabing\nSophie Neveu\n").unwrap();
-    assert_eq!(signs(&dir.path().join("incantations.txt")), Ok(vec![(1, Sign::Modified)]));
+    assert_eq!(signs(&dir.path().join("incantations.txt"), Limits::default()), Ok(vec![(1, Sign::Modified)]));
 }
 
 #[test]

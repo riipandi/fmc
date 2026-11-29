@@ -1,5 +1,6 @@
 use super::*;
 use crate::diff::{Change, from_diff, from_file};
+use crate::reader::document::Limits;
 use crate::reader::document::decode;
 
 /// The signs of a whole `git diff -U0` text for `spells.txt`, through the patch the services read.
@@ -59,8 +60,9 @@ fn every_hunk_contributes_its_own_signs() {
 
 #[test]
 fn an_untracked_file_is_all_added() {
-    let document = decode(b"Hermione Granger\nRobert Langdon\nSophie Neveu\n").expect("a text document");
-    let patch = from_file("notes.txt", Ok(document));
+    let document =
+        decode(b"Hermione Granger\nRobert Langdon\nSophie Neveu\n", Limits::default()).expect("a text document");
+    let patch = from_file("notes.txt", Ok(document), 1);
     assert_eq!(signs(&patch), vec![(0, Sign::Added), (1, Sign::Added), (2, Sign::Added)]);
 }
 

@@ -1,4 +1,4 @@
-//! A pane header (Scouter `src/ui/header.ts`): the title (with a dim parent folder) and badges, or an error notice in
+//! A pane header: the title (with a dim parent folder) and badges, or an error notice in
 //! place of the badges, over a hairline. A lead chevron sits left of the title: `‹` is Back in the compact tier, and in the
 //! medium tier `‹` hides the list and `›` shows it.
 

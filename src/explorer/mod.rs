@@ -1,4 +1,4 @@
-//! The file tree model (Scouter `src/explorer/`, `src/core/files.ts`): the rows, expansion, and reveal, with the
+//! The file tree model: the rows, expansion, and reveal, with the
 //! sort order. Listing a folder is I/O, so the model takes the listing as values (`services/fs.rs`).
 
 mod browser;
@@ -11,7 +11,7 @@ pub use browser::{Browser, Flat, relative};
 pub use sort::{is_noise, sort_entries};
 pub use tree::{Expand, Reveal, Row, Tree, is_dotfile};
 
-/// What a directory entry is, as `readdir` reports it without following links (Scouter `DirectoryEntry.kind`).
+/// What a directory entry is, as `readdir` reports it without following links.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Directory,

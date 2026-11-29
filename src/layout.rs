@@ -1,8 +1,8 @@
 //! The layout tiers, the sidebar's visibility in the medium and wide tiers, and the compact tier's page stack. With a
 //! document open, the sidebar hides below 80 columns; a manual choice holds until the width crosses 80 again, or a
-//! document opens or closes. The welcome screen and an open finder hold the sidebar. Scouter always draws the sidebar.
+//! document opens or closes. The welcome screen and an open finder hold the sidebar.
 
-/// The wide tier starts here: at 80 or more the layout is Scouter's, and a document hides the sidebar below it.
+/// The wide tier starts here: at 80 or more a document keeps the sidebar beside it; below it the sidebar hides.
 pub const BREAKPOINT: u16 = 80;
 
 /// The compact tier is below this many columns; the medium tier is from here up to `BREAKPOINT`.

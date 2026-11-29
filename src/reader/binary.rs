@@ -1,4 +1,4 @@
-//! The size a binary notice shows (Scouter `formatBytes`, `src/core/files.ts:50-56`).
+//! The size a binary notice shows.
 
 /// Bytes, then KB or MB with one decimal. The decimal rounds half up, as JavaScript's `toFixed` does, so
 /// `1280 B` reads `1.3 KB`.
@@ -16,7 +16,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn sizes_read_like_scouter() {
+    fn sizes_round_half_up() {
         assert_eq!(format_size(0), "0 B");
         assert_eq!(format_size(1023), "1023 B");
         assert_eq!(format_size(1024), "1.0 KB");

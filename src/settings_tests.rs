@@ -3,6 +3,8 @@ use serde_json::json;
 use super::*;
 use crate::find::Matching;
 use crate::reader::associations::Language;
+use crate::reader::document::{Limits, MIB};
+use crate::settings::Icons;
 use crate::theme::catalog::{self, DEFAULT_THEME, Theme, bundled};
 use crate::theme::{Mode, ModeChoice};
 
@@ -205,6 +207,13 @@ fn every_row_names_its_key_and_its_help_fits_a_line() {
             "reader_jump",
             "git_gutter",
             "find_mode",
+            "poll_seconds",
+            "tab_width",
+            "images",
+            "max_text_size",
+            "diff_context",
+            "diff_context_wide",
+            "icons",
             "theme_mode",
             "dark_theme",
             "light_theme"
@@ -227,6 +236,13 @@ fn a_row_value_saves_and_reads_back_as_the_same_settings() {
         theme_mode: ModeChoice::Light,
         dark_theme: "tokyo-night".into(),
         light_theme: "gruvbox-light".into(),
+        diff_context: 7,
+        diff_context_wide: 40,
+        tab_width: 2,
+        images: false,
+        icons: Icons::Plain,
+        max_text_size: 3,
+        poll_seconds: 9,
         ..Settings::default()
     };
     let object: Map<String, Value> = Row::ALL.iter().map(|row| (row.key().to_string(), settings.json(*row))).collect();
@@ -322,7 +338,7 @@ fn each_page_group_is_one_run_of_rows_and_every_row_has_a_title() {
             seen.push(section);
         }
     }
-    assert_eq!(seen, ["Browsing", "Appearance"]);
+    assert_eq!(seen, ["Browsing", "Reading", "Appearance"]);
     assert!(Row::ALL.iter().all(|row| !row.title().is_empty()));
 }
 
@@ -355,7 +371,9 @@ fn the_schema_has_a_property_for_each_key_parse_reads_and_for_dollar_schema() {
     expected.sort_unstable();
     assert_eq!(names, expected);
     for key in KEYS {
-        let parsed = parse(&format!(r#"{{"{key}": []}}"#));
+        // An empty list is what `hidden_names` takes, so it reads a number for its wrong type.
+        let wrong = if key == "hidden_names" { "1" } else { "[]" };
+        let parsed = parse(&format!(r#"{{"{key}": {wrong}}}"#));
         assert_eq!(parsed.notices.len(), 1, "parse reads {key}");
         assert!(parsed.notices[0].contains(key), "{key}: {:?}", parsed.notices);
     }
@@ -374,6 +392,36 @@ fn each_schema_default_is_the_constant_the_parser_uses() {
     assert_eq!(properties["dark_theme"]["default"], DEFAULT_THEME);
     assert_eq!(properties["light_theme"]["default"], DEFAULT_THEME);
     assert_eq!(properties["file_associations"]["default"], json!({}));
+    assert_eq!(properties["hidden_names"]["default"], json!([]));
+    assert_eq!(properties["mouse"]["default"], MOUSE);
+    assert_eq!(properties["images"]["default"], IMAGES);
+    assert_eq!(properties["icons"]["default"], ICONS.name());
+    assert_eq!(properties["diff_context"]["default"], DIFF_CONTEXT);
+    assert_eq!(properties["diff_context_wide"]["default"], DIFF_CONTEXT_WIDE);
+    assert_eq!(properties["tab_width"]["default"], TAB_WIDTH);
+    assert_eq!(properties["max_text_size"]["default"], MAX_TEXT_SIZE);
+    assert_eq!(properties["poll_seconds"]["default"], POLL_SECONDS);
+}
+
+#[test]
+fn the_schema_bounds_of_each_number_key_are_the_range_its_row_takes() {
+    let schema = schema_value();
+    for row in Row::ALL.iter().filter(|row| row.number()) {
+        let range = row.range().unwrap();
+        let property = &schema["properties"][row.key()];
+        assert_eq!(property["type"], "integer", "{}", row.key());
+        assert_eq!(property["minimum"], *range.start(), "{}", row.key());
+        assert_eq!(property["maximum"], *range.end(), "{}", row.key());
+    }
+}
+
+#[test]
+fn the_schema_gives_icons_its_two_names_and_images_a_boolean() {
+    let schema = schema_value();
+    assert_eq!(strings(&schema["properties"]["icons"]["enum"]), ["nerd", "plain"]);
+    assert_eq!(schema["properties"]["images"]["type"], "boolean");
+    assert_eq!(schema["properties"]["mouse"]["type"], "boolean");
+    assert_eq!(schema["properties"]["hidden_names"]["items"]["type"], "string");
 }
 
 #[test]
@@ -534,4 +582,119 @@ fn the_schema_gives_open_with_an_object_of_non_empty_app_lists() {
     assert_eq!(schema["properties"]["open_with"]["type"], json!("object"));
     assert_eq!(schema["properties"]["open_with"]["additionalProperties"]["type"], json!("array"));
     assert_eq!(schema["properties"]["open_with"]["additionalProperties"]["items"]["minLength"], json!(1));
+}
+
+#[test]
+fn the_defaults_of_the_new_keys_are_the_values_fmc_used_before() {
+    let settings = Settings::default();
+    assert_eq!((settings.diff_context, settings.diff_context_wide), (3, 12));
+    assert_eq!(settings.tab_width, 4);
+    assert!(settings.images && settings.mouse);
+    assert_eq!(settings.icons, Icons::Nerd);
+    assert_eq!((settings.max_text_size, settings.poll_seconds), (1, 2));
+    assert!(settings.hidden_names.is_empty());
+}
+
+#[test]
+fn the_new_keys_read_their_values() {
+    let parsed = parse(
+        r#"{"hidden_names": [".Trash", "Marauders.map"], "diff_context": 0, "diff_context_wide": 200, "tab_width": 8, "images": false, "icons": "plain", "mouse": false, "max_text_size": 64, "poll_seconds": 60}"#,
+    );
+    assert!(parsed.notices.is_empty(), "{:?}", parsed.notices);
+    let settings = parsed.settings;
+    assert_eq!(settings.hidden_names, [".Trash", "Marauders.map"]);
+    assert_eq!((settings.diff_context, settings.diff_context_wide, settings.tab_width), (0, 200, 8));
+    assert_eq!((settings.max_text_size, settings.poll_seconds), (64, 60));
+    assert_eq!(settings.icons, Icons::Plain);
+    assert!(!settings.images && !settings.mouse);
+}
+
+/// The value of a number key, read from the settings the way the parser sets it. Since v0.14.0.
+fn number_of(settings: &Settings, key: &str) -> u32 {
+    match key {
+        "diff_context" => settings.diff_context,
+        "diff_context_wide" => settings.diff_context_wide,
+        "tab_width" => settings.tab_width,
+        "max_text_size" => settings.max_text_size,
+        "poll_seconds" => settings.poll_seconds,
+        _ => panic!("{key} is not a number key"),
+    }
+}
+
+#[test]
+fn a_number_outside_its_range_keeps_its_default_and_is_noted_alone() {
+    for (key, low, high) in [
+        ("diff_context", 0, 50),
+        ("diff_context_wide", 0, 200),
+        ("tab_width", 1, 8),
+        ("max_text_size", 1, 64),
+        ("poll_seconds", 1, 60),
+    ] {
+        let default = number_of(&Settings::default(), key);
+        assert_eq!(number_of(&parse(&format!(r#"{{"{key}": {low}}}"#)).settings, key), low, "{key} takes its lowest");
+        assert_eq!(
+            number_of(&parse(&format!(r#"{{"{key}": {high}}}"#)).settings, key),
+            high,
+            "{key} takes its highest"
+        );
+        for bad in ["-1".to_string(), (high + 1).to_string()] {
+            let parsed = parse(&format!(r#"{{"{key}": {bad}}}"#));
+            assert_eq!(number_of(&parsed.settings, key), default, "{key} = {bad}");
+            assert_eq!(parsed.notices.len(), 1, "{key} = {bad}: {:?}", parsed.notices);
+            assert!(
+                parsed.notices[0].contains(&format!("{key} must be a whole number from {low} to {high}")),
+                "{:?}",
+                parsed.notices
+            );
+        }
+    }
+}
+
+#[test]
+fn a_bad_icons_images_or_mouse_value_keeps_its_default_and_is_noted() {
+    let parsed = parse(r#"{"icons": "Plain", "images": "no", "mouse": 0}"#);
+    assert_eq!(parsed.settings, Settings::default());
+    assert_eq!(parsed.notices.len(), 3, "{:?}", parsed.notices);
+    assert!(parsed.notices[0].contains("images must be true or false"), "{:?}", parsed.notices);
+    assert!(parsed.notices[1].contains(r#"icons must be "nerd" or "plain"; "nerd" is used."#), "{:?}", parsed.notices);
+    assert!(parsed.notices[2].contains("mouse must be true or false"), "{:?}", parsed.notices);
+}
+
+#[test]
+fn hidden_names_is_a_list_of_names_and_any_other_value_adds_none() {
+    assert!(parse("{}").settings.hidden_names.is_empty());
+    assert!(parse(r#"{"hidden_names": []}"#).notices.is_empty());
+    let parsed = parse(r#"{"hidden_names": [".Trash", ""]}"#);
+    assert!(parsed.settings.hidden_names.is_empty(), "one bad item drops the whole list");
+    assert!(parsed.notices[0].contains("hidden_names must be a list of non-empty strings; no name is added."));
+    assert!(parse(r#"{"hidden_names": ".Trash"}"#).notices[0].contains("hidden_names must be a list"));
+}
+
+#[test]
+fn the_reader_limits_come_from_the_text_cap_and_the_tab_width() {
+    let settings = Settings { max_text_size: 4, tab_width: 2, ..Settings::default() };
+    assert_eq!(settings.limits(), Limits { max_bytes: 4 * MIB, tab_width: 2 });
+    assert_eq!(Settings::default().limits(), Limits { max_bytes: MIB, tab_width: 4 });
+}
+
+#[test]
+fn icons_names_its_two_sets_and_is_a_choice_that_stops_at_its_ends() {
+    assert_eq!(Icons::named("nerd"), Some(Icons::Nerd));
+    assert_eq!(Icons::named("Plain"), None);
+    assert_eq!(walk(&Settings::default(), Row::Icons, &[]), ["nerd", "plain"]);
+    let plain = Settings { icons: Icons::Plain, ..Settings::default() };
+    assert_eq!(plain.step(Row::Icons, true, &[]), None, "plain is the last choice");
+    assert!(Settings::default().step(Row::Images, true, &[]).is_some_and(|next| !next.images));
+}
+
+#[test]
+fn a_new_number_row_is_typed_and_never_stepped() {
+    let settings = Settings::default();
+    for row in [Row::PollSeconds, Row::TabWidth, Row::MaxTextSize, Row::DiffContext, Row::DiffContextWide] {
+        assert!(row.number(), "{}", row.key());
+        assert_eq!(settings.step(row, true, &[]), None, "{} is typed", row.key());
+    }
+    let typed = settings.with_number(Row::TabWidth, 8);
+    assert_eq!(typed.tab_width, 8);
+    assert_eq!(typed.diff_context, settings.diff_context, "only the typed row changes");
 }

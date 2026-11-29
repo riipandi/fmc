@@ -1,4 +1,4 @@
-//! The sidebar width (Scouter `src/explorer/sidebar-resizer.ts`): a quarter of the terminal within 28..=40
+//! The sidebar width: a quarter of the terminal within 28..=40
 //! columns, never below 24 or so wide that the reader gets fewer than 28. The mark that shows and hides it.
 
 use fmc::theme::Palette;
@@ -42,7 +42,7 @@ pub fn fit(terminal: u16, preferred: Option<i64>) -> u16 {
 }
 
 /// The preferred width after a drag that started at column `start_x` with the sidebar `start_width` wide, now at
-/// column `x` (Scouter `dragTo`). The caller constrains it.
+/// column `x`. The caller constrains it.
 pub fn dragged(start_width: u16, start_x: u16, x: u16) -> i64 {
     i64::from(start_width) + i64::from(x) - i64::from(start_x)
 }
