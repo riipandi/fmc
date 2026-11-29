@@ -24,6 +24,7 @@ fmc reads one optional settings file when it starts. You can edit it by hand, an
 | `hidden_names` | list of names | `[]` | Names the file list hides in every folder, such as `.Trash`, on top of the names fmc always hides (`.git`, `.DS_Store`, and a few more). Read at start: the Settings page does not edit it. |
 | `mouse` | `true` or `false` | `true` | Whether fmc turns on mouse tracking. Read at start, so a change applies the next time fmc starts. |
 | `git_gutter` | `true` or `false` | `true` | Whether the reader marks the lines that differ from `HEAD` in a file inside a git repository. The marks appear in a strip left of the line numbers, and beside the changed blocks of the rendered Markdown view. |
+| `folder_columns` | list of column names: `git`, `size`, `modified`, `permissions`, `owner`, `group`, `kind`, `items` | `["git", "size", "modified", "permissions", "owner"]` | The columns of a selected folder's table in the reader, in order, after its name. `[]` shows the names alone. An unknown name is skipped with a notice. Read at start: the Settings page does not edit it. See [Folder view](usage.md#folder-view). |
 | `file_associations` | object of pattern to filetype name | none | Which filetype a file is highlighted as, and whether `m` renders it as Markdown. See [File associations](#file-associations). |
 | `editor` | string: an app name or an app path | `""` | The app that `e` opens the browsed folder with. Empty opens the folder in Finder (macOS) or File Manager (Linux). See [Opening in other apps](#opening-in-other-apps). |
 | `open_with` | object of pattern to a list of app names or `.app` paths | none | The apps the Open With picker (`O`) offers first for a file that matches the pattern. See [Opening in other apps](#opening-in-other-apps). |
@@ -72,7 +73,7 @@ At each start, fmc writes a JSON Schema for the settings file to `$XDG_CONFIG_HO
 
 ## Saving from the Settings page
 
-The Settings page edits sixteen keys: `auto_preview`, `sidebar_jump`, `reader_jump`, `git_gutter`, `find_mode`, `poll_seconds`, `tab_width`, `images`, `code_language`, `max_text_size`, `diff_context`, `diff_context_wide`, `icons`, `theme_mode`, `dark_theme`, and `light_theme`. Edit `file_associations`, `hidden_names`, `mouse`, `editor`, and `open_with` by hand.
+The Settings page edits sixteen keys: `auto_preview`, `sidebar_jump`, `reader_jump`, `git_gutter`, `find_mode`, `poll_seconds`, `tab_width`, `images`, `code_language`, `max_text_size`, `diff_context`, `diff_context_wide`, `icons`, `theme_mode`, `dark_theme`, and `light_theme`. Edit `file_associations`, `hidden_names`, `folder_columns`, `mouse`, `editor`, and `open_with` by hand.
 
 - Each change saves when you make it. A save reads the file again and sets only the keys the page changed. Every other key stays as it is, including keys fmc does not know and hand edits made since fmc started.
 - A save writes the keys in alphabetical order, so the first save of a file that was in another order reorders it. Values keep their types.

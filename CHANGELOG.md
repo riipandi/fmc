@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A selected folder shows its contents as a table in the reader: a header and one row per entry, with the name first and then the columns you choose. The default columns are git, size, modified, permissions, and owner; `kind`, `group`, and `items` (a subfolder's entry count) are available too.
+- A `folder_columns` setting in `settings.json` names those columns in the order you want them. `[]` shows the names alone, and an unknown name is skipped with a notice. Narrow panes drop columns from the end, and the name keeps at least 16 cells.
+
+### Changed
+
+- Selecting a folder in the list no longer leaves the reader as it was: it shows the folder's table. A file's preview is unchanged. `q` closes the table, and Enter still opens and closes the folder in the list.
+
 ## [0.15.0] - 2026-11-29
 
 The rendered Markdown view follows GitHub's layout: code panels, alerts, badge chips, image tables, and simple HTML, and a setting names the language of each code block.

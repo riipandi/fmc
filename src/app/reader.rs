@@ -55,6 +55,8 @@ pub enum Shown {
     },
     /// The hex view of a file the reader refused (`app/hex.rs`).
     Hex(Box<super::hex::Hex>),
+    /// A selected folder's contents as a table (`app/folder.rs`). Since v0.16.0.
+    Folder(Box<super::folder::Folder>),
 }
 
 /// The reader before the key page took it: `?` and Esc put it back, with its focus, scroll, and search.
@@ -74,6 +76,14 @@ impl Shown {
 
     pub fn is_hex(&self) -> bool {
         matches!(self, Self::Hex(_))
+    }
+
+    /// The folder table the reader shows, when a folder is selected for it. Since v0.16.0.
+    pub fn folder(&self) -> Option<&super::folder::Folder> {
+        match self {
+            Self::Folder(folder) => Some(folder),
+            _ => None,
+        }
     }
 
     pub fn shows_keys(&self) -> bool {
@@ -270,6 +280,7 @@ pub fn here(m: &Model) -> Option<Jump> {
         Shown::Text { path, .. } => Some(Jump { path: path.clone(), top: m.top.floor() as usize }),
         Shown::Image { path, .. } | Shown::Binary { path, .. } => Some(Jump { path: path.clone(), top: 0 }),
         Shown::Hex(hex) => Some(Jump { path: hex.path.clone(), top: 0 }),
+        Shown::Folder(_) => None,
     }
 }
 
@@ -359,6 +370,12 @@ pub fn badges(shown: &Shown, wrap: bool, max_mib: u32) -> Vec<Badge> {
         Shown::Binary { .. } => badges.push(Badge::quiet("binary")),
         Shown::Hex(_) => badges.push(Badge::quiet("hex")),
         Shown::Text { lossy: Some(_), .. } => badges.push(Badge::quiet("lossy")),
+        Shown::Folder(folder) => {
+            badges.push(Badge::quiet("folder"));
+            let entries = folder.rows.len();
+            let text = if entries == 1 { "1 entry".to_string() } else { format!("{entries} entries") };
+            badges.push(Badge { text, kind: BadgeKind::Quiet });
+        }
         _ => {}
     }
     if let Shown::Text { document, .. } = shown

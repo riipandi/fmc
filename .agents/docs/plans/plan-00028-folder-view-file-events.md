@@ -1,7 +1,7 @@
 ---
 status: in-progress
 created: 2026-11-29T17:35:28+07:00
-updated: 2026-11-29T21:46:12+07:00
+updated: 2026-11-29T22:02:51+07:00
 phases:
     - id: 1
       title: The folder listing model and its worker
@@ -9,8 +9,8 @@ phases:
       note: Done. The app/mod.rs split is commit 92157fc (app/model.rs, app/views.rs, app/wiring.rs; mod.rs keeps run and paint). explorer/folder.rs holds the row, the column names, the cell text, the permission string, the local time, the items cap, and the fitting. services/users.rs holds the cached owner and group names and the local offset from libc. services/fs.rs folder_rows lists one folder with one lstat per entry. The row type and the columns leave git out until the marks come in phase 2. A release run of the 10 000-entry listing with formatting measured 46.7 ms.
     - id: 2
       title: The folder view in the reader, and folder_columns
-      status: pending
-      note: —
+      status: done
+      note: Done. Phase 1 is cd76180 and the split is 92157fc. The folder view is reader::Shown::Folder (app/folder.rs), with the table in ui/folder.rs; the listing and counts run on workers with a generation guard, and the counts are cached in services/fs.rs by path, modification time, and dotfiles. folder_columns is read at start (settings.json is read once), so a hand edit applies at the next start. The kind column and link size are provisional, as phase 1 left them. Tests: 8 TestApp tests in app/folder_tests.rs, unit tests for the layout in ui/folder_tests.rs, the settings and worker tests. Live run on the fmc repo at 80 and 140 columns in a new tab, closed afterwards.
     - id: 3
       title: File events replace the browse poll
       status: pending

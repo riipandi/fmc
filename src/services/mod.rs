@@ -29,6 +29,7 @@ use std::time::{Duration, Instant};
 
 use fmc::diff::{ChangeSet, FilePatch, Listing, Sign};
 use fmc::explorer::Entry;
+use fmc::explorer::folder::Row;
 use fmc::find::Index;
 use fmc::find::text::Progress;
 use fmc::reader::document::Document;
@@ -187,6 +188,10 @@ pub enum Event {
     Block { path: PathBuf, index: u64, result: Result<Vec<u8>, String> },
     /// A hex search's answer: the hit's offset, or none. `search` names the search, so an older one's answer is dropped.
     HexFound { path: PathBuf, search: u64, result: Result<Option<u64>, String> },
+    /// A selected folder's rows for the folder view (`app/folder.rs`), listed for `generation`; an older listing is dropped. Since v0.16.0.
+    FolderRows { path: PathBuf, generation: u64, result: Result<Vec<Row>, String> },
+    /// The `items` counts of rows the folder view shows, as each row's index and count, for the listing of `generation`. Since v0.16.0.
+    FolderCounted { path: PathBuf, generation: u64, counts: Vec<(usize, Option<usize>)> },
 }
 
 /// Runs `work` on its own thread, which sends as many events as it likes through `send` (a search reports its

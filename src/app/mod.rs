@@ -5,6 +5,7 @@ mod capture;
 mod changes;
 mod command;
 mod find;
+mod folder;
 mod gutter;
 mod hex;
 mod keys;
@@ -292,6 +293,7 @@ fn paint(app: &App, m: &mut Model, ui: &mut Ui) {
             reader::Shown::Text { path, .. } | reader::Shown::Image { path, .. } | reader::Shown::Binary { path, .. },
         ) => reader::title_parts(&root, path),
         (None, None, reader::Shown::Hex(hex)) => reader::title_parts(&root, &hex.path),
+        (None, None, reader::Shown::Folder(folder)) => reader::title_parts(&root, &folder.path),
     };
     let badges = match (previewed, diff_header) {
         _ if on_settings => Vec::new(),
@@ -321,6 +323,8 @@ fn paint(app: &App, m: &mut Model, ui: &mut Ui) {
     ui.binary.visible(matches!(m.shown, reader::Shown::Binary { .. }) && !shows_preview && !body && !on_settings);
     let hexing = matches!(m.shown, reader::Shown::Hex(_));
     ui.hex.visible(hexing && !shows_preview && !body && !on_settings);
+    let foldering = m.shown.folder().is_some();
+    ui.folder.visible(foldering && !shows_preview && !body && !on_settings);
     ui.settings.root.visible(on_settings);
     settings::fit(m, viewport);
     if let Some(page) = &m.settings.page {
@@ -328,7 +332,7 @@ fn paint(app: &App, m: &mut Model, ui: &mut Ui) {
     }
     // The reader's pane takes no space beside the preview, which is the pane the stack shows then. With no document it
     // takes none either: an empty viewer would halve the stack and push the welcome out of its half.
-    ui.viewer.visible(m.shown.is_some() && !hexing && !shows_preview && !body && !on_settings);
+    ui.viewer.visible(m.shown.is_some() && !hexing && !foldering && !shows_preview && !body && !on_settings);
     ui.diff.root.visible(body);
     if on_changes {
         ui.diff.set_split(m.diff_options.split);
@@ -396,20 +400,23 @@ fn paint(app: &App, m: &mut Model, ui: &mut Ui) {
     let lines = m.shown.text().map_or(0, |(document, ..)| document.lines);
     // The hex view draws its own rows, beside the narrow bar.
     let hex_rows = hex::sync(m, ui, usize::from(columns.saturating_sub(width + 3)), viewport, p);
+    let table_rows = folder::sync(m, ui, usize::from(columns.saturating_sub(width + 3)), viewport, p, &measure);
+    // The hex view and the folder table draw their own rows, and take the bar and the footer's position from them.
+    let table = hex_rows.or(table_rows);
     let total = match preview_lines {
         _ if body => ui.diff.height(),
         Some(lines) => lines,
-        None if hex_rows.is_some() => hex_rows.map_or(0, |(rows, _)| rows),
+        None if table.is_some() => table.map_or(0, |(rows, _)| rows),
         None => reader::content_rows(&m.shown, ui.markdown.rows(), ui.reader.rows(lines)),
     };
     // A preview has its own position, apart from the reader's.
     let top = match preview_lines {
         Some(_) => ui.preview_viewer.position().1.floor() as usize,
-        None => hex_rows.map_or(m.top.floor() as usize, |(_, top)| top),
+        None => table.map_or(m.top.floor() as usize, |(_, top)| top),
     };
     // The rendered view's bar takes one column: the blank before the thumb is wrapped
     // text's and a picture's, not the rendered view's.
-    let gapped = fill && !previewing && !hexing;
+    let gapped = fill && !previewing && !hexing && !foldering;
     ui.bar.paint(app, total, viewport, top, gapped, p);
     ui.narrow_bar.paint(app, total, viewport, top, !gapped, p);
     let has_blocks = m.changes.as_ref().is_some_and(|changes| !changes.files.is_empty());
@@ -417,6 +424,9 @@ fn paint(app: &App, m: &mut Model, ui: &mut Ui) {
         (None, None)
     } else if body {
         (None, has_blocks.then(|| scroll_label(ui.diff.height(), viewport, m.top)))
+    } else if let (None, Some((rows, top))) = (preview_lines, table_rows) {
+        // The table has no document facts, only its position.
+        (None, Some(scroll_label(rows, viewport, top as f64)))
     } else {
         match preview_lines {
             Some(_) => (None, None),

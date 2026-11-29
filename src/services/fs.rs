@@ -1,10 +1,12 @@
 //! Filesystem reads for the tree and the reader. Pure in shape: a path in, values out.
 
+use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::ops::Range;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex};
 use std::time::SystemTime;
 
 use fmc::explorer::folder::{ITEMS_CAP, Modified, Row};
@@ -185,7 +187,6 @@ pub fn read_entries(path: &Path, settings: &Settings) -> Result<Vec<Entry>, Stri
 /// and the `hidden_names` are dropped as the tree drops them, and the dotfiles unless `dotfiles` shows them. The folder
 /// is read once and each entry is `lstat`ed once. `items` is counted only for the rows whose position in that order
 /// `counted` holds, and it stops at `ITEMS_CAP`. Since v0.16.0.
-#[allow(dead_code)] // Only the tests call this until the folder view does.
 pub fn folder_rows(
     path: &Path,
     settings: &Settings,
@@ -211,8 +212,11 @@ pub fn folder_rows(
         } else {
             "other".to_string()
         };
-        let items =
-            if folder && counted.contains(&index) { count_entries(&entry.path, settings, dotfiles) } else { None };
+        let items = if folder && counted.contains(&index) {
+            counted_items(&entry.path, &metadata, settings, dotfiles)
+        } else {
+            None
+        };
         rows.push(Row {
             name: entry.name.clone(),
             kind,
@@ -238,6 +242,45 @@ fn extension_kind(path: &Path) -> String {
         .map(|ext| ext.to_string_lossy().to_lowercase())
         .filter(|ext| !ext.is_empty())
         .unwrap_or_else(|| "file".into())
+}
+
+/// The entries of each folder in `paths`, for the `items` column of the rows the folder view shows: `None` for a path
+/// that is not a folder or cannot be read. Since v0.16.0.
+pub fn count_folders(paths: &[PathBuf], settings: &Settings, dotfiles: bool) -> Vec<Option<usize>> {
+    paths
+        .iter()
+        .map(|path| {
+            let metadata = fs::symlink_metadata(path).ok().filter(fs::Metadata::is_dir)?;
+            counted_items(path, &metadata, settings, dotfiles)
+        })
+        .collect()
+}
+
+/// The most counts the cache keeps before it starts again. Since v0.16.0.
+const COUNT_CACHE_MAX: usize = 4096;
+
+/// A count's key: the folder, its modification time (seconds and nanoseconds), and whether dotfiles count. Since v0.16.0.
+type CountKey = (PathBuf, i64, i64, bool);
+
+static COUNTS: LazyLock<Mutex<HashMap<CountKey, usize>>> = LazyLock::new(Default::default);
+
+/// A folder's count up to `ITEMS_CAP`, from the cache while the folder's modification time has not moved: a folder's
+/// own entries change its modification time, so a count stays right until one is added or removed. Since v0.16.0.
+fn counted_items(path: &Path, metadata: &fs::Metadata, settings: &Settings, dotfiles: bool) -> Option<usize> {
+    let key = (path.to_path_buf(), metadata.mtime(), metadata.mtime_nsec(), dotfiles);
+    if let Some(count) = COUNTS.lock().ok().and_then(|cache| cache.get(&key).copied()) {
+        return Some(count);
+    }
+    let count = count_entries(path, settings, dotfiles)?;
+    if let Ok(mut cache) = COUNTS.lock() {
+        // shortcut: a full cache starts again rather than evicting the least recent count, so a folder counted
+        // again after the clear costs one read; upgrade to an LRU when folders are browsed in the thousands.
+        if cache.len() >= COUNT_CACHE_MAX {
+            cache.clear();
+        }
+        cache.insert(key, count);
+    }
+    Some(count)
 }
 
 /// The entries a folder lists, counted up to `ITEMS_CAP`, with the noise and the dotfiles left out as `folder_rows`

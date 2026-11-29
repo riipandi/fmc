@@ -6,6 +6,7 @@ pub mod changes;
 pub mod dialog;
 pub mod diff;
 pub mod find;
+pub mod folder;
 pub mod footer;
 pub mod header;
 pub mod hex;

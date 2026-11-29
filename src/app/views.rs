@@ -10,6 +10,7 @@ use crate::ui::binary::BinaryView;
 use crate::ui::changes::ChangesView;
 use crate::ui::diff::DiffBody;
 use crate::ui::find::FindBar;
+use crate::ui::folder::FolderView;
 use crate::ui::footer::Footer;
 use crate::ui::header::PaneHeader;
 use crate::ui::hex::HexView;
@@ -52,6 +53,8 @@ pub(super) struct Ui {
     pub(super) preview_at: Option<find::PreviewAt>,
     pub(super) binary: BinaryView,
     pub(super) hex: HexView,
+    /// A selected folder's table, in the stack beside the hex view (`app/folder.rs`). Since v0.16.0.
+    pub(super) folder: FolderView,
     /// Two bars: beside plain text the bar is the thumb's column alone; beside filled content it has two blanks before it.
     pub(super) bar: ScrollBar,
     pub(super) narrow_bar: ScrollBar,
@@ -82,6 +85,7 @@ pub(super) fn build(app: &App, p: &Palette, dark: bool) -> Ui {
     let picture = Picture::new(app);
     let binary = BinaryView::new(app);
     let hex = HexView::new(app);
+    let folder = FolderView::new(app);
     let preview = CodeView::new(app, p);
     let preview_viewer = Viewer::new(app);
     preview_viewer.visible(false);
@@ -97,7 +101,8 @@ pub(super) fn build(app: &App, p: &Palette, dark: bool) -> Ui {
     viewer.widget().add(&reader.widget()).add(&markdown.widget()).add(&picture.widget());
     viewer.gutter().add(&reader.gutter());
     let settings = SettingsView::new(app);
-    stack.add(&welcome.root).add(&binary.root()).add(&hex.widget()).add(&viewer.view()).add(&preview_viewer.view());
+    stack.add(&welcome.root).add(&binary.root()).add(&hex.widget()).add(&folder.widget());
+    stack.add(&viewer.view()).add(&preview_viewer.view());
     stack.add(&diff.root);
     stack.add(&settings.root);
     viewer.view().add(&markdown_signs.view());
@@ -131,6 +136,7 @@ pub(super) fn build(app: &App, p: &Palette, dark: bool) -> Ui {
         preview_at: None,
         binary,
         hex,
+        folder,
         bar,
         narrow_bar,
         footer,

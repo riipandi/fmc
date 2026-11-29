@@ -24,9 +24,19 @@ fmc follows the terminal's background and switches between a dark and a light pa
 
 ## Preview
 
-With the file list focused, the file it selects shows in the reader after a short pause. Focus stays in the list, so you can move through a folder and read as you go. Selecting a folder leaves the reader as it is.
+With the file list focused, the file it selects shows in the reader after a short pause. Focus stays in the list, so you can move through a folder and read as you go. Selecting a folder shows its contents as a table (see [Folder view](#folder-view)).
 
 `Enter` opens the file and moves focus to the reader. `p` turns the preview on or off. The `auto_preview` setting decides whether it starts on. The preview is off below 60 columns.
+
+## Folder view
+
+Selecting a folder shows its contents in the reader as a table, after the same short pause as a file. The table has a header line and one row for each entry, in the list's order: folders first, then names. The header names the folder and gives its entry count.
+
+The first column is the name, and it is always shown. The columns after it are the ones `folder_columns` in [Configuration](configuration.md) names: by default the git mark, size, modified time, permissions, and owner. `kind` shows a file's extension, `folder`, or `link → target`; `items` shows how many entries a subfolder holds, `1000+` past a thousand. A folder's count appears when its row is on screen.
+
+With the reader focused, the scroll keys move the rows, and the bar and the wheel do too. `q` closes the table. `Enter` on a folder still opens or closes it in the list, and the focus stays in the list.
+
+On a narrow pane the table drops columns from the end, so the first columns you chose stay, and the name keeps at least 16 cells.
 
 ## Text
 

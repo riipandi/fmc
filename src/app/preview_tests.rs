@@ -56,12 +56,15 @@ fn only_the_newest_move_is_read() {
 }
 
 #[test]
-fn a_folder_selection_has_nothing_to_read() {
+fn a_folder_selection_is_read_for_its_table() {
     let (_app, model, _ui) = browsing();
     let mut m = model.borrow_mut();
     m.browser.select(Path::new("/hogwarts/hogsmeade"));
     m.preview_generation = 1;
-    assert_eq!(due(&m, 1), None);
+    assert_eq!(due(&m, 1), Some(PathBuf::from("/hogwarts/hogsmeade")));
+    let table = crate::app::folder::Folder::new(Path::new("/hogwarts/hogsmeade"), 1, Vec::new(), Vec::new());
+    m.shown = reader::Shown::Folder(Box::new(table));
+    assert_eq!(due(&m, 1), None, "a folder the table shows is not listed again");
 }
 
 #[test]

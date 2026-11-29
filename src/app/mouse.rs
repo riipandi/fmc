@@ -135,6 +135,8 @@ pub fn wire_mouse(model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) {
             |m, u, rows| {
                 if hex_bar(m) {
                     hex::scroll(m, rows);
+                } else if folder_bar(m) {
+                    folder::scroll(m, rows);
                 } else {
                     bar_box(m, u).scroll_by(0.0, rows as f64);
                 }
@@ -142,6 +144,8 @@ pub fn wire_mouse(model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) {
             |m, u, row| {
                 if hex_bar(m) {
                     hex::to_row(m, row);
+                } else if folder_bar(m) {
+                    folder::to_row(m, row);
                 } else {
                     bar_box(m, u).scroll_to(0.0, row as f64);
                 }
@@ -181,6 +185,21 @@ pub fn wire_mouse(model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) {
             paint(cx.app(), &mut m, &mut ui.borrow_mut());
         }
     });
+    // The folder table is no scroll box either: the wheel moves its rows.
+    let folder_view = ui.borrow().folder.widget();
+    folder_view.on_mouse({
+        let (model, ui) = (model.clone(), ui.clone());
+        move |cx, event| {
+            let rows = match event.kind {
+                MouseEventKind::ScrollUp => -1,
+                MouseEventKind::ScrollDown => 1,
+                _ => return,
+            };
+            let mut m = model.borrow_mut();
+            folder::scroll(&mut m, rows);
+            paint(cx.app(), &mut m, &mut ui.borrow_mut());
+        }
+    });
 
     // A tap on a footer hint presses the hint's key through the key path, so it runs the same Action.
     // `^q` has no tap.
@@ -215,6 +234,11 @@ pub fn wire_mouse(model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) {
 /// Whether the reader's bar moves the hex view: it shows, and no finder preview or changes body takes the bar.
 fn hex_bar(m: &Model) -> bool {
     m.shown.is_hex() && m.finder.is_none() && !changes::body_shows(m)
+}
+
+/// Whether the reader's bar moves the folder table, under the same rule as the hex view's.
+fn folder_bar(m: &Model) -> bool {
+    m.shown.folder().is_some() && m.finder.is_none() && !changes::body_shows(m)
 }
 
 /// A wheel over a gutter scrolls the box that holds its text, one row or one column a step.

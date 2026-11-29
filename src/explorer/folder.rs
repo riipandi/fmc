@@ -13,6 +13,8 @@ pub const NAME_MIN: usize = 16;
 /// The columns after the name, named as `folder_columns` names them. Since v0.16.0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Column {
+    /// The git mark of the row. Its text is the app's (the marks come from git, not the listing), so `cell` is blank. Since v0.16.0.
+    Git,
     Size,
     Modified,
     Permissions,
@@ -23,8 +25,9 @@ pub enum Column {
 }
 
 impl Column {
-    /// Every column, in the order a listing names them. Since v0.16.0.
-    pub const ALL: [Column; 7] = [
+    /// Every column, in the order the schema lists them. Since v0.16.0.
+    pub const ALL: [Column; 8] = [
+        Column::Git,
         Column::Size,
         Column::Modified,
         Column::Permissions,
@@ -37,6 +40,7 @@ impl Column {
     /// The column's name in `settings.json`, which is also its header. Since v0.16.0.
     pub fn name(self) -> &'static str {
         match self {
+            Column::Git => "git",
             Column::Size => "size",
             Column::Modified => "modified",
             Column::Permissions => "permissions",
@@ -45,6 +49,11 @@ impl Column {
             Column::Kind => "kind",
             Column::Items => "items",
         }
+    }
+
+    /// The column a name in `settings.json` names, or `None` for any other text. Since v0.16.0.
+    pub fn named(value: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|column| column.name() == value)
     }
 }
 
@@ -75,9 +84,17 @@ pub struct Row {
     pub items: Option<usize>,
 }
 
+impl Row {
+    /// Whether the row is a folder, by its file type (a link to one is not). Since v0.16.0.
+    pub fn is_folder(&self) -> bool {
+        self.mode & 0o170000 == 0o040000
+    }
+}
+
 /// The text of one column of a row. Since v0.16.0.
 pub fn cell(row: &Row, column: Column) -> String {
     match column {
+        Column::Git => String::new(),
         Column::Size => row.size.map_or_else(String::new, format_size),
         Column::Modified => modified_text(row.modified),
         Column::Permissions => permissions(row.mode),

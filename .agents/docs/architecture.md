@@ -812,7 +812,7 @@ Context: in Scouter a file shows in the reader only when it is opened: Enter, `l
 
 Decision (owner, 2026-11-27):
 
-- Auto-preview: while the sidebar is focused, a file that becomes selected (by `j`/`k`, the arrows, `[`/`]`, `g`/`G`, or a click) shows in the reader after a short debounce, without moving the focus. A folder leaves the reader as it is. On by default; `p` in the sidebar toggles it for the session, and `auto_preview` in `settings.json` sets the default.
+- Auto-preview: while the sidebar is focused, a file that becomes selected (by `j`/`k`, the arrows, `[`/`]`, `g`/`G`, or a click) shows in the reader after a short debounce, without moving the focus. A folder shows its contents as a table in the reader (superseded for folders on 2026-11-29: see "Decision: a selected folder shows its contents as a table in the reader"). On by default; `p` in the sidebar toggles it for the session, and `auto_preview` in `settings.json` sets the default.
 - Enter on a file opens it and moves the focus to the reader, as in Scouter. Enter on a folder toggles it.
 - `l`/`→` expand a folder and do nothing on a file; `h`/`←` collapse. Only Enter opens.
 - A click in the sidebar while another pane is focused only focuses the sidebar: the selection and the reader do not change. Once the sidebar is focused, a click selects the row (and previews a file, or toggles a folder). This amends "a click focuses the pane under the pointer", whose row actions now need the sidebar focused first.
@@ -2207,3 +2207,66 @@ Alternatives considered:
 - An OpenTUI `ScrollBox` around the list — rejected: it brings its own wheel scroll, which the page does not have, and its offset is set in cells from a laid-out position that the paint does not measure.
 - Dropping the blank lines between groups, or shrinking the rows — rejected: the page keeps its current form, and the rows would still not fit at 24 rows.
 - Taking the window's height from the layout's measure — rejected: the first paint has no measure, and the tree's list takes its height from the viewport too.
+
+### Decision: a selected folder shows its contents as a table in the reader
+
+Context: a folder selected in the list left the reader as it was (auto-preview, the record above). The owner asked (2026-11-29) for the selected folder's contents with size, permissions, owner, type, and more, in columns the user picks, with `q` still closing the view to the welcome screen. This record supersedes the line "A folder leaves the reader as it is" for folders; a file's preview is unchanged.
+
+Decision (owner, 2026-11-29):
+
+- A selected folder previews as a table in the reader, on the same 100 ms debounce as a file (`app/preview.rs` `moved` and `due`). The table replaces the shown document as a file's preview does, and neither moves the focus nor records a jump. The reader's header gives the folder's path and two quiet badges: `folder` and the entry count (`1 entry`, `N entries`).
+- The table has a header line and one row per entry, in the tree's order: folders first, then names in collation order, with the dotfile and hidden-name rules of the tree (`explorer/folder.rs`, `services/fs.rs` `folder_rows`).
+- `q` closes the table to the welcome screen as it closes any shown item (`app/reader.rs` `close`). Enter on a folder still toggles it in the tree, and the focus stays on the list. With the reader focused, the scroll keys move the table's rows; its bar and wheel move it too. No key is added.
+- The columns: `name` first, always, cut at its start with `…`; then the columns `folder_columns` names (the next record). `kind` is a file's lowercase extension (`file` without one, `other` for a device, pipe, or socket), `folder`, or `link → <target>`, as the tree's icon lookup reads the extension. A link's size is its `lstat` size. Both are provisional: the owner accepted them for this release and may change them.
+- The git column is the tree's mark glyph and colour, keyed by the path relative to the root (`diff/marks.rs`, the same `git::marks` the browse poll reads). It runs no git subprocess of its own.
+- The listing runs on a worker and is answered by an event, with the generation of the request: an answer for an older listing, or for a folder no longer selected, is dropped (`app/folder.rs`). The `items` count runs only for the rows in view, each counted up to 1001 entries, and is kept by path and modification time (`services/fs.rs` `count_folders`). The paint reads only the visible rows.
+
+Consequences:
+
+- (positive) A selected folder shows what it holds, and each file's details are one glance away without a key.
+- (positive) A file or a folder selected after it replaces the table, so the reader always shows the selection.
+- (negative) The table shows the folder as it was listed. A change in the folder shows when the folder is selected again, or in the next release's file events (the browse poll refreshes the tree, not the table).
+- (negative) `o` and the jump history ignore a folder: `Shown::path` does not name a folder, so a folder table is not a place to jump back to.
+
+Alternatives considered:
+
+- Keeping the reader as it was for folders (the record above) — superseded: the owner asked for the view.
+- A separate pane beside the reader — rejected: the narrow tiers have no room for a third pane, and the reader already owns the content area.
+- A modal table opened by a key — rejected: it adds a key and a focus state, and the owner asked for no new keys.
+
+### Decision: folder_columns sets a folder's columns, and the name always comes first
+
+Context: the folder view needs columns the user picks. A fixed set would show the same columns to everyone, and a Settings-page editor for a list is outside this release's scope.
+
+Decision (owner, 2026-11-29): a settings key `folder_columns`, an array of column names in display order:
+
+- The names are `git`, `size`, `modified`, `permissions`, `owner`, `group`, `kind`, and `items`. The default is `["git", "size", "modified", "permissions", "owner"]`. `[]` shows the name alone.
+- An unknown name is skipped, and its notice names it (`settings.json: folder_columns "<name>" is not a column; it is skipped.`), on the route the other keys use in `settings::parse`. A value that is not a list keeps the default. A list item that is not a string is skipped with its own notice.
+- The key is read at start, as the keys the Settings page does not edit are, so a change to the file applies at the next start. Each folder's table takes the columns that start read; the key is not on the Settings page.
+- The schema lists the names (`settings::schema`), and `settings_tests.rs` checks the property, the default, and the notices. The file is only read: no write of `settings.json` is added.
+
+Consequences:
+
+- (positive) Each user sees the columns they choose, in their order; the default matches what the owner asked for.
+- (negative) The list is edited by hand. The Settings page has no list editor, and a new name needs a release, as the other keys do.
+
+Alternatives considered:
+
+- A fixed set of columns — rejected: the owner asked for columns the user picks.
+- A Settings-page editor for the list — rejected: a list editor is out of scope for this release.
+
+### Decision: narrow widths drop columns from the end until the name keeps 16 cells
+
+Context: a folder's table sits in the reader's pane, which is narrow at 80 columns. Dropping columns from the middle would leave the reader with a gap the user did not choose, and dropping the name would hide what a row is.
+
+Decision (owner, 2026-11-29): the table keeps the leading columns of `folder_columns` that fit. Each column takes its widest cell or its header, whichever is wider, and one cell before it. Columns drop from the end until the name keeps at least 16 cells (`explorer/folder.rs` `NAME_MIN`, `fit`). The name takes the cells the columns leave, and a name that is longer is cut at its end with `…`. The name is never dropped.
+
+Consequences:
+
+- (positive) The leftmost columns the user chose stay; the name stays readable.
+- (negative) A user with a narrow pane sees fewer columns, and only the reader's width tells why. The live run at 80 columns kept git, size, and modified, and dropped permissions and owner, with the name at 22 cells.
+
+Alternatives considered:
+
+- Shrinking every column to fit — rejected: the owner's cell widths are fixed by their content, and a truncated date or mode is not readable.
+- Wrapping rows — rejected: a folder table is one line per entry.

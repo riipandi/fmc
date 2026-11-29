@@ -10,7 +10,7 @@ use fmc::reader::document::Refusal;
 use std::time::{Duration, Instant};
 use tempfile::TempDir;
 
-use super::{Opened, Reread, describe, folder_rows, list, open, open_lossy, reread};
+use super::{Opened, Reread, count_folders, describe, folder_rows, list, open, open_lossy, reread};
 
 /// A vault with Harry Potter and Dan Brown names, plus the noise files the tree drops.
 fn vault() -> TempDir {
@@ -289,4 +289,22 @@ fn a_ten_thousand_entry_folder_lists_under_200_ms_in_release() {
     if !cfg!(debug_assertions) {
         assert!(elapsed < Duration::from_millis(200), "listing took {elapsed:?}");
     }
+}
+
+#[test]
+fn a_count_is_kept_until_the_folder_changes_and_a_file_has_none() {
+    let dir = TempDir::new().unwrap();
+    let gringotts = dir.path().join("Gringotts");
+    fs::create_dir(&gringotts).unwrap();
+    fs::write(gringotts.join("galleon.txt"), "").unwrap();
+    fs::write(gringotts.join("key.txt"), "").unwrap();
+    fs::write(dir.path().join("vault.txt"), "").unwrap();
+    let paths = [gringotts.clone(), dir.path().join("vault.txt"), dir.path().join("missing")];
+    let settings = Settings::default();
+    assert_eq!(count_folders(&paths, &settings, false), [Some(2), None, None]);
+    // A new entry moves the folder's modification time, so the count is read again. The pause keeps a coarse clock from
+    // giving the folder the time it had.
+    std::thread::sleep(Duration::from_millis(20));
+    fs::write(gringotts.join("sword.txt"), "").unwrap();
+    assert_eq!(count_folders(&paths[..1], &settings, false), [Some(3)]);
 }

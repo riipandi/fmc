@@ -106,6 +106,8 @@ pub(super) struct Model {
     pub(super) auto_preview: bool,
     /// Counts the list's moves, so a preview is read only for the newest move (`app/preview.rs`).
     pub(super) preview_generation: u64,
+    /// Counts the folder listings the table asks for, so an answer for an older one is dropped (`app/folder.rs`). Since v0.16.0.
+    pub(super) folder_generation: u64,
     /// How the finder matches names: `find_mode` in `settings.json` sets the start, and `Ctrl+F` flips it for the run.
     pub(super) matching: fmc::find::Matching,
     /// The rows `]` and `[` move the list by, and the lines they scroll the reader by (`settings.json`).
@@ -237,6 +239,7 @@ pub(super) fn new_model(app: &App, root: PathBuf, pending: Option<Pending>) -> M
         diff_jump: None,
         auto_preview: fmc::settings::AUTO_PREVIEW,
         preview_generation: 0,
+        folder_generation: 0,
         matching: fmc::settings::FIND_MODE,
         sidebar_jump: fmc::settings::SIDEBAR_JUMP,
         reader_jump: fmc::settings::READER_JUMP,
