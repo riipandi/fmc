@@ -190,3 +190,33 @@ fn row(name: &str) -> Row {
         items: None,
     }
 }
+
+/// A folder change keeps the old rows until its listing answers, and once the listing is slow the summary reads the
+/// entries of the folder being listed, not the old folder's count.
+#[test]
+fn a_slow_folder_change_reads_the_new_folder_and_keeps_the_old_rows_until_then() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    let gringotts = b.hogsmeade.join("Gringotts");
+    let generation = {
+        let mut m = b.model.borrow_mut();
+        m.folder_generation += 1;
+        let generation = m.folder_generation;
+        m.folder_load = Some(Load { path: gringotts.clone(), generation, count: 0, slow: false });
+        generation
+    };
+    let screen = b.screen();
+    assert!(screen.contains("Honeydukes.md"), "the old rows stay until the listing answers:\n{screen}");
+    assert!(!screen.contains("reading…"), "a listing that is not slow yet says nothing:\n{screen}");
+    {
+        let mut m = b.model.borrow_mut();
+        progress(&mut m, &gringotts, generation, 42);
+        slow(&mut m, &gringotts, generation);
+    }
+    let screen = b.screen();
+    assert!(screen.contains("reading… 42 entries"), "the summary reads the folder being listed:\n{screen}");
+    assert!(
+        matches!(&b.model.borrow().shown, Shown::Folder(folder) if folder.path == b.hogsmeade),
+        "the table still shows the old folder until the listing answers"
+    );
+}

@@ -37,15 +37,17 @@ pub fn act(m: &mut Model, action: Action) {
 }
 
 /// Enter: collapse an expanded folder, or open the entry. A file opens with the reader focused, since it was opened
-/// to be read; a binary keeps the list (`reader::show_binary`).
+/// to be read; a binary keeps the list (`reader::show_binary`). In compact a folder opens as a page with its table, so
+/// Enter shows the table and keeps the folder expanded; `h` collapses it there.
 pub fn activate(m: &mut Model) {
     let path = m.browser.selected().to_path_buf();
-    if m.browser.tree.is_expanded(&path) {
+    let page = m.compact() && is_folder(m, &path);
+    if m.browser.tree.is_expanded(&path) && !page {
         m.browser.tree.collapse(&path);
         m.browser.select(&path);
         return;
     }
-    m.focus_reader_on_open = is_file(m, &path);
+    m.focus_reader_on_open = is_file(m, &path) || page;
     open(m, path);
 }
 

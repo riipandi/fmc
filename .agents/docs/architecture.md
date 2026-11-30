@@ -1,6 +1,6 @@
 # Architecture
 
-updated: 2026-11-30T00:02:13+07:00
+updated: 2026-11-30T07:50:00+07:00
 
 The architecture and the reasoning behind it. The layout lives in `shape.md`; the binding rules derived from these decisions live in `rules.md` and `rust.md`. This file keeps the why, so a settled decision is not re-litigated.
 
@@ -314,6 +314,8 @@ Consequences:
 - (positive) A rebound key shows on the row the user looks at. `--help` lists no keys, so it cannot disagree (the owner, 2026-11-27).
 - (negative) A row whose keys are all unbound reads `unbound`.
 - (negative) A second key for a documented action joins its row rather than getting its own, which is the reading above.
+
+Amended 2026-11-30 (coordinator-delegated, plan-00033 D7; C15): a row's keys are read in its section's contexts (`Keymap::keys_in`, `keys/mod.rs` `section_contexts`), so a key bound to the row's action in another context does not show on it. Before, the action alone decided, and a key the list no longer used could still show on a list row.
 
 Alternatives considered:
 
@@ -2907,15 +2909,16 @@ Alternatives considered:
 
 Recorded 2026-11-30.
 
-### Known gap: a folder table has no page in the compact tier, and the owner has not decided it
+### Known gap: a folder table has no page in the compact tier (decided 2026-11-30)
 
-Context: plan-00032 phase 1 checked the table at 40 columns and found that the folder table never reaches a page in the compact tier. `app/pages.rs` `sync` counts only documents (`Shown::has_document`), so a selected folder shows the list page and no table.
+Context: plan-00032 phase 1 checked the table at 40 columns and found that the folder table never reaches a page in the compact tier. `app/pages.rs` `sync` counted only documents (`Shown::has_document`), so a selected folder showed the list page and no table.
 
-Decision: the compact tier's folder table is left as it was in 0.19.0; the 40-column live check covers the menu and the footer. The rule's thumb case is the one the rule record above names.
+Decision (coordinator-delegated, 2026-11-30, plan-00033 D7): decided, and the gap is closed. Below 60 columns a selected folder's table is a page, as a file is. The record is "Decision: a folder's table is a page in the compact tier", at the end of this file.
 
 Consequences:
 
-- (negative) A folder table below 60 columns is still unreachable. Fixing it changes the compact page stack and is a decision for the owner.
+- (positive) A folder's contents are reachable on a phone: Enter opens the table, and `‹`, `q`, and `Esc` go back.
+- (negative) The 40-column live check covers the menu, the footer, and the table's page.
 
 Recorded 2026-11-30.
 
@@ -3017,5 +3020,78 @@ Alternatives considered:
 
 - Draw the partial list as it grows — rejected: the rows move under the cursor, and a name search on a partial index gives a count that changes at each batch.
 - Show a spinner instead of the count — rejected: the count tells the user how far the walk is, and a bound of 2 000 000 is only useful with it.
+
+Recorded 2026-11-30 (coordinator-delegated).
+
+### Decision: a folder's table is a page in the compact tier
+
+Context: plan-00032 phase 1 (2026-11-30) found that below 60 columns the folder table never reached a page: `Shown::Folder` did not count as a page, so a phone could list a folder but not read its contents (the Known gap above). Auto-preview is off in the compact tier, so moving the list never shows a table there, and a file's page opens only on Enter.
+
+Decision (coordinator-delegated, 2026-11-30, plan-00033 D7 and C14): below 60 columns a selected folder opens as a page, as a file does. `Enter` on a folder, and a tap on it, opens its table as the reader page and keeps the folder expanded in the list. `‹`, `q`, and `Esc` go back, and the table stays shown for the next visit. Enter on an expanded folder opens its table too; it does not collapse the folder in compact, and `h` collapses it. `app/pages.rs` `reader_page` counts a shown table as a page, and keeps the page while the selected folder's listing runs, since the table arrives after the page opens and the compact sync would otherwise hand the focus back to the list. `app/tree.rs` `activate` sends a folder through the reader path in compact. Medium and wide keep Enter's toggle and the table's auto-preview. The page's header drops its badges (`read-only`, `folder`, the entry count) below 60 columns, so the folder's name keeps its cells; the summary line counts the entries.
+
+Consequences:
+
+- (positive) A folder's contents are reachable at 40 columns, with the same back keys as a file, and the header reads `‹  hogwarts › gringotts` (it read `… › gr` with the badges).
+- (negative) In compact, Enter on an expanded folder does not collapse it; the collapse is `h` there. A user who learned the wide tier's Enter-to-collapse meets a difference on a phone.
+- (negative) `l` on a collapsed folder still only expands it in the list, with no page, as the tree's expand key does.
+
+Alternatives considered:
+
+- Auto-preview of a folder in compact — rejected: a move through the list would swap the page under the finger, and auto-preview is off in compact for files too.
+- Enter keeps its collapse and a second key opens the table — rejected: no key is free for it on a phone, and the page is what Enter does for a file.
+
+Recorded 2026-11-30 (coordinator-delegated).
+
+### Decision: the footer's key hints read the merged keymap, in their context
+
+Context: the footer's hints were fixed text (`ui/hints.rs`), while the `?` card read the merged keymap. A key the user moved showed its old label in the footer. The card and the footer also read an action in every context, so a key bound to the same action in the changes screen showed on a list row after the user had unbound it in the list (plan-00033 D7).
+
+Decision (coordinator-delegated, 2026-11-30, plan-00033 D7 and C15, C16): `Keymap::keys_in(contexts, actions)` lists the keys of the actions bound in the given contexts and in `everywhere`, each once, in table order. Each footer hint names its actions (`ui/hints.rs` `bound`), and the hints' contexts follow the pane (`contexts`: the table, the changes lists, the reader, the file list). A hint keeps its fixed label while its actions keep their default keys, as a card row does, so the default footer reads as it did; an action with no key reads `unbound`. The prompts and the Settings page keep fixed keys, since their keys are not the keymap's. The defaults are built once (`Keymap::defaults_ref`), because the footer compares on each paint. The footer's rows are rendered from the keymap the app holds (`Parser::keymap`).
+
+Consequences:
+
+- (positive) A rebound key shows its new key in the footer and on the card, and the footer lists the keys of the pane the user is in.
+- (negative) A footer key is a tap only when it is one key the taps know (`app/keys.rs` `hint_presses`): a remapped `^b` or `alt+x` shows, but a tap on it does nothing.
+- (negative) Below 80 columns the hints are ranked by the displayed key, so a remapped key ranks last and can be cut from a short row.
+
+Alternatives considered:
+
+- Build the hints from the card's rows — rejected: a hint names its action in a word of its own (`open`, `files`), and the card's rows carry longer text.
+- Keep the fixed label and mark the changed key — rejected: the old key would still show.
+
+Recorded 2026-11-30 (coordinator-delegated).
+
+### Decision: a notice's timer clears only its own notice
+
+Context: each footer notice armed a two-second timer that cleared the footer's message (`app/wiring.rs` `clear_message_later`). A second notice inside the first one's two seconds was cleared when the first timer fired, so it stayed on screen for half a second (plan-00033 D7).
+
+Decision (coordinator-delegated, 2026-11-30, plan-00033 D7 and C17): each arm takes a new generation (`Model::message_generation`). Its timer clears the message only when its generation is still the newest and the message is still the one it armed. A notice set without a timer, which replaces a timed one, is not cleared by that timer.
+
+Consequences:
+
+- (positive) A notice shows its two seconds, whatever notice came before it.
+- (negative) A notice set without a timer keeps its text until the next action clears it, as before. A second notice replaces the first; notices are not queued.
+
+Alternatives considered:
+
+- A queue of notices with their own times — rejected: the footer shows one notice at a time, so a queue would hold notices the user cannot read in time.
+- A generation on every message set — rejected: about seventy sites set the message; the check on arm covers the timed notices, which are the ones that clear.
+
+Recorded 2026-11-30 (coordinator-delegated).
+
+### Decision: a folder change says which folder it reads
+
+Context: while a listing runs, the table keeps the old folder's rows, dimmed. The summary read `reading… N entries` only when the listing was for the table's own folder, so a folder change showed the old folder's count for the whole listing, with no notice (plan-00033 D7).
+
+Decision (coordinator-delegated, 2026-11-30, plan-00033 D7 and C18): once the listing is slow (`SLOW_LISTING`, 150 ms), the summary reads `reading… N entries` for the listing being read, whichever folder the table shows. The old rows stay dimmed until the listing answers.
+
+Consequences:
+
+- (positive) A slow folder change names the folder it reads, with its count.
+- (negative) Before the slow mark, a folder change shows the old folder's rows and count, dimmed, as it did.
+
+Alternatives considered:
+
+- Hide the old rows at once — rejected: the old rows show what is still on screen until the new listing answers, and the dim is the signal that they are old.
 
 Recorded 2026-11-30 (coordinator-delegated).

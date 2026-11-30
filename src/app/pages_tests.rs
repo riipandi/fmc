@@ -8,7 +8,7 @@ use fmc::reader::document::decode;
 use opentui::testing::TestApp;
 
 use super::*;
-use crate::app::{build, layout, new_model, paint, tree, wire_mouse};
+use crate::app::{build, folder, layout, new_model, paint, reader, tree, wire_mouse};
 use crate::services::{Event, fs};
 
 /// A compact screen, 40 columns wide, with two files listed under `/hogwarts` and the first selected. The keys and the
@@ -223,4 +223,92 @@ fn an_open_finder_shows_cancel_in_the_bottom_bar() {
     app.press("/");
     repaint(&app, &model, &ui);
     assert!(bottom_row(&app).contains("Cancel"), "{:?}", bottom_row(&app));
+}
+
+/// The compact screen under `/hogwarts` with a folder `gringotts/` and one file, the folder selected.
+fn compact_folder() -> (TestApp, Rc<RefCell<Model>>, Rc<RefCell<Ui>>) {
+    let (app, model, ui) = compact();
+    {
+        let mut m = model.borrow_mut();
+        let root = PathBuf::from("/hogwarts");
+        let folder = Entry::new(&root, "gringotts", Kind::Directory);
+        m.browser.listed(&root, vec![folder, Entry::new(&root, "owls.txt", Kind::File)]);
+        m.browser.select(&root.join("gringotts"));
+    }
+    repaint(&app, &model, &ui);
+    (app, model, ui)
+}
+
+/// Enter on the selected folder, and the workers' answers: the folder is listed in the tree, and its table is listed
+/// and shown. The worker answers are fed in by hand, as the file tests feed `Opened`.
+fn enter_on_gringotts(app: &TestApp, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) {
+    let path = PathBuf::from("/hogwarts/gringotts");
+    let known = model.borrow().browser.tree.is_listed(&path);
+    app.press("return");
+    // A folder the tree has listed opens at once; one it has not waits for its listing, which the worker answers.
+    if !known {
+        let opened = Event::Opened { path: path.clone(), result: Ok(fs::Opened::Folder(Vec::new())) };
+        tree::apply(&mut model.borrow_mut(), &ui.borrow(), &opened);
+    }
+    // The table's listing is still running: the page is open already, and the focus stays in its reader.
+    repaint(app, model, ui);
+    assert_eq!(top(model), Page::Reader, "the page opens while the folder's listing runs");
+    assert_eq!(model.borrow().focus, Focus::Reader, "the page keeps the focus");
+    let generation = model.borrow().folder_generation;
+    let listing = fs::Listing { rows: Vec::new(), hidden: 0 };
+    folder::show(&mut model.borrow_mut(), &path, generation, listing);
+    repaint(app, model, ui);
+}
+
+fn shows_gringotts(model: &Rc<RefCell<Model>>) -> bool {
+    matches!(&model.borrow().shown, reader::Shown::Folder(folder) if folder.path == Path::new("/hogwarts/gringotts"))
+}
+
+#[test]
+fn enter_on_a_folder_pushes_its_table_as_a_page_and_q_pops_it() {
+    let (app, model, ui) = compact_folder();
+    enter_on_gringotts(&app, &model, &ui);
+    assert_eq!(top(&model), Page::Reader, "the folder's table is a page, as a file is");
+    assert_eq!(model.borrow().focus, Focus::Reader);
+    assert!(shows_gringotts(&model), "the table shows the folder");
+    assert_eq!(layout::width(&model.borrow(), 40), 0, "the page takes the whole screen");
+    assert!(app.render().row(1).contains('‹'), "the page has its back chevron");
+    app.press("q");
+    repaint(&app, &model, &ui);
+    assert_eq!(top(&model), Page::Files, "q goes back a page");
+    assert_eq!(model.borrow().focus, Focus::List);
+    assert!(shows_gringotts(&model), "the table stays for the next visit, as a file's document does");
+    assert_eq!(selected(&model), Path::new("/hogwarts/gringotts"), "the selection stays on the folder");
+}
+
+#[test]
+fn the_chevron_and_escape_go_back_from_a_folder_page() {
+    let (app, model, ui) = compact_folder();
+    enter_on_gringotts(&app, &model, &ui);
+    app.click(2, 1);
+    repaint(&app, &model, &ui);
+    assert_eq!(top(&model), Page::Files, "a tap on the chevron goes back");
+    enter_on_gringotts(&app, &model, &ui);
+    app.press("escape");
+    repaint(&app, &model, &ui);
+    assert_eq!(top(&model), Page::Files, "Esc goes back");
+}
+
+#[test]
+fn enter_on_an_expanded_folder_shows_its_table_and_h_collapses_it() {
+    let (app, model, ui) = compact_folder();
+    enter_on_gringotts(&app, &model, &ui);
+    app.press("q");
+    repaint(&app, &model, &ui);
+    assert!(model.borrow().browser.tree.is_expanded(Path::new("/hogwarts/gringotts")), "Enter expanded it");
+    app.press("return");
+    repaint(&app, &model, &ui);
+    assert_eq!(top(&model), Page::Reader, "Enter on the expanded folder opens its page too");
+    assert!(model.borrow().browser.tree.is_expanded(Path::new("/hogwarts/gringotts")), "and does not collapse it");
+    app.press("q");
+    repaint(&app, &model, &ui);
+    app.press("h");
+    repaint(&app, &model, &ui);
+    assert!(!model.borrow().browser.tree.is_expanded(Path::new("/hogwarts/gringotts")), "h collapses it");
+    assert_eq!(top(&model), Page::Files);
 }

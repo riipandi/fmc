@@ -17,7 +17,7 @@ impl Model {
 /// Keeps the stack in step with the screens. In compact the top page sets the focus: the reader and the key page take
 /// it, and the list pages leave it with the list. Runs at each paint, before the layout.
 pub fn sync(m: &mut Model) {
-    let reading = m.focus == Focus::Reader && !m.shown.shows_keys() && (m.shown.has_document() || m.changes.is_some());
+    let reading = m.focus == Focus::Reader && !m.shown.shows_keys() && reader_page(m);
     m.pages.sync(Page::Find, m.finder.is_some());
     m.pages.sync(Page::Changes, m.changes.is_some());
     m.pages.sync(Page::Keys, m.shown.shows_keys());
@@ -27,6 +27,13 @@ pub fn sync(m: &mut Model) {
         let reader = matches!(m.pages.top(), Page::Reader | Page::Keys | Page::Settings);
         m.focus = if reader { Focus::Reader } else { Focus::List };
     }
+}
+
+/// Whether the reader holds something the reader page shows: a document, a selected folder's table, or the changes body.
+/// A folder's table is a page as a file is, and its page stays open while the selected folder's listing runs.
+fn reader_page(m: &Model) -> bool {
+    let listing = m.folder_load.as_ref().is_some_and(|load| load.path.as_path() == m.browser.selected());
+    m.shown.has_document() || m.shown.folder().is_some() || m.changes.is_some() || listing
 }
 
 /// The compact header's lead while a page is open over Files: a `‹` that Back runs; the page name
@@ -54,7 +61,7 @@ pub fn switch(m: &mut Model) {
     }
     if m.focus == Focus::Reader {
         m.focus = Focus::List;
-    } else if m.shown.has_document() || m.changes.is_some() {
+    } else if reader_page(m) {
         m.focus = Focus::Reader;
     }
 }

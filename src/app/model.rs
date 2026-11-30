@@ -65,6 +65,8 @@ pub(super) struct Model {
     /// Since v0.19.1.
     pub(super) hover: Option<Hover>,
     pub(super) message: Option<Message>,
+    /// The newest footer message timer's generation: only that timer may clear the message it armed.
+    pub(super) message_generation: u64,
     /// Wrapping, kept across files.
     pub(super) wrap: bool,
     /// The places opened, back and forward.
@@ -279,6 +281,7 @@ pub(super) fn new_model(app: &App, root: PathBuf, pending: Option<Pending>) -> M
         notice: None,
         hover: None,
         message: None,
+        message_generation: 0,
         sidebar: None,
         visibility: Default::default(),
         drag: None,

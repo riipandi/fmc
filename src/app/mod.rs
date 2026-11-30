@@ -160,7 +160,7 @@ pub fn run(
             }
             // A failed launch stays in the footer, so the reason can be read; a launch that worked clears like a copy does.
             if matches!(event, Event::Launched { result: Ok(()), .. }) {
-                clear_message_later(cx.app(), &model, &ui);
+                clear_message_later(cx.app(), &mut model.borrow_mut(), &model, &ui);
             }
             repaint_after_layout(cx.app(), &model, &ui);
             poll::schedule(cx.app(), &model, &ui);
@@ -305,6 +305,8 @@ fn paint(app: &App, m: &mut Model, ui: &mut Ui) {
         _ if on_settings => Vec::new(),
         (Some(_), _) => vec![Badge { text: "preview".into(), kind: BadgeKind::Pill }],
         (None, Some((_, _, badges))) => badges,
+        // A compact folder page keeps the columns for the folder's name: its summary line counts the entries.
+        (None, None) if m.compact() && m.shown.folder().is_some() => Vec::new(),
         (None, None) => reader::badges(&m.shown, m.wrap, m.settings.values.max_text_size),
     };
     // The folder table's header is its breadcrumb, from the browsed root down to the folder.
@@ -508,7 +510,7 @@ fn paint(app: &App, m: &mut Model, ui: &mut Ui) {
         icons: m.settings.values.icons,
     };
     ui.footer.set_background(tint);
-    ui.footer.paint(&footer, usize::from(columns), p, &measure);
+    ui.footer.paint(&footer, m.parser.keymap(), usize::from(columns), p, &measure);
     overlay::draw(app, m, ui);
 }
 

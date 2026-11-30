@@ -14,6 +14,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Moving through the list reads the first 256 KiB of a file and says so in the footer (`preview 256 KiB`); Tab or Enter reads the rest. A preview of a large JSON file shows in about 170 ms, down from about 280 ms.
 - `max_text_size` takes 1 to 16 MiB, down from 1 to 64. A value above 16 is refused with the default, and a notice says so.
 - The finder searches the whole folder, up to 2 000 000 entries or 30 s, where it searched only the first 20 000 files: a phrase in a 200 000-file tree is found, where it said `no matches`. While the folder is read the footer counts the entries (`searching… N files`), and the list appears when the count is final. A search that stops says where, in words: `stopped at 2,000,000 files (the 2,000,000 entry limit)`, or `stopped after 64 MiB of text` for a text search.
+- Below 60 columns, `Enter` on a folder opens its contents as a page, as it opens a file, so the folder's table is reachable on a phone. `‹`, `q`, and `Esc` go back.
+- The footer's key hints show the keys your `keymap.json` binds, as the `?` list does. A key you did not change reads as before.
+
+### Fixed
+
+- A folder change reads `reading… N entries` for the folder it lists, once the listing is slow, not the old folder's count.
+- A notice keeps its own two seconds: a second notice that shows while the first one's timer runs no longer vanishes after half a second.
+- The `?` list and the footer show a key only where its action applies: a key bound to the same action in the changes screen no longer shows on the file list's row.
 
 ## [0.19.1] - 2026-11-30
 

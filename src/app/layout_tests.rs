@@ -132,6 +132,22 @@ fn a_tap_on_the_reader_header_does_nothing_at_80_columns() {
     assert_eq!(m.focus, Focus::Reader, "the press focuses the reader, as before");
 }
 
+/// Startup on a root whose only child is a folder: nothing is shown for it, so the welcome screen stays, and the folder
+/// waits for a move or Enter. The listing is what `tree::list` gives the first paint.
+#[test]
+fn a_root_whose_only_child_is_a_folder_starts_on_the_welcome_screen() {
+    let (app, model, ui) = panes(80);
+    {
+        let mut m = model.borrow_mut();
+        let root = PathBuf::from("/hogwarts");
+        m.browser.listed(&root, vec![fmc::explorer::Entry::new(&root, "hogsmeade", fmc::explorer::Kind::Directory)]);
+    }
+    paint(app.app(), &mut model.borrow_mut(), &mut ui.borrow_mut());
+    app.render();
+    assert!(!model.borrow().shown.is_some(), "the folder is not shown at startup");
+    assert!(screen(&app).contains("open file or folder"), "the welcome screen shows");
+}
+
 #[test]
 fn the_welcome_card_is_drawn_at_80_columns_and_not_in_compact() {
     let (app, _, _) = panes(80);

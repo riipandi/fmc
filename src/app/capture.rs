@@ -171,7 +171,7 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
         Action::RevealInFinder if m.changes.is_none() => open::reveal(&mut m),
         Action::Copy if m.shown.is_some() || m.focus == Focus::List || m.changes.is_some() => {
             if scroll::yank(&mut m, cx.app()) {
-                clear_message_later(cx.app(), model, ui);
+                clear_message_later(cx.app(), &mut m, model, ui);
             }
         }
         // Bookmarks and frequent folders work from the sidebar and the table, on the folder under the cursor.
@@ -190,7 +190,7 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
                 let ok = cx.app().copy_to_clipboard(&name);
                 let text = if ok { fmc::text::copied_summary(&name) } else { scroll::COPY_FAILED.into() };
                 m.message = Some(Message { text, error: !ok });
-                clear_message_later(cx.app(), model, ui);
+                clear_message_later(cx.app(), &mut m, model, ui);
             }
         }
         Action::JumpBack | Action::JumpForward if m.loading => {

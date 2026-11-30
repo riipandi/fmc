@@ -444,7 +444,8 @@ pub fn sync(
             lines.extend(table::details(detail.map(details).as_ref(), width, p, measure));
         }
     }
-    let reading = load.as_ref().filter(|load| load.slow && load.path == folder.path);
+    // A folder change keeps the old rows until the new listing answers, so the summary names the listing being read.
+    let reading = load.as_ref().filter(|load| load.slow);
     let text = match reading {
         Some(load) => format!("reading… {} {}", load.count, if load.count == 1 { "entry" } else { "entries" }),
         None => {

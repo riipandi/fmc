@@ -9,7 +9,8 @@ pub use keymap::{Keymap, Parsed};
 pub use parser::{Focus, Parser, Screen, State, Step};
 
 use crate::explorer::folder::Sort;
-use bindings::{Context, display_sequence};
+pub use bindings::Context;
+use bindings::display_sequence;
 
 /// One key press, named as OpenTUI Core names it: `name` is the lowercase key (`g`, `return`, `pagedown`), `text`
 /// the typed text (`G`, `?`, `{`), and Shift is set for capitals. `cmd` is the Super key (Cmd on a Mac), which a
@@ -368,6 +369,17 @@ const ROW_ACTIONS: &[(&str, &str, &[Action])] = &[
     ("Everywhere", "^q ^c", &[Action::Quit]),
 ];
 
+/// The contexts a card section's rows apply in. The Files rows are the tree's keys, so they read Browse.
+fn section_contexts(title: &str) -> &'static [Context] {
+    match title {
+        "Browse" | "Files" => &[Context::Browse],
+        "Table" => &[Context::Table],
+        "Reader" => &[Context::Reader],
+        "Changes" => &[Context::Changes, Context::ChangesList, Context::ChangesReader],
+        _ => &[],
+    }
+}
+
 fn section_title(context: Context) -> &'static str {
     match context {
         Context::Everywhere => "Everywhere",
@@ -386,8 +398,9 @@ fn row_keys(title: &str, label: &str, keymap: &Keymap, defaults: &Keymap) -> Str
     if actions.is_empty() {
         return label.into();
     }
-    let now = keymap.keys_for(actions);
-    if now == defaults.keys_for(actions) {
+    let contexts = section_contexts(title);
+    let now = keymap.keys_in(contexts, actions);
+    if now == defaults.keys_in(contexts, actions) {
         return label.into();
     }
     if now.is_empty() { "unbound".into() } else { now.join(" ") }

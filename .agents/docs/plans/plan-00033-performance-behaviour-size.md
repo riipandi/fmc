@@ -1,7 +1,7 @@
 ---
 status: in-progress
 created: 2026-11-30T06:16:30+07:00
-updated: 2026-11-30T07:21:38+07:00
+updated: 2026-11-30T07:50:00+07:00
 phases:
     - id: 1
       title: The sidebar's rows are cached, the table filter keeps its index, and the visual range is cheap
@@ -17,8 +17,8 @@ phases:
       note: "Before: the walk stopped at 20 000 entries (first 20,000 files), and a phrase on the 200 000-file tree returned no matches. After (release, arm64 macOS, warm cache, 200 000 files): the name query house-199/wing-3/room-0999 shows 1 match about 330 ms after the open; the walk streamed searching… 36,864 to 192,512 files with an empty list until it ended. room-0999 alone shows 800 matches, the list its first 200 rows from house-000 (the row cap is unchanged). Text search Room of Requirement finds house-042/wing-1/room-0403.txt (line 1), 1 match, after about 4 s, with no stop words. No 20,000 text on screen. The stop messages (entry and time bounds, byte and hit limits) are unit-tested; this tree does not reach the bounds."
     - id: 4
       title: Behaviour fixes - the loading gate, notices, footer hints, the compact folder page
-      status: pending
-      note: —
+      status: done
+      note: "Live (release build, Rex tabs, scratch XDG config and /tmp/fmc-p4 folders): at 40 columns Enter on a folder opens its table as a page (`‹  hogwarts › gringotts`, the rows, the details, `0 folders · 2 files · 0 B`); `q` goes back and keeps the folder expanded, Enter opens the page again, `h` collapses it. At 80 columns Enter toggles the folder as before and the footer keeps `j k move`. A keymap.json moving the list to `w`/`s` (and unbinding `j`, `k`, and the arrows) shows `s w move` in the list's footer at 80 columns, and the reader's footer keeps `j k scroll`. Two `Y` copies 1.5 s apart: the second notice still shows 2.5 s after the first and clears about 2 s after itself. A move from flat-10k to flat-100k: 0.35 s later the summary reads `reading… 99840 entries` for flat-100k while flat-10k's rows stay dimmed. A root whose only child is a folder starts on the welcome screen. `R` opens the Duplicate name dialog (`hogsmeade copy`, Cancel, OK), Esc writes nothing. `just verify`: 1351 tests run, 1351 passed, 2 skipped (the existing ignores)."
     - id: 5
       title: Readability - the dim role, word wrapping, units, key notation
       status: pending
@@ -84,6 +84,16 @@ Decisions taken while executing (coordinator-delegated, 2026-11-30; the owner's 
 - **C11 (phase 2, D5):** the preview cut is 256 KiB (`PREVIEW_BYTES`); Tab reads the rest through `Event::Opened`. A focus change, not Enter, starts that read, so Enter on a previewed file keeps its own read.
 - **C12 (phase 2):** `ui/markdown_images.rs` `targets` returns early for a source with no image and no HTML tag, which is the common case. It was 130 ms of UI-thread work for a 1 MiB Markdown file (`sample`).
 - **C13 (phase 3, D6):** the finder's list is not drawn while the index walk runs. The walk streams its count (`searching… N files`), and the rows, the name search, and the text search start when the index is complete or stopped. A partial list would move under the cursor and give counts that change per batch. Closing the finder cancels the walk; the plan did not name it, and a closed finder would otherwise keep a walk of up to 30 s running.
+- **C14 (phase 4, D7, coordinator-delegated 2026-11-30):** below 60 columns Enter on a folder opens its table as a page, as Enter opens a file; the folder stays expanded, and in compact Enter on an expanded folder opens the page instead of collapsing it (`h` collapses). Medium and wide keep the toggle. Reason: the Known gap, decided here as D7 directed. Recorded in `architecture.md`, "Decision: a folder's table is a page in the compact tier".
+- **C15 (phase 4, D7, coordinator-delegated):** keys are read per context: `Keymap::keys_in(contexts, actions)` replaces `keys_for`, and each card section and each footer hint reads its own contexts. Before, `keys_for` matched the action in every context, so the changes screen's `j` showed on the list's row after the list's `j` was unbound (found by the live remap). The card changes with it, which the phase's brief did not name; `architecture.md`, "The `?` card shows the merged keys", records the amendment.
+- **C16 (phase 4, D7, coordinator-delegated):** a footer hint keeps its fixed label while its actions keep their default keys, as a card row does, so the default footer is the same text. An action with no key reads `unbound`. Prompts and the Settings page keep their fixed keys (their keys are not keymap entries). Limits, recorded: a remapped key that is not one key taps nothing (`app/keys.rs` `hint_presses`), and below 80 columns a remapped key ranks last on a phone row.
+- **C17 (phase 4, D7, coordinator-delegated):** a notice's timer clears the message only while its generation is the newest and the message is still the one it armed. The first version borrowed the model inside `clear_message_later`, which the copy keys call while they hold it, so `Y` ended fmc (found live, with no stderr); the function now takes the caller's `&mut Model`, and `the_copy_name_key_clears_its_message_after_two_seconds` runs the key through the handler.
+- **C18 (phase 4, D7, coordinator-delegated):** the loading summary reads `reading… N entries` for the listing being read, once it is slow, whichever folder the table shows; the old rows stay dimmed, and the header still names the old folder until the answer. "Dims the old rows only briefly" was read as: the dim lasts the load, and the summary names the new folder from the slow mark on.
+- **C19 (phase 4, D7):** the startup welcome already matched D7 (the first paint selects the folder and no preview runs at startup). Verified in the tree and live; a test pins it. No code change.
+- **C20 (phase 4, D7):** `R` already asks first: `Act::Duplicate` opens the Duplicate name dialog (Cancel, OK) and copies only on OK. Verified in the tree and live; a test pins that nothing is written until OK. No code change.
+- **C21 (phase 4, D7, coordinator-delegated):** below 60 columns the compact folder page's header drops its badges (`read-only`, `folder`, the entry count), so the name keeps its cells (live: `… › gr` became `hogwarts › gringotts`). The summary line counts the entries.
+- **C22 (phase 4):** `pages.rs` `reader_page` keeps the compact page while the selected folder's listing runs. The table arrives after the page opens, and the sync reset the focus to the list in between, so the page never opened (found live at 40 columns, not by the tests, which fed the answers at once).
+- **C23 (phase 4):** `docs/keymaps.md` said `fmc --help` lists the keys the file sets; it lists none (checked with the release build), so the sentence names the footer and the `?` list only.
 
 Open question for the owner (not decided by the coordinator): the 1 MiB Markdown file with about 5 000 fences holds about 510 MB in the rendered view. Options: (1) a lower default cap for Markdown only (a new setting, a product decision); (2) accept the engine's cost and document it; (3) render the document in windows (an engine change, larger). Recommendation: (2) for 0.20.0, with (1) as a follow-up if the owner wants a bound.
 
