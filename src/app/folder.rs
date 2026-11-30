@@ -85,6 +85,8 @@ pub struct Folder {
     visual_unset: bool,
     /// The indices into `rows` of the rows the table shows, in order: every row, or those the filter keeps. Since v0.19.0.
     view: Vec<usize>,
+    /// The rows' name index that the filter matches against, built by the first filter of this listing.
+    filter_index: Option<Vec<Indexed>>,
     /// The rows whose `items` count has been asked for in this listing, so each row is asked once.
     asked: HashSet<usize>,
     /// The pane width the table last laid out for, which a click on the header is measured against. Since v0.19.0.
@@ -123,6 +125,7 @@ impl Folder {
             visual: None,
             visual_unset: false,
             view,
+            filter_index: None,
             asked: HashSet::new(),
             width: 0,
             last_click: None,
@@ -153,7 +156,7 @@ impl Folder {
     /// that row still shows. An empty filter keeps every row. Since v0.19.0.
     fn refilter(&mut self, filter: &str, matching: Matching) {
         let kept = self.row_at(self.cursor).map(|row| row.name.clone());
-        self.view = filtered(&self.rows, filter, matching);
+        self.view = filtered(&self.rows, &mut self.filter_index, filter, matching);
         let first = self.first();
         self.cursor = kept
             .and_then(|name| self.view.iter().position(|&row| self.rows[row].name == name))
@@ -213,9 +216,11 @@ impl Folder {
 
     /// The names of the rows in the visual range: from its start to the cursor, both included, and never the `..` line.
     /// Since v0.18.0.
-    fn range(&self) -> HashSet<String> {
+    fn range(&self) -> HashSet<&str> {
         let Some(anchor) = &self.visual else { return HashSet::new() };
-        let Some(start) = self.view.iter().position(|&row| self.path.join(&self.rows[row].name) == *anchor) else {
+        // The anchor is a row of this folder, so its name below the folder is the row's name.
+        let anchor_name = anchor.strip_prefix(&self.path).ok().and_then(|rest| rest.to_str());
+        let Some(start) = self.view.iter().position(|&row| Some(self.rows[row].name.as_str()) == anchor_name) else {
             return HashSet::new();
         };
         // The anchor's line and the cursor's, both included. Both are at or below the first row's line, so the range
@@ -225,7 +230,7 @@ impl Folder {
         let (low, high) = (anchor_line.min(self.cursor).max(first) - first, anchor_line.max(self.cursor) - first);
         self.view
             .get(low..=high)
-            .map_or_else(HashSet::new, |rows| rows.iter().map(|&row| self.rows[row].name.clone()).collect())
+            .map_or_else(HashSet::new, |rows| rows.iter().map(|&row| self.rows[row].name.as_str()).collect())
     }
 }
 
@@ -406,7 +411,7 @@ pub fn sync(
     let (marks, browser) = (&m.marks, &m.browser);
     let mark = |row: &Row| marks.mark(&relative(&root, &folder.path.join(&row.name)), p);
     let ignored = |row: &Row| marks.is_ignored(&relative(&root, &folder.path.join(&row.name)));
-    let marked = |row: &Row| range.contains(&row.name) || browser.is_marked(&folder.path.join(&row.name));
+    let marked = |row: &Row| range.contains(row.name.as_str()) || browser.is_marked(&folder.path.join(&row.name));
     let selected = (folder.cursor >= folder.top && folder.cursor < end).then(|| folder.cursor - folder.top);
     let decor = table::Decor { icons, mark: &mark, ignored: &ignored, marked: &marked, selected, sort };
     let fit = table::Fit { columns: &folder.columns[..kept], widths: &widths[..kept], width };
@@ -439,7 +444,8 @@ pub fn sync(
             lines.extend(table::details(detail.map(details).as_ref(), width, p, measure));
         }
     }
-    let reading = load.as_ref().filter(|load| load.slow && load.path == folder.path);
+    // A folder change keeps the old rows until the new listing answers, so the summary names the listing being read.
+    let reading = load.as_ref().filter(|load| load.slow);
     let text = match reading {
         Some(load) => format!("reading… {} {}", load.count, if load.count == 1 { "entry" } else { "entries" }),
         None => {
@@ -735,7 +741,7 @@ pub fn sort(m: &mut Model, sort: Sort) {
     let Shown::Folder(folder) = &mut m.shown else { return };
     let cursor = folder.row_at(folder.cursor).map(|row| row.name.clone());
     sort_rows(&mut folder.rows, sort);
-    folder.view = filtered(&folder.rows, &filter, matching);
+    folder.view = filtered(&folder.rows, &mut folder.filter_index, &filter, matching);
     let first = folder.first();
     folder.cursor = cursor
         .and_then(|name| folder.view.iter().position(|&row| folder.rows[row].name == name))
@@ -804,9 +810,13 @@ pub fn commit_visual(m: &mut Model) {
     }
     let names = folder.range();
     let unset = folder.visual_unset;
+    let paths: Vec<PathBuf> = folder
+        .rows
+        .iter()
+        .filter(|row| names.contains(row.name.as_str()))
+        .map(|row| folder.path.join(&row.name))
+        .collect();
     folder.visual = None;
-    let paths: Vec<PathBuf> =
-        folder.rows.iter().filter(|row| names.contains(&row.name)).map(|row| folder.path.join(&row.name)).collect();
     if unset {
         m.browser.remove_marks(paths);
     } else {

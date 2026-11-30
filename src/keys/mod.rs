@@ -9,7 +9,8 @@ pub use keymap::{Keymap, Parsed};
 pub use parser::{Focus, Parser, Screen, State, Step};
 
 use crate::explorer::folder::Sort;
-use bindings::{Context, display_sequence};
+pub use bindings::Context;
+use bindings::display_sequence;
 
 /// One key press, named as OpenTUI Core names it: `name` is the lowercase key (`g`, `return`, `pagedown`), `text`
 /// the typed text (`G`, `?`, `{`), and Shift is set for capitals. `cmd` is the Super key (Cmd on a Mac), which a
@@ -184,7 +185,7 @@ pub const KEY_SECTIONS: &[(&str, &[KeyRow])] = &[
         &[
             ("j k ↑ ↓", "move the selected row"),
             ("gg G", "top / bottom"),
-            ("^f ^b b ^d ^u", "page down and up; half a page"),
+            ("Ctrl+f Ctrl+b b Ctrl+d Ctrl+u", "page down and up; half a page"),
             ("Enter", "open the file in the reader; show the folder in the table"),
             ("h ← Backspace", "show the folder above, not above the browsed folder"),
             ("V", "select a range of rows: Esc or Tab marks it; a second V drops it"),
@@ -197,8 +198,8 @@ pub const KEY_SECTIONS: &[(&str, &[KeyRow])] = &[
             ("M", "bookmark the folder, or unmark it"),
             ("'", "pick a bookmark; Enter shows it"),
             ("Z", "pick a frequent folder, the most visited first"),
-            ("^a", "mark every row"),
-            ("^r", "invert the marks of the rows"),
+            ("Ctrl+a", "mark every row"),
+            ("Ctrl+r", "invert the marks of the rows"),
             (",n ,s ,m ,e", "sort by name, size, modified, or extension; a capital reverses it"),
             ("a A r R", "new file, new folder, rename, duplicate"),
             ("D delete", "move the marked rows, or the row, to the Trash"),
@@ -234,7 +235,7 @@ pub const KEY_SECTIONS: &[(&str, &[KeyRow])] = &[
         "Reader",
         &[
             ("j k", "scroll"),
-            ("space ^f b ^b ^d ^u", "page / half a page"),
+            ("space Ctrl+f b Ctrl+b Ctrl+d Ctrl+u", "page / half a page"),
             ("gg G", "top / bottom"),
             ("120G", "go to line 120"),
             ("{ }", "previous / next paragraph"),
@@ -282,7 +283,7 @@ pub const KEY_SECTIONS: &[(&str, &[KeyRow])] = &[
             ("Ctrl+. .", "show / hide dotfiles in the tree and the finder"),
             ("Ctrl+,", "the Settings page; each change saves to settings.json"),
             (": q", "quit"),
-            ("^q ^c", "quit"),
+            ("Ctrl+q Ctrl+c", "quit"),
         ],
     ),
 ];
@@ -316,8 +317,8 @@ const ROW_ACTIONS: &[(&str, &str, &[Action])] = &[
     ("Table", "Enter", &[Action::Toggle]),
     ("Table", "h ← Backspace", &[Action::Collapse]),
     ("Table", "V", &[Action::Visual]),
-    ("Table", "^a", &[Action::SelectAll]),
-    ("Table", "^r", &[Action::InvertMarks]),
+    ("Table", "Ctrl+a", &[Action::SelectAll]),
+    ("Table", "Ctrl+r", &[Action::InvertMarks]),
     ("Files", "space", &[Action::ContextMenu]),
     ("Files", "a", &[Action::NewFile]),
     ("Files", "A", &[Action::NewFolder]),
@@ -336,7 +337,11 @@ const ROW_ACTIONS: &[(&str, &str, &[Action])] = &[
     ("Reader", "j k", &[Action::Scroll(1), Action::Scroll(-1)]),
     ("Reader", "/", &[Action::Search]),
     ("Reader", "n N p", &[Action::NextMatch, Action::PreviousMatch]),
-    ("Reader", "space b ^d ^u", &[Action::Page(1), Action::Page(-1), Action::HalfPage(1), Action::HalfPage(-1)]),
+    (
+        "Reader",
+        "space Ctrl+f b Ctrl+b Ctrl+d Ctrl+u",
+        &[Action::Page(1), Action::Page(-1), Action::HalfPage(1), Action::HalfPage(-1)],
+    ),
     ("Reader", "gg G", &[Action::Top, Action::Bottom]),
     ("Reader", "{ }", &[Action::Paragraph(-1), Action::Paragraph(1)]),
     ("Reader", "w", &[Action::ToggleWrap]),
@@ -365,8 +370,19 @@ const ROW_ACTIONS: &[(&str, &str, &[Action])] = &[
     ("Everywhere", "Ctrl+/", &[Action::ToggleSidebar]),
     ("Everywhere", "Ctrl+. .", &[Action::ToggleDotfiles]),
     ("Everywhere", "Ctrl+,", &[Action::OpenSettings]),
-    ("Everywhere", "^q ^c", &[Action::Quit]),
+    ("Everywhere", "Ctrl+q Ctrl+c", &[Action::Quit]),
 ];
+
+/// The contexts a card section's rows apply in. The Files rows are the tree's keys, so they read Browse.
+fn section_contexts(title: &str) -> &'static [Context] {
+    match title {
+        "Browse" | "Files" => &[Context::Browse],
+        "Table" => &[Context::Table],
+        "Reader" => &[Context::Reader],
+        "Changes" => &[Context::Changes, Context::ChangesList, Context::ChangesReader],
+        _ => &[],
+    }
+}
 
 fn section_title(context: Context) -> &'static str {
     match context {
@@ -386,8 +402,9 @@ fn row_keys(title: &str, label: &str, keymap: &Keymap, defaults: &Keymap) -> Str
     if actions.is_empty() {
         return label.into();
     }
-    let now = keymap.keys_for(actions);
-    if now == defaults.keys_for(actions) {
+    let contexts = section_contexts(title);
+    let now = keymap.keys_in(contexts, actions);
+    if now == defaults.keys_in(contexts, actions) {
         return label.into();
     }
     if now.is_empty() { "unbound".into() } else { now.join(" ") }

@@ -132,6 +132,8 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
         // Tab moves to the reader only when it shows a document; an empty reader cannot take focus.
         Action::SwitchPane if m.focus == Focus::List && (m.shown.has_document() || m.selected_folder()) => {
             m.focus = Focus::Reader;
+            // A preview read only the file's start; the reader takes the rest, up to the cap.
+            reader::full_read(&m);
             // Auto-preview lists a folder only while the list has focus, so a folder not yet shown lists now.
             let selected = m.browser.selected().to_path_buf();
             if m.selected_folder() && m.shown.folder().is_none_or(|folder| folder.path != selected) {
@@ -169,7 +171,7 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
         Action::RevealInFinder if m.changes.is_none() => open::reveal(&mut m),
         Action::Copy if m.shown.is_some() || m.focus == Focus::List || m.changes.is_some() => {
             if scroll::yank(&mut m, cx.app()) {
-                clear_message_later(cx.app(), model, ui);
+                clear_message_later(cx.app(), &mut m, model, ui);
             }
         }
         // Bookmarks and frequent folders work from the sidebar and the table, on the folder under the cursor.
@@ -188,7 +190,7 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
                 let ok = cx.app().copy_to_clipboard(&name);
                 let text = if ok { fmc::text::copied_summary(&name) } else { scroll::COPY_FAILED.into() };
                 m.message = Some(Message { text, error: !ok });
-                clear_message_later(cx.app(), model, ui);
+                clear_message_later(cx.app(), &mut m, model, ui);
             }
         }
         Action::JumpBack | Action::JumpForward if m.loading => {

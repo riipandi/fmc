@@ -269,14 +269,11 @@ fn every_documented_key_is_bound() {
                 let sequence: Vec<String> = match *token {
                     "Ctrl+←" => vec!["^left".into()],
                     "→" if i > 0 && tokens[0] == "Ctrl+←" => vec!["^right".into()],
-                    "Ctrl+o" => vec!["^o".into()],
                     "Alt+i" => vec!["M-i".into()],
                     "Alt+v" => vec!["M-v".into()],
                     "Alt+r" => vec!["M-r".into()],
                     "Alt+a" => vec!["M-a".into()],
-                    "Ctrl+/" => vec!["^/".into()],
-                    "Ctrl+." => vec!["^.".into()],
-                    "Ctrl+," => vec!["^,".into()],
+                    t if t.starts_with("Ctrl+") => vec![format!("^{}", &t["Ctrl+".len()..])],
                     "Enter" => vec!["enter".into()],
                     t if t.len() == 2 && t.starts_with(',') => vec![",".into(), t[1..].to_string()],
                     "Backspace" => vec!["backspace".into()],
@@ -344,6 +341,16 @@ fn keymaps_doc_lists_every_row() {
         for (keys, action) in rows {
             let cell = keys.split(' ').map(|k| format!("`{k}`")).collect::<Vec<_>>().join(" ");
             assert!(doc.contains(&format!("| {action} | {cell} |")), "docs/keymaps.md lacks {keys}");
+        }
+    }
+}
+
+/// The card writes every key in one notation: `Ctrl+` and `Alt+`, never the caret or the `alt+` form. Since v0.20.0.
+#[test]
+fn the_card_writes_no_caret_or_lowercase_alt_keys() {
+    for (title, rows) in key_sections(&Keymap::defaults()) {
+        for (keys, action) in rows {
+            assert!(!keys.contains('^') && !keys.contains("alt+"), "{title}: {keys} ({action})");
         }
     }
 }

@@ -1088,3 +1088,6 @@ fn the_rename_caret_sits_before_the_extension() {
     b.type_name("-x");
     assert_eq!(b.field(), "robert-langdon-x.md");
 }
+
+#[path = "write_duplicate_tests.rs"]
+mod duplicate_tests;

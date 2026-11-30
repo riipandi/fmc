@@ -2,7 +2,6 @@
 //! edits at the caret, and Ctrl+Left edits the prompt rather than resizing the sidebar. Each edit that changes the text
 //! finds again, as typing does.
 
-use fmc::settings::Settings;
 use std::cell::RefCell;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -26,7 +25,7 @@ fn finding(dir: &Path) -> (TestApp, Rc<RefCell<Model>>, Rc<RefCell<Ui>>) {
     app.press("/");
     {
         let mut m = model.borrow_mut();
-        let index = crate::services::find::index(dir, |_| false, fmc::find::MAX_INDEXED, &Settings::default());
+        let index = crate::services::find::index_all(dir);
         let session = m.find_session;
         find::indexed(&mut m, session, index);
     }

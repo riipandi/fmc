@@ -1,6 +1,6 @@
 # Architecture
 
-updated: 2026-11-30T00:02:13+07:00
+updated: 2026-11-30T08:21:10+07:00
 
 The architecture and the reasoning behind it. The layout lives in `shape.md`; the binding rules derived from these decisions live in `rules.md` and `rust.md`. This file keeps the why, so a settled decision is not re-litigated.
 
@@ -314,6 +314,8 @@ Consequences:
 - (positive) A rebound key shows on the row the user looks at. `--help` lists no keys, so it cannot disagree (the owner, 2026-11-27).
 - (negative) A row whose keys are all unbound reads `unbound`.
 - (negative) A second key for a documented action joins its row rather than getting its own, which is the reading above.
+
+Amended 2026-11-30 (coordinator-delegated, plan-00033 D7; C15): a row's keys are read in its section's contexts (`Keymap::keys_in`, `keys/mod.rs` `section_contexts`), so a key bound to the row's action in another context does not show on it. Before, the action alone decided, and a key the list no longer used could still show on a list row.
 
 Alternatives considered:
 
@@ -2172,7 +2174,7 @@ Decision: nine keys, each in the schema and the file, with its range or list:
 
 - `hidden_names` (list of names, `[]`): added to the built-in list in every folder. Read at start, and not on the page.
 - `diff_context` (0 to 50, `3`) and `diff_context_wide` (0 to 200, `12`): on the page, in the Reading group.
-- `tab_width` (1 to 8, `4`), `images` (`true`), and `max_text_size` (whole MiB, 1 to 64, `1`): on the page, in the Reading group. `images` off keeps each Markdown picture box with its name and rows, without the picture.
+- `tab_width` (1 to 8, `4`), `images` (`true`), and `max_text_size` (whole MiB, 1 to 16, `1`; plan-00033 D4): on the page, in the Reading group. `images` off keeps each Markdown picture box with its name and rows, without the picture.
 - `icons` (`"nerd"` or `"plain"`, `"nerd"`): on the page, in Appearance. `plain` draws the folder marker and no file glyph, and the marker keeps the same two columns.
 - `mouse` (`true`): read at start, and not on the page.
 - `poll_seconds` (1 to 60, `2`): on the page, in Browsing. A check that takes long waits three times its own time, between the interval and fifteen times it (`app/poll.rs` `backoff`).
@@ -2907,14 +2909,328 @@ Alternatives considered:
 
 Recorded 2026-11-30.
 
-### Known gap: a folder table has no page in the compact tier, and the owner has not decided it
+### Known gap: a folder table has no page in the compact tier (decided 2026-11-30)
 
-Context: plan-00032 phase 1 checked the table at 40 columns and found that the folder table never reaches a page in the compact tier. `app/pages.rs` `sync` counts only documents (`Shown::has_document`), so a selected folder shows the list page and no table.
+Context: plan-00032 phase 1 checked the table at 40 columns and found that the folder table never reaches a page in the compact tier. `app/pages.rs` `sync` counted only documents (`Shown::has_document`), so a selected folder showed the list page and no table.
 
-Decision: the compact tier's folder table is left as it was in 0.19.0; the 40-column live check covers the menu and the footer. The rule's thumb case is the one the rule record above names.
+Decision (coordinator-delegated, 2026-11-30, plan-00033 D7): decided, and the gap is closed. Below 60 columns a selected folder's table is a page, as a file is. The record is "Decision: a folder's table is a page in the compact tier", at the end of this file.
 
 Consequences:
 
-- (negative) A folder table below 60 columns is still unreachable. Fixing it changes the compact page stack and is a decision for the owner.
+- (positive) A folder's contents are reachable on a phone: Enter opens the table, and `‹`, `q`, and `Esc` go back.
+- (negative) The 40-column live check covers the menu, the footer, and the table's page.
 
 Recorded 2026-11-30.
+
+### Decision: the sidebar keeps its visible rows, and the table's filter keeps its name index
+
+Context: plan-00033 (audit of 0.19.1, 2026-11-30). The sidebar rebuilt its full visible list on every call (a key, a paint, a hover, a wheel step), so a `j` in a 100 000-entry folder cost about 240 ms, a hover about 100 ms, and a wheel step about 120 ms, against 14 ms at 10 000. The table filter built a name index for every key, and the visual range joined a path for every row on every paint.
+
+Decision (coordinator-delegated, 2026-11-30, plan-00033 D1 and D2): `Tree` keeps `visible`, the rows in order with their depth, and each node keeps its row index. `Tree::rebuild` recomputes both, and the expanded list the watches read, on each change that can move a row: a listing, an expansion, a collapse, a reveal, a changed refresh, and the dotfiles choice. A key or a paint reads one row (`Tree::row`, `Browser::row`) or the count, and a path maps to its index with a field read (`Tree::index_of`). `Browser` answers the finder's flat rows from the same accessors. The selection stays a path, so a rebuild keeps it and moves its index. The table's filter keeps the rows' name index on the folder: the first filter of a listing builds it, and a new listing drops it with the folder. A sort reorders the rows without changing their names, so it keeps the index. The visual range compares names below the folder and returns borrowed names, so a paint allocates nothing per row.
+
+Consequences:
+
+- (positive) At 100 000 entries a `j`, a hover, and a wheel step take about the same time as at 10 000 (the harness's floor), and the idle RSS drops from about 236 MB to about 106 MB.
+- (positive) A filter key at 100 000 entries is within 2 times the 10 000 time.
+- (negative) A rebuild walks every node, so a listing or an expansion of a huge folder pays one linear pass more. The pass is cheap next to the listing itself, and nothing runs on a key or a paint.
+- (negative) The rebuild keeps one more copy of each visible path (`Tree::visible`) and of each expanded path (`Tree::expanded`).
+
+Alternatives considered:
+
+- A `HashMap` from path to index, maintained per change — rejected: the row index on the node needs no second copy of each path.
+- Cache the rows as `Row` values — rejected: `Row` borrows the nodes; an index into the nodes keeps the borrow rule simple.
+- Invalidate the filter index on each sort — rejected: the names do not change, and the index is only read by name.
+
+Recorded 2026-11-30 (coordinator-delegated).
+
+### Decision: a listing sorts on precomputed keys and reads its metadata on a few threads
+
+Context: plan-00033 audit (2026-11-30). A folder of 100 000 entries took about 0.9 s to show in its table. The worker spent about 350 ms in the sort, which called the natural collator for each comparison (about 1.7 million calls), and about 170 ms in one `lstat` per entry, on one thread.
+
+Decision (coordinator-delegated, 2026-11-30, plan-00033 D3): `sort_rows` builds each row's key once: the folder flag, the column's bytes (the natural collation key from `icu_collator`'s `write_sort_key_to`, the size and the time as big-endian bytes, the extension), and the natural name for a tie. `sort_by_cached_key` sorts on those keys; a descending sort reverses the column's bytes and nothing else. A folder past 4 096 entries has its `lstat` calls split over up to eight scoped threads, and the answers keep the listing's order. Owner, group, the time, and the size strings stay formatted for every row, as they were: the table's column widths need every cell, the formatting is about 30 ms at 100 000 rows, and the targets were met without lazy formatting.
+
+Consequences:
+
+- (positive) The table of 100 000 entries shows in about 0.4 s, under the 0.6 s target, with the same order the collator gave.
+- (positive) A sort of 100 000 rows is about 80 ms on the worker, against about 350 ms.
+- (negative) A row keeps its key bytes only while the sort runs; memory peaks higher during a listing of a huge folder by one key per row.
+- (negative) The metadata reads take more threads on a large folder, so a listing of a folder on a slow network mount reads several entries at once.
+
+Alternatives considered:
+
+- Lazy formatting of every column (plan-00033 D3 as written) — deferred: the targets were met, and lazy columns would make the widths a second pass.
+- A parallel `readdir` — rejected: a directory is read by one call.
+
+Recorded 2026-11-30 (coordinator-delegated).
+
+### Decision: an auto-preview reads 256 KiB, and Tab reads the rest up to the cap
+
+Context: plan-00033 audit (2026-11-30). Moving the list onto a 1.8 MB one-line JSON read and highlighted the whole first MiB before the reader showed it, about 280 ms each time, and the preview's memory was 68 MB. A `max_text_size` of up to 64 MiB made a plain text file of that size take over 1 GB.
+
+Decision (coordinator-delegated, 2026-11-30, plan-00033 D4 and D5): `fs::open_preview` reads at most `PREVIEW_BYTES` (256 KiB) of a text file, or the cap when the cap is smaller, and marks the document `preview`. The reader's footer says `preview 256 KiB`. Tab from the list to the reader asks for the whole file up to the cap (`app/reader.rs` `full_read`), through the same `Event::Opened` Enter's read uses, so the reader holds the whole file when it takes the focus. Enter reads the whole file as it did. `max_text_size` caps at 16 MiB (was 64): the setting's range, the page, the configuration page, and the schema follow, and a value above 16 is refused with the default, as any out-of-range value is.
+
+Consequences:
+
+- (positive) The JSON preview shows in about 170 ms (was about 280 ms) and holds 32 MB (was 68 MB).
+- (positive) A plain text file at the cap is at most 16 MiB of text, not 64.
+- (negative) A preview that is not focused does not show the rest of the file: the footer says `preview 256 KiB` until Tab or Enter. A file under 256 KiB is whole in a preview.
+- (negative) Tab on a cut preview reads the file again, so it waits for the read; the first screen is the preview's own.
+- (negative, not reached) A Markdown file keeps its memory: 1 MiB of Markdown with about 5 000 fences holds about 510 MB in the rendered view. The cost is the engine's view of the whole document, not the text copies, which the reader already keeps once (the bytes are dropped after the decode). Lazy rendering of the blocks needs the engine to render a window of a document; it is an open question for the owner (see the plan).
+
+Alternatives considered:
+
+- A cap per filetype (Markdown lower) — not decided: a new setting is a product decision for the owner.
+- Reading the preview on the UI thread — rejected: no file I/O on the UI thread.
+
+Recorded 2026-11-30 (coordinator-delegated).
+
+### Decision: the finder searches the whole tree, up to 2 000 000 entries or 30 s
+
+Context: plan-00033 audit (2026-11-30). The finder's index walk stopped at 20 000 entries and the text search never learned it had been cut, so on a 200 000-file tree a phrase that exists returned `no matches`. The walk is breadth first and cheap (about 0.3 s for 200 000 entries on the arm64 Mac of the phase's live run, warm cache), so the cap was the limit, not the walk.
+
+Decision (coordinator-delegated, 2026-11-30, plan-00033 D6): `services/find.rs` `index` takes `Bounds` (the entries, the time, and the entries between two progress reports) and the cancel flag. `FINDER` is 2 000 000 entries, 30 s, and a report every 4 096 entries. The walk ends with `Index::stop`: `Complete`, `Entries(limit)`, or `Time(bound)`. A walk that ends exactly at a bound is complete, as the entry bound was before. `Index::stopped` returns the words the footer adds (`stopped at N files (the 2,000,000 entry limit)`, `stopped at N files (the 30 s limit)`), and the name status and the text status both add them after their count. The text scan names the bound it hit: `Bound::Hits` at 200 hits, `Bound::Bytes` at the 64 MiB read (`MAX_SCANNED_UNITS`), in plain words. Name matching is unchanged (`find_mode`). Closing the finder, or walking again after a dotfile toggle, sets the cancel flag, so a walk of a huge tree does not run on after its finder has gone.
+
+Consequences:
+
+- (positive) A phrase in the 200 000-file tree is found (live: `Room of Requirement` finds `house-042/wing-1/room-0403.txt`, `1 match`, the full text scan about 4 s).
+- (positive) A stopped search is never silent: the footer names the bound it hit.
+- (negative) A tree larger than 2 000 000 entries, or a walk slower than 30 s, is searched only as far as the walk got. The footer says so, and a text search covers those entries only.
+- (negative) The index keeps each listed path three times (the path, its lowercase form, and its name's lowercase form), so a walk at the bound holds hundreds of megabytes. This is an estimate from the entry layout, not a measurement; the 20 000 cap bounded it at a few megabytes.
+
+Alternatives considered:
+
+- Let the walk run to its bound after the finder closes — rejected: a closed finder would keep a core busy for up to 30 s on a huge tree.
+- A lower bound, such as the old 20 000 — rejected: the owner asked for the whole tree, and the 2 000 000 entry bound is the one the plan set.
+
+Recorded 2026-11-30 (coordinator-delegated).
+
+### Decision: the finder's walk streams its count, and its list waits for the end
+
+Context: plan-00033 D6 (2026-11-30). A walk of 2 000 000 entries takes seconds, and the finder used to show `indexing…` until the whole walk was done. A partial list would change under the cursor as the walk ran, and a text search that starts on a partial index would give hits that a later walk changes.
+
+Decision (coordinator-delegated, 2026-11-30, plan-00033 C13): the walk sends `Event::Indexing` with its count after each batch, and the footer shows `searching… N files`. The list is not drawn while the walk runs: the rows stay empty, and the list and both searches start only when the walk is complete or stopped (`Event::Indexed`). The count is the walk's entries, not the matches. An empty query keeps its hint, and a count does not replace it.
+
+Consequences:
+
+- (positive) The user sees progress on a large tree, and a list that does not change while it is being read.
+- (positive) A name or text search always covers a finished index, so its count and its stop words describe the same walk.
+- (negative) A search on a huge tree shows nothing in the list for the walk's duration (about 0.3 s at 200 000 entries, up to 30 s at the bound).
+
+Alternatives considered:
+
+- Draw the partial list as it grows — rejected: the rows move under the cursor, and a name search on a partial index gives a count that changes at each batch.
+- Show a spinner instead of the count — rejected: the count tells the user how far the walk is, and a bound of 2 000 000 is only useful with it.
+
+Recorded 2026-11-30 (coordinator-delegated).
+
+### Decision: a folder's table is a page in the compact tier
+
+Context: plan-00032 phase 1 (2026-11-30) found that below 60 columns the folder table never reached a page: `Shown::Folder` did not count as a page, so a phone could list a folder but not read its contents (the Known gap above). Auto-preview is off in the compact tier, so moving the list never shows a table there, and a file's page opens only on Enter.
+
+Decision (coordinator-delegated, 2026-11-30, plan-00033 D7 and C14): below 60 columns a selected folder opens as a page, as a file does. `Enter` on a folder, and a tap on it, opens its table as the reader page and keeps the folder expanded in the list. `‹`, `q`, and `Esc` go back, and the table stays shown for the next visit. Enter on an expanded folder opens its table too; it does not collapse the folder in compact, and `h` collapses it. `app/pages.rs` `reader_page` counts a shown table as a page, and keeps the page while the selected folder's listing runs, since the table arrives after the page opens and the compact sync would otherwise hand the focus back to the list. `app/tree.rs` `activate` sends a folder through the reader path in compact. Medium and wide keep Enter's toggle and the table's auto-preview. The page's header drops its badges (`read-only`, `folder`, the entry count) below 60 columns, so the folder's name keeps its cells; the summary line counts the entries.
+
+Consequences:
+
+- (positive) A folder's contents are reachable at 40 columns, with the same back keys as a file, and the header reads `‹  hogwarts › gringotts` (it read `… › gr` with the badges).
+- (negative) In compact, Enter on an expanded folder does not collapse it; the collapse is `h` there. A user who learned the wide tier's Enter-to-collapse meets a difference on a phone.
+- (negative) `l` on a collapsed folder still only expands it in the list, with no page, as the tree's expand key does.
+
+Alternatives considered:
+
+- Auto-preview of a folder in compact — rejected: a move through the list would swap the page under the finger, and auto-preview is off in compact for files too.
+- Enter keeps its collapse and a second key opens the table — rejected: no key is free for it on a phone, and the page is what Enter does for a file.
+
+Recorded 2026-11-30 (coordinator-delegated).
+
+### Decision: the footer's key hints read the merged keymap, in their context
+
+Context: the footer's hints were fixed text (`ui/hints.rs`), while the `?` card read the merged keymap. A key the user moved showed its old label in the footer. The card and the footer also read an action in every context, so a key bound to the same action in the changes screen showed on a list row after the user had unbound it in the list (plan-00033 D7).
+
+Decision (coordinator-delegated, 2026-11-30, plan-00033 D7 and C15, C16): `Keymap::keys_in(contexts, actions)` lists the keys of the actions bound in the given contexts and in `everywhere`, each once, in table order. Each footer hint names its actions (`ui/hints.rs` `bound`), and the hints' contexts follow the pane (`contexts`: the table, the changes lists, the reader, the file list). A hint keeps its fixed label while its actions keep their default keys, as a card row does, so the default footer reads as it did; an action with no key reads `unbound`. The prompts and the Settings page keep fixed keys, since their keys are not the keymap's. The defaults are built once (`Keymap::defaults_ref`), because the footer compares on each paint. The footer's rows are rendered from the keymap the app holds (`Parser::keymap`).
+
+Consequences:
+
+- (positive) A rebound key shows its new key in the footer and on the card, and the footer lists the keys of the pane the user is in.
+- (negative) A footer key is a tap only when it is one key the taps know (`app/keys.rs` `hint_presses`): a remapped `^b` or `alt+x` shows, but a tap on it does nothing.
+- (negative) Below 80 columns the hints are ranked by the displayed key, so a remapped key ranks last and can be cut from a short row.
+
+Alternatives considered:
+
+- Build the hints from the card's rows — rejected: a hint names its action in a word of its own (`open`, `files`), and the card's rows carry longer text.
+- Keep the fixed label and mark the changed key — rejected: the old key would still show.
+
+Recorded 2026-11-30 (coordinator-delegated).
+
+### Decision: a notice's timer clears only its own notice
+
+Context: each footer notice armed a two-second timer that cleared the footer's message (`app/wiring.rs` `clear_message_later`). A second notice inside the first one's two seconds was cleared when the first timer fired, so it stayed on screen for half a second (plan-00033 D7).
+
+Decision (coordinator-delegated, 2026-11-30, plan-00033 D7 and C17): each arm takes a new generation (`Model::message_generation`). Its timer clears the message only when its generation is still the newest and the message is still the one it armed. A notice set without a timer, which replaces a timed one, is not cleared by that timer.
+
+Consequences:
+
+- (positive) A notice shows its two seconds, whatever notice came before it.
+- (negative) A notice set without a timer keeps its text until the next action clears it, as before. A second notice replaces the first; notices are not queued.
+
+Alternatives considered:
+
+- A queue of notices with their own times — rejected: the footer shows one notice at a time, so a queue would hold notices the user cannot read in time.
+- A generation on every message set — rejected: about seventy sites set the message; the check on arm covers the timed notices, which are the ones that clear.
+
+Recorded 2026-11-30 (coordinator-delegated).
+
+### Decision: a folder change says which folder it reads
+
+Context: while a listing runs, the table keeps the old folder's rows, dimmed. The summary read `reading… N entries` only when the listing was for the table's own folder, so a folder change showed the old folder's count for the whole listing, with no notice (plan-00033 D7).
+
+Decision (coordinator-delegated, 2026-11-30, plan-00033 D7 and C18): once the listing is slow (`SLOW_LISTING`, 150 ms), the summary reads `reading… N entries` for the listing being read, whichever folder the table shows. The old rows stay dimmed until the listing answers.
+
+Consequences:
+
+- (positive) A slow folder change names the folder it reads, with its count.
+- (negative) Before the slow mark, a folder change shows the old folder's rows and count, dimmed, as it did.
+
+Alternatives considered:
+
+- Hide the old rows at once — rejected: the old rows show what is still on screen until the new listing answers, and the dim is the signal that they are old.
+
+Recorded 2026-11-30 (coordinator-delegated).
+
+### Decision: a root whose only child is a folder opens on the welcome screen, and `R` asks before it copies
+
+Context: plan-00033 D7 asked for two checks: the startup case of a root whose only child is a folder, which must show the welcome screen, and `R` (Duplicate), which must ask before it writes.
+
+Decision: no code change; both already behave so and the phase checked them in the tree and live (plan-00033 C19, C20, 2026-11-30). `app/layout_tests.rs` `a_root_whose_only_child_is_a_folder_starts_on_the_welcome_screen` and `app/write_duplicate_tests.rs` `capital_r_writes_nothing_until_the_name_is_confirmed` pin them.
+
+Consequences:
+
+- (positive) The two behaviours are pinned, so a later change cannot drop either one unseen.
+- (negative) None.
+
+Alternatives considered:
+
+- A fix anyway — rejected: nothing failed in the tree or in the live run.
+
+Recorded 2026-11-30 (coordinator-delegated).
+
+### Decision: the dim role reads at 4.5:1 on the page
+
+Context: `dim` is the secondary text: the footer's action words, the folder table's header and summary, the Settings group headings, and the key names of the card's rows. The default pair's `dim` was 3.73:1 (light `#7d8590` on white) and 3.63:1 (dark `#666d78` on `#0d1117`); on the palette's own page (`fallback_background`, `#131519` and `#f6f8fa`) it was 3.50:1 in both modes, under the WCAG AA threshold of 4.5:1 for normal text. The bundled themes were measured on their own `bg` and on the page fmc tints from it (`tinted_background`): every `fg3` reaches 5.02:1 on `bg` and 4.68:1 on the tint (plan-00033 D8, C24).
+
+Decision (coordinator-delegated, 2026-11-30, plan-00033 D8 and C24): the default `dim` is `#7f8692` (dark) and `#656d78` (light), 4.98:1 and 4.92:1 on the palette's page, 4.70:1 and 4.66:1 on its tint. The bundled themes keep their `fg3`, since each already reaches the threshold on both pages, so the catalog files do not change. `theme/theme_tests.rs` checks `dim` on the page and on the tint for every palette the app can show, and the shortfall list counts `dim` below 4.5:1. DESIGN.md's frontmatter follows the palette.
+
+Consequences:
+
+- (positive) Secondary text reads at AA in the default pair and in every bundled theme, on the page and on the tint.
+- (negative) The default `dim` sits nearer `muted` (5.82:1 dark and 5.74:1 light on the page, both measured), so the two roles read closer together.
+- (negative) A terminal that used the old default tone sees a lighter line on the footer and the table.
+
+Alternatives considered:
+
+- Derive `dim` from `fg3` in code, as `ignored` is derived — rejected: the bundled values already pass, and a derived value would hide the source's role.
+- Use `muted` for `dim` — rejected: the two roles would be one colour, and the hierarchy the footer uses would be lost.
+
+Recorded 2026-11-30 (coordinator-delegated).
+
+### Decision: Settings values show their unit, and the help line wraps at a space
+
+Context: the Settings page showed `Max text size 1`, `Poll interval 2`, and `Tab width 4` with no unit. The help line under the list was one row with no wrap, so a help line wider than the page was cut mid-word at 40 columns (`Reader shows the file the list sele`); most help lines are wider than 40 columns less the indent (plan-00033 D8, C25, C26).
+
+Decision (coordinator-delegated, 2026-11-30, plan-00033 D8 and C25, C26): a number row shows its number and unit on the page: `2 rows` (`sidebar_jump`), `5 lines` (`reader_jump`), `2 s` (`poll_seconds`), `4 spaces` (`tab_width`), `1 MiB` (`max_text_size`), and `3 lines` and `12 lines` (the two context rows). The unit is singular for one (`1 space`, `1 row`, `1 line`). `Row::with_unit` makes the text; the file keeps the plain number (the schema and `json` are unchanged), and the number dialog types the plain number. The help line is a two-row text with a two-column left margin that wraps at a space (`WrapMode::Word`), so its second row lines up with the first. The list's window leaves five rows below it (`BELOW_LIST`, was four), so the list is one row shorter at each height.
+
+Consequences:
+
+- (positive) A unit names what a number counts, without a change to the file or the schema.
+- (positive) A help line wider than the page breaks at a space; a word is cut only when it is wider than the page.
+- (negative) The list shows one row less at every height, since a short help leaves its second row blank.
+
+Alternatives considered:
+
+- Shorten each help line to fit one row at 40 columns — rejected: the copy would lose meaning to fit a width.
+- Put the unit in the label (`Poll interval (s)`) — rejected: the label column is 18 cells, and the unit names the value.
+
+Recorded 2026-11-30 (coordinator-delegated).
+
+### Decision: one key notation, `Ctrl+` and `Alt+`, on the card and in the footer
+
+Context: the footer wrote `^q`, `^d ^u`, `^o alt+i`, and `^←→` as fixed labels (`ui/hints.rs`), while the card's formatted rows wrote `Ctrl+/` and `Ctrl+o Alt+i` (`Chord::display`) and its fixed labels wrote `^q ^c` and `^f ^b b ^d ^u`. The owner asked for one style, and the card's formatter is the reference (plan-00033 D8, C27).
+
+Decision (coordinator-delegated, 2026-11-30, plan-00033 D8 and C27): a key is written the way `Chord::display` writes it on the card: `Ctrl+q`, `Alt+i`, `Ctrl+← →`, `Ctrl+d Ctrl+u`, and `zz` for a sequence of plain letters. The card's fixed labels, the footer's fixed labels, the welcome card, and `docs/keymaps.md` follow it. `ui/hints_tests.rs` checks every footer key of the default keymap, on each screen state, for no `^` and no `alt+`, and each `Ctrl+` or `Alt+` token must be a key the formatter writes for a default binding. `keys/tests.rs` checks the card's labels the same way. `app/keys.rs` `hint_presses` reads the new labels, so a footer tap still presses the key. The Reader paging row's card label now matches its `KEY_SECTIONS` label, so a remapped paging key shows on that row, as the other rows do.
+
+Consequences:
+
+- (positive) A key reads the same on the card and in the footer, and the footer's key is one the card would name.
+- (negative) A `Ctrl+` key takes three more characters on the footer, so at 80 columns the footer drops a hint sooner (`footer_tests.rs` pins the new width).
+
+Alternatives considered:
+
+- Use `^` everywhere — rejected: a remapped row is written by the formatter with `Ctrl+`, so the caret would make the defaults and a remap disagree.
+- Build every footer label from the keymap — rejected: a footer label is short by design (`j k`, `Ctrl+q`), and a default footer must keep its text and width (C16).
+
+Recorded 2026-11-30 (coordinator-delegated).
+
+### Known gap: a Markdown table cuts a word in a narrow column (accepted for 0.20.0)
+
+Context: at 40 columns a Markdown table in the reader and the `?` key page break a word in a cell: `Hous|e`, `Founde|r`, `Backspac|e`, measured live on the phase's release build (`house-points.md`, the Keys card). The table is OpenTUI's `TextTable` (`opentui-0.9.9/src/widget/markdown.rs` `table`; `text_table.rs` `column_widths`). With the default `ColumnFitter::Proportional`, each column shrinks by the square root of its excess, and a column can end narrower than its longest word; `WrapMode::Word` breaks at a space only when the word fits. `MarkdownTableOptions` has no minimum width per column, and fmc sets only the colours (`ui/markdown.rs` `table_options`). `ColumnFitter::Balanced` does not fix it: the house table's longest words fit its 35 cells together (34), but neither fitter searches for that layout.
+
+Decision: accepted for 0.20.0 and tracked as an OpenTUI change: a column minimum width from its longest word, which `MarkdownTableOptions` does not offer (coordinator-delegated, 2026-11-30, plan-00033 C32). fmc's own wrap does not reach the table, so the cut stays until the engine gives columns a minimum. The plan's open question recommended a `Header: value` layout below the width where words stay whole; the coordinator chose the accepted gap instead, since that layout is a new look for narrow tables, which the owner has not chosen. Revisit it when an OpenTUI release gives each column a minimum width (read its changelog at each bump), or when the owner asks for the `Header: value` layout.
+
+Consequences:
+
+- (negative) At 40 columns a long word in a narrow column breaks across two lines (`Hous|e`, `Founde|r`, `Backspac|e`), in the reader and on the `?` Keys card, in both modes. `docs/markdown.md` says so.
+- (positive) The table is the engine's own layout at every width, with no second rendering mode to keep in step.
+
+Alternatives considered:
+
+- A `Header: value` layout below the width where words stay whole (`ui/markdown.rs`, `reader/tables.rs`) — not built: a new look for narrow tables is a product choice. It is the first option to build if the owner asks.
+- `ColumnFitter::Balanced` — rejected: the house table's longest words fit its 35 cells together (34), but neither fitter searches for a layout where each column keeps its longest word.
+
+Recorded 2026-11-30 (coordinator-delegated).
+
+### Known gap: a 1 MiB Markdown file holds about 500 MB in its rendered view, and the cap does not bound it (accepted for 0.20.0)
+
+Context: plan-00033 D4 asked for Markdown blocks to render lazily where the engine allows. The audit measured a 1 MB Markdown file with 5 236 fences at 287 to 485 MB (release). Phase 2 measured the 1 MiB fixture with about 5 000 fences at about 510 MB RSS, and the phase left it there. The text is not the cost: the `Document` keeps one copy of it (`reader/document.rs`), and the rest is the rendered view of the whole document, which the locked `opentui` does not let fmc draw in a window (C9). `max_text_size` caps the bytes read, not this view, so a larger cap raises the Markdown cost too (16 MiB not measured).
+
+Decision: accepted for 0.20.0, and documented in `docs/markdown.md` ("Size") (coordinator-delegated, 2026-11-30, plan-00033 C33). No Markdown-only cap and no windowed rendering in this release. The options that bound the cost are a Markdown-only cap, a new setting (a product choice for the owner, and the first follow-up if the owner wants a bound), or windowed rendering (an engine change, larger).
+
+Consequences:
+
+- (negative) A 1 MiB Markdown file with about 5 000 code blocks holds about 500 MB. A file with fewer blocks costs less; other shapes were not measured.
+- (positive) A Markdown file opens and renders as before; nothing changes in what it shows.
+
+Alternatives considered:
+
+- A Markdown-only cap (for example 1 MiB) — not built: a new setting or a fixed limit for Markdown is a product choice.
+- Windowed rendering of the blocks — not built: the engine must draw a window of a document, which the locked `opentui` does not offer here.
+
+Recorded 2026-11-30 (coordinator-delegated).
+
+### Decision: the shipped archives use a `dist` profile
+
+Context: the default release binary is 86.9 MiB, and about 84 % of it is tree-sitter parse tables, which are const data (plan-00033 D9, research of 2026-11-30: `tree-sitter-sequel` alone is 13.3 MB). The archives and packages came from `cargo build --release` in `.github/workflows/build.yml`, so every shipped byte was the release profile's.
+
+Decision (coordinator-delegated, 2026-11-30, plan-00033 D9 and C30, C31): `Cargo.toml` `[profile.dist]` inherits `release` and sets `lto = "thin"`, `codegen-units = 1`, and `strip = "symbols"`. `panic` stays `unwind`. `build.yml` builds the archives with `--profile dist` (macOS `cargo build`, Linux `cargo zigbuild` at glibc 2.17) and reads `target/<target>/dist/fmc`; its `.deb` and `.rpm` step copies that binary to `target/release/fmc`, the path the package metadata reads. `[profile.release]` and `[profile.dev]` are unchanged, and so are `just build`, `just install`, and the CI builds.
+
+Measured (arm64 macOS, the same tree `cd25049`, clean builds in scratch target directories, cargo's own timer):
+
+- Size: release 91,143,456 bytes (86.9 MiB); dist 87,275,920 bytes (83.2 MiB), 3,867,536 bytes or 4.2 % less. The `__TEXT` segment goes from 86,687,744 to 85,737,472 bytes. The 8ade64c baseline was 91,065,056 bytes.
+- Clean build: release 44.7 s; dist 59.6 s.
+- Runtime, the 100 000-entry table (`measure.py table`, two runs each): the table shows in 395 and 390 ms on release and 360 and 372 ms on dist; idle RSS 20.5 and 20.4 MB on release, 19.8 and 19.6 MB on dist. `fmc --version` prints the same line from both.
+- The Linux dist binary (`cargo zigbuild --profile dist`, glibc 2.17): the highest `GLIBC_` symbol is 2.17, the binary has no symbol table, and it is 94,289,440 bytes. The zigbuild test build (`--tests`) finishes with no `error[E`.
+- The suite passes on both profiles. `cargo test --release` runs the release suite: a `should_panic` test of a `debug_assert!` is now debug-only, as the panic-hook test in `tests/cli.rs` already is.
+
+Rejected alternatives:
+
+- `panic = "abort"`: a panic on a worker thread would exit without the UI thread restoring the terminal, which OpenTUI does only there (checked live, plan-00033 D9).
+- `opt-level = "s"` or `"z"`: 12 to 75 % slower highlighting for about 1 % less size.
+- Fat LTO: about 0.6 MiB less than thin LTO, for about 20 s more per target.
+- Compressing or lazily loading the grammar tables: needs forked grammar crates, and a lazy load breaks the single-binary install.
+- A newer `tree-sitter-sequel`: `=0.3.13` is the newest version on crates.io (index read 2026-11-30, 0.3.2 to 0.3.13, none yanked), so the pin stays and `rules.md` is unchanged.
+
+Consequences:
+
+- (positive) The shipped binary is 4.2 % smaller at the same speed on the table and the highlighting tests.
+- (negative) A clean build of an archive takes about 15 s longer on each release runner. Dev and CI builds are unchanged.
+- (negative) A local `cargo build --release` is not the binary the archives ship; `cargo build --profile dist` is.
+
+Recorded 2026-11-30 (coordinator-delegated).

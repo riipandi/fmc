@@ -37,15 +37,17 @@ pub fn act(m: &mut Model, action: Action) {
 }
 
 /// Enter: collapse an expanded folder, or open the entry. A file opens with the reader focused, since it was opened
-/// to be read; a binary keeps the list (`reader::show_binary`).
+/// to be read; a binary keeps the list (`reader::show_binary`). In compact a folder opens as a page with its table, so
+/// Enter shows the table and keeps the folder expanded; `h` collapses it there.
 pub fn activate(m: &mut Model) {
     let path = m.browser.selected().to_path_buf();
-    if m.browser.tree.is_expanded(&path) {
+    let page = m.compact() && is_folder(m, &path);
+    if m.browser.tree.is_expanded(&path) && !page {
         m.browser.tree.collapse(&path);
         m.browser.select(&path);
         return;
     }
-    m.focus_reader_on_open = is_file(m, &path);
+    m.focus_reader_on_open = is_file(m, &path) || page;
     open(m, path);
 }
 
@@ -89,10 +91,11 @@ fn expand(m: &mut Model) {
         return;
     }
     if m.browser.tree.is_expanded(&path) {
-        let rows = m.browser.tree.rows();
         let at = m.browser.selected_index();
-        let has_children = rows.get(at + 1).is_some_and(|next| next.depth > rows[at].depth);
-        drop(rows);
+        let has_children = match (m.browser.row(at), m.browser.row(at + 1)) {
+            (Some(row), Some(next)) => next.depth > row.depth,
+            _ => false,
+        };
         if has_children {
             m.browser.move_by(1);
         }
@@ -214,6 +217,7 @@ pub fn refresh_marks(m: &mut Model) {
 /// Applies a worker's event on the UI thread.
 pub fn apply(m: &mut Model, ui: &Ui, event: &Event) {
     match event {
+        Event::Indexing { session, files } => find::indexing(m, *session, *files),
         Event::Indexed { session, index } => find::indexed(m, *session, index.clone()),
         Event::ScanDue { session, scan } => find::scan_due(m, *session, *scan),
         Event::Searched { session, scan, progress } => find::searched(m, *session, *scan, progress.clone()),

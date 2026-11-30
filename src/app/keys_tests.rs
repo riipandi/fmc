@@ -1,4 +1,12 @@
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::rc::Rc;
+
+use fmc::keys::{Keymap, Parser, keymap};
+use opentui::testing::TestApp;
+
 use super::*;
+use crate::app::{build, new_model, paint};
 use crate::ui::hints::{Mode, Pane, Prompt, Shown, hints_for, prompt_hints};
 
 #[test]
@@ -15,13 +23,13 @@ fn a_tap_on_gg_presses_g_twice() {
 
 #[test]
 fn quit_has_no_tap() {
-    assert!(hint_presses("^q").is_none());
+    assert!(hint_presses("Ctrl+q").is_none());
 }
 
 #[test]
 fn every_footer_key_taps_except_the_named_few() {
     // `^q` stays on the keyboard, `h l` and `{ }` are motions with two keys, `^←→` is a resize, and `type` is no key.
-    let exempt = ["^q", "h l", "{ }", "^←→", "type"];
+    let exempt = ["Ctrl+q", "h l", "{ }", "Ctrl+← →", "type"];
     let mut hints = Vec::new();
     for mode in [Mode::Browse, Mode::Diff] {
         for pane in [Pane::Files, Pane::Reader] {
@@ -33,7 +41,14 @@ fn every_footer_key_taps_except_the_named_few() {
                                 for sidebar_hidden in [false, true] {
                                     for hex in [false, true] {
                                         let shown = Shown { markdown, image, hex, open, sidebar_hidden, table: false };
-                                        hints.extend(hints_for(mode, pane, wrap, all_files, shown));
+                                        hints.extend(hints_for(
+                                            Keymap::defaults_ref(),
+                                            mode,
+                                            pane,
+                                            wrap,
+                                            all_files,
+                                            shown,
+                                        ));
                                     }
                                 }
                             }
@@ -47,10 +62,27 @@ fn every_footer_key_taps_except_the_named_few() {
         hints.extend(prompt_hints(prompt));
     }
     for (key, action) in hints {
-        if !exempt.contains(&key) {
-            assert!(hint_presses(key).is_some(), "the hint `{key} {action}` has no tap");
+        if !exempt.contains(&key.as_ref()) {
+            assert!(hint_presses(&key).is_some(), "the hint `{key} {action}` has no tap");
         }
     }
+}
+
+/// A `keymap.json` that moves the list with `w` and `s` shows those keys in the footer, and the defaults stop showing
+/// once `j` and `k` are unbound. The footer's row is read from the screen.
+#[test]
+fn a_remapped_move_shows_its_keys_in_the_footer() {
+    let app = TestApp::new(80, 24);
+    let model = Rc::new(RefCell::new(new_model(app.app(), PathBuf::from("/hogwarts"), None)));
+    let ui = Rc::new(RefCell::new(build(app.app(), model.borrow().palette(), true)));
+    let text = r#"{"browse.w": "move_down", "browse.s": "move_up", "browse.j": null, "browse.k": null, "browse.down": null, "browse.up": null}"#;
+    model.borrow_mut().parser = Parser::new(keymap::parse(text).keymap);
+    paint(app.app(), &mut model.borrow_mut(), &mut ui.borrow_mut());
+    let frame = app.render();
+    let screen: Vec<String> = (0..24).map(|y| frame.row(y)).collect();
+    let screen = screen.join("\n");
+    assert!(screen.contains("s w move"), "the footer shows the new keys:\n{screen}");
+    assert!(!screen.contains("j k move"), "the defaults are gone:\n{screen}");
 }
 
 #[test]

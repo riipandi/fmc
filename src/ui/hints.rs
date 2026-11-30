@@ -1,6 +1,9 @@
 //! Footer pills and key hints per context.
 
+use std::borrow::Cow;
+
 use super::styled::{Measure, Seg};
+use fmc::keys::{Action, Context, Keymap};
 use fmc::theme::Palette;
 
 pub const HINT_GAP: &str = "   ";
@@ -26,7 +29,8 @@ pub enum Prompt {
     Command,
 }
 
-pub type Hint = (&'static str, &'static str);
+/// A footer hint: the key it shows, as the merged keymap names it, and what the key does.
+pub type Hint = (Cow<'static, str>, &'static str);
 
 pub fn prompt_label(prompt: Prompt) -> &'static str {
     match prompt {
@@ -47,16 +51,55 @@ pub fn pill_label(mode: Mode, pane: Pane) -> &'static str {
     }
 }
 
+/// A hint with fixed keys: the prompts and the Settings page read no keymap.
+fn fixed(key: &'static str, action: &'static str) -> Hint {
+    (Cow::Borrowed(key), action)
+}
+
+/// A hint whose key is what its actions have in the merged keymap. The fixed label stays while the actions keep their
+/// default keys, as a row of the `?` card does, so a key the user did not change reads as it always did.
+pub(super) fn bound(
+    keymap: &Keymap,
+    contexts: &[Context],
+    label: &'static str,
+    action: &'static str,
+    actions: &[Action],
+) -> Hint {
+    let keys = keymap.keys_in(contexts, actions);
+    let key = if keys == Keymap::defaults_ref().keys_in(contexts, actions) {
+        Cow::Borrowed(label)
+    } else if keys.is_empty() {
+        Cow::Borrowed("unbound")
+    } else {
+        Cow::Owned(keys.join(" "))
+    };
+    (key, action)
+}
+
 pub fn prompt_hints(prompt: Prompt) -> Vec<Hint> {
     match prompt {
         Prompt::Files => {
-            vec![("type", "filter"), ("↑ ↓", "move"), ("Enter", "open"), ("Tab", "text"), ("Esc", "cancel")]
+            vec![
+                fixed("type", "filter"),
+                fixed("↑ ↓", "move"),
+                fixed("Enter", "open"),
+                fixed("Tab", "text"),
+                fixed("Esc", "cancel"),
+            ]
         }
         Prompt::Text => {
-            vec![("type", "search"), ("↑ ↓", "move"), ("Enter", "open"), ("Tab", "files"), ("Esc", "cancel")]
+            vec![
+                fixed("type", "search"),
+                fixed("↑ ↓", "move"),
+                fixed("Enter", "open"),
+                fixed("Tab", "files"),
+                fixed("Esc", "cancel"),
+            ]
         }
-        Prompt::Reader => vec![("type", "search"), ("Enter", "next"), ("↑ ↓", "prev / next"), ("Esc", "close")],
-        Prompt::Command => vec![("type", "command"), ("Enter", "run"), ("Esc", "cancel")],
+        Prompt::Reader => {
+            vec![fixed("type", "search"), fixed("Enter", "next"), fixed("↑ ↓", "prev / next"), fixed("Esc", "close")]
+        }
+        Prompt::Command => vec![fixed("type", "command"), fixed("Enter", "run"), fixed("Esc", "cancel")],
     }
 }
 
@@ -78,134 +121,188 @@ pub struct Shown {
 
 /// The pane-switch hint: `Tab` moves to the sidebar while it shows. While it is hidden, `Tab` cannot reach it, so the
 /// slot names the key that shows it. The slot sits early in the list, where it fits at 80 columns.
-fn switch_hint(shown: Shown) -> Hint {
-    if shown.sidebar_hidden { ("^/", "sidebar") } else { ("Tab", "files") }
+fn switch_hint(keymap: &Keymap, shown: Shown) -> Hint {
+    if shown.sidebar_hidden {
+        bound(keymap, &[], "Ctrl+/", "sidebar", &[Action::ToggleSidebar])
+    } else {
+        bound(keymap, &[], "Tab", "files", &[Action::SwitchPane])
+    }
 }
 
-pub fn hints_for(mode: Mode, pane: Pane, wrap: bool, all_files: bool, shown: Shown) -> Vec<Hint> {
+/// The reader's sideways scroll, which a wrapped text does not offer.
+fn pan(keymap: &Keymap, ctx: &[Context], wrap: bool) -> Option<Hint> {
+    (!wrap).then(|| bound(keymap, ctx, "h l", "pan", &[Action::Pan(-4), Action::Pan(4)]))
+}
+
+/// The contexts whose keys a screen's hints read: the screen's own, and `everywhere` is always read.
+fn contexts(mode: Mode, pane: Pane, shown: Shown) -> &'static [Context] {
     if mode == Mode::Settings {
-        return vec![("j k", "move"), ("Enter", "change"), ("Esc q", "close"), ("^q", "quit")];
+        &[]
+    } else if shown.table && mode == Mode::Browse && pane != Pane::Files {
+        &[Context::Table]
+    } else if mode == Mode::Diff {
+        match pane {
+            Pane::Files => &[Context::ChangesList, Context::Changes],
+            Pane::Reader => &[Context::ChangesReader, Context::Changes],
+        }
+    } else if pane == Pane::Files {
+        &[Context::Browse]
+    } else {
+        &[Context::Reader]
     }
-    let pan: &[Hint] = if wrap { &[] } else { &[("h l", "pan")] };
+}
+
+pub fn hints_for(keymap: &Keymap, mode: Mode, pane: Pane, wrap: bool, all_files: bool, shown: Shown) -> Vec<Hint> {
+    let ctx = contexts(mode, pane, shown);
+    if mode == Mode::Settings {
+        return vec![
+            fixed("j k", "move"),
+            fixed("Enter", "change"),
+            fixed("Esc q", "close"),
+            bound(keymap, ctx, "Ctrl+q", "quit", &[Action::Quit]),
+        ];
+    }
     if shown.table && mode == Mode::Browse && pane != Pane::Files {
         return vec![
-            ("j k", "move"),
-            ("Enter", "open"),
-            ("h", "up"),
-            ("V", "select"),
-            ("Tab", "files"),
-            ("q", "close"),
-            ("?", "help"),
-            ("^q", "quit"),
+            bound(keymap, ctx, "j k", "move", &[Action::Scroll(1), Action::Scroll(-1)]),
+            bound(keymap, ctx, "Enter", "open", &[Action::Toggle]),
+            bound(keymap, ctx, "h", "up", &[Action::Collapse]),
+            bound(keymap, ctx, "V", "select", &[Action::Visual]),
+            bound(keymap, ctx, "Tab", "files", &[Action::SwitchPane]),
+            bound(keymap, ctx, "q", "close", &[Action::Close]),
+            bound(keymap, ctx, "?", "help", &[Action::Help]),
+            bound(keymap, ctx, "Ctrl+q", "quit", &[Action::Quit]),
         ];
     }
     if mode == Mode::Diff {
-        let other = ("a", if all_files { "one file" } else { "all files" });
+        let other = bound(keymap, ctx, "a", if all_files { "one file" } else { "all files" }, &[Action::ToggleScope]);
         return if pane == Pane::Files {
             vec![
-                ("j k", "move"),
-                ("Enter", "view"),
-                ("o", "open file"),
-                ("Tab", "diff"),
-                ("s", "split"),
+                bound(keymap, ctx, "j k", "move", &[Action::Move(1), Action::Move(-1)]),
+                bound(keymap, ctx, "Enter", "view", &[Action::FocusDiff]),
+                bound(keymap, ctx, "o", "open file", &[Action::OpenChanged]),
+                bound(keymap, ctx, "Tab", "diff", &[Action::SwitchPane]),
+                bound(keymap, ctx, "s", "split", &[Action::ToggleSplit]),
                 other,
-                ("d", "back"),
-                ("^←→", "resize"),
-                ("?", "help"),
-                ("^q", "quit"),
+                bound(keymap, ctx, "d", "back", &[Action::ToggleChanges]),
+                bound(keymap, ctx, "Ctrl+← →", "resize", &[Action::Resize(-1), Action::Resize(1)]),
+                bound(keymap, ctx, "?", "help", &[Action::Help]),
+                bound(keymap, ctx, "Ctrl+q", "quit", &[Action::Quit]),
             ]
         } else {
             // A hidden sidebar's key comes second: at a phone width the footer keeps only the first few hints.
-            let mut hints = vec![("j k", "scroll")];
+            let mut hints = vec![bound(keymap, ctx, "j k", "scroll", &[Action::Scroll(1), Action::Scroll(-1)])];
             if shown.sidebar_hidden {
-                hints.push(switch_hint(shown));
+                hints.push(switch_hint(keymap, shown));
             }
             hints.extend([
-                ("n N", "hunk"),
-                ("o", "open file"),
-                ("s", "split"),
+                bound(keymap, ctx, "n N", "hunk", &[Action::Hunk(1), Action::Hunk(-1)]),
+                bound(keymap, ctx, "o", "open file", &[Action::OpenChanged]),
+                bound(keymap, ctx, "s", "split", &[Action::ToggleSplit]),
                 other,
-                ("c", "fold"),
-                ("x", "context"),
-                ("y", "copy"),
-                ("w", "wrap"),
+                bound(keymap, ctx, "c", "fold", &[Action::ToggleFold]),
+                bound(keymap, ctx, "x", "context", &[Action::ToggleContext]),
+                bound(keymap, ctx, "y", "copy", &[Action::Copy]),
+                bound(keymap, ctx, "w", "wrap", &[Action::ToggleWrap]),
             ]);
             if !shown.sidebar_hidden {
-                hints.push(switch_hint(shown));
+                hints.push(switch_hint(keymap, shown));
             }
-            hints.extend_from_slice(pan);
-            hints.extend([("gg G", "top/bottom"), ("^d ^u", "page"), ("d", "back"), ("?", "help"), ("^q", "quit")]);
+            hints.extend(pan(keymap, ctx, wrap));
+            hints.extend([
+                bound(keymap, ctx, "gg G", "top/bottom", &[Action::Top, Action::Bottom]),
+                bound(keymap, ctx, "Ctrl+d Ctrl+u", "page", &[Action::HalfPage(1), Action::HalfPage(-1)]),
+                bound(keymap, ctx, "d", "back", &[Action::ToggleChanges]),
+                bound(keymap, ctx, "?", "help", &[Action::Help]),
+                bound(keymap, ctx, "Ctrl+q", "quit", &[Action::Quit]),
+            ]);
             hints
         };
     }
     if shown.image && pane != Pane::Files {
-        return vec![switch_hint(shown), ("d", "changes"), ("^q", "quit")];
+        return vec![
+            switch_hint(keymap, shown),
+            bound(keymap, ctx, "d", "changes", &[Action::ToggleChanges]),
+            bound(keymap, ctx, "Ctrl+q", "quit", &[Action::Quit]),
+        ];
     }
     if shown.hex && pane != Pane::Files {
         return vec![
-            ("j k", "scroll"),
-            switch_hint(shown),
-            ("gg G", "top/bottom"),
-            ("^d ^u", "page"),
-            ("/", "search"),
-            (":", "offset"),
-            ("t", "text"),
-            ("y", "copy"),
-            ("q", "close"),
-            ("?", "help"),
-            ("^q", "quit"),
+            bound(keymap, ctx, "j k", "scroll", &[Action::Scroll(1), Action::Scroll(-1)]),
+            switch_hint(keymap, shown),
+            bound(keymap, ctx, "gg G", "top/bottom", &[Action::Top, Action::Bottom]),
+            bound(keymap, ctx, "Ctrl+d Ctrl+u", "page", &[Action::HalfPage(1), Action::HalfPage(-1)]),
+            bound(keymap, ctx, "/", "search", &[Action::Search]),
+            bound(keymap, ctx, ":", "offset", &[Action::OpenCommand]),
+            bound(keymap, ctx, "t", "text", &[Action::OpenAsText]),
+            bound(keymap, ctx, "y", "copy", &[Action::Copy]),
+            bound(keymap, ctx, "q", "close", &[Action::Close]),
+            bound(keymap, ctx, "?", "help", &[Action::Help]),
+            bound(keymap, ctx, "Ctrl+q", "quit", &[Action::Quit]),
         ];
     }
     if pane == Pane::Files {
         return vec![
-            ("j k", "move"),
-            ("Enter", "open"),
-            ("/", "find"),
-            ("-", "up"),
-            ("h", "back"),
-            ("Tab", "reader"),
-            ("q", "close"),
-            ("d", "changes"),
-            ("w", "wrap"),
-            ("^←→", "resize"),
-            ("^o alt+i", "jump"),
-            ("?", "help"),
-            ("^q", "quit"),
+            bound(keymap, ctx, "j k", "move", &[Action::Move(1), Action::Move(-1)]),
+            bound(keymap, ctx, "Enter", "open", &[Action::Toggle]),
+            bound(keymap, ctx, "/", "find", &[Action::Find]),
+            bound(keymap, ctx, "-", "up", &[Action::GoUp]),
+            bound(keymap, ctx, "h", "back", &[Action::Collapse]),
+            bound(keymap, ctx, "Tab", "reader", &[Action::SwitchPane]),
+            bound(keymap, ctx, "q", "close", &[Action::Close]),
+            bound(keymap, ctx, "d", "changes", &[Action::ToggleChanges]),
+            bound(keymap, ctx, "w", "wrap", &[Action::ToggleWrap]),
+            bound(keymap, ctx, "Ctrl+← →", "resize", &[Action::Resize(-1), Action::Resize(1)]),
+            bound(keymap, ctx, "Ctrl+o Alt+i", "jump", &[Action::JumpBack, Action::JumpForward]),
+            bound(keymap, ctx, "?", "help", &[Action::Help]),
+            bound(keymap, ctx, "Ctrl+q", "quit", &[Action::Quit]),
         ]
         .into_iter()
-        .filter(|(key, _)| *key != "q" || shown.open)
+        .filter(|(_, action)| *action != "close" || shown.open)
         .collect();
     }
     let rendered = shown.markdown == Some(true);
-    let mut hints = vec![("j k", "scroll")];
+    // A hidden sidebar's key comes second: at a phone width the footer keeps only the first few hints.
+    let mut hints = vec![bound(keymap, ctx, "j k", "scroll", &[Action::Scroll(1), Action::Scroll(-1)])];
     if shown.sidebar_hidden {
-        hints.push(switch_hint(shown));
+        hints.push(switch_hint(keymap, shown));
     }
     if !rendered {
-        hints.extend_from_slice(pan);
+        hints.extend(pan(keymap, ctx, wrap));
     }
-    hints.push(("gg G", "top/bottom"));
+    hints.push(bound(keymap, ctx, "gg G", "top/bottom", &[Action::Top, Action::Bottom]));
     if !rendered {
-        hints.push(("{ }", "paragraph"));
+        hints.push(bound(keymap, ctx, "{ }", "paragraph", &[Action::Paragraph(-1), Action::Paragraph(1)]));
     }
-    hints.extend([("z z", "centre"), ("^d ^u", "page")]);
+    hints.extend([
+        bound(keymap, ctx, "zz", "centre", &[Action::Centre]),
+        bound(keymap, ctx, "Ctrl+d Ctrl+u", "page", &[Action::HalfPage(1), Action::HalfPage(-1)]),
+    ]);
     if !shown.sidebar_hidden {
-        hints.push(switch_hint(shown));
+        hints.push(switch_hint(keymap, shown));
     }
     if let Some(rendered) = shown.markdown {
-        hints.push(("m", if rendered { "source" } else { "preview" }));
+        let action = if rendered { "source" } else { "preview" };
+        hints.push(bound(keymap, ctx, "m", action, &[Action::ToggleMarkdown]));
     }
     if !rendered {
-        hints.push(("/", "search"));
+        hints.push(bound(keymap, ctx, "/", "search", &[Action::Search]));
     }
-    hints.extend([("y", "copy"), ("d", "changes"), ("^o alt+i", "jump")]);
+    hints.extend([
+        bound(keymap, ctx, "y", "copy", &[Action::Copy]),
+        bound(keymap, ctx, "d", "changes", &[Action::ToggleChanges]),
+        bound(keymap, ctx, "Ctrl+o Alt+i", "jump", &[Action::JumpBack, Action::JumpForward]),
+    ]);
     if !rendered {
-        hints.push(("w", "wrap"));
+        hints.push(bound(keymap, ctx, "w", "wrap", &[Action::ToggleWrap]));
     }
     if shown.open {
-        hints.push(("q", "close"));
+        hints.push(bound(keymap, ctx, "q", "close", &[Action::Close]));
     }
-    hints.extend([("?", "help"), ("^q", "quit")]);
+    hints.extend([
+        bound(keymap, ctx, "?", "help", &[Action::Help]),
+        bound(keymap, ctx, "Ctrl+q", "quit", &[Action::Quit]),
+    ]);
     hints
 }
 
@@ -218,7 +315,7 @@ pub fn row_text(hints: &[Hint]) -> String {
 pub fn fit_hints(hints: &[Hint], columns: usize, measure: Measure<'_>) -> Vec<Hint> {
     let mut fitted: Vec<Hint> = Vec::new();
     for hint in hints {
-        fitted.push(*hint);
+        fitted.push(hint.clone());
         if measure(&row_text(&fitted)) > columns {
             fitted.pop();
             break;
@@ -234,7 +331,7 @@ pub fn hint_segments(hints: &[Hint], palette: &Palette) -> Vec<Seg> {
         if i > 0 {
             segments.push(Seg::plain(HINT_GAP));
         }
-        segments.push(Seg::new(*key, palette.accent_soft));
+        segments.push(Seg::new(key.to_string(), palette.accent_soft));
         segments.push(Seg::new(format!(" {action}"), palette.dim));
     }
     segments
@@ -243,10 +340,10 @@ pub fn hint_segments(hints: &[Hint], palette: &Palette) -> Vec<Seg> {
 /// Below 80 columns a short row keeps these hints first: the one that leaves the current state, then
 /// help, find, and the pane switch. A sort is stable, so the other hints keep their order after them.
 pub fn phone_rank(hint: &Hint) -> u8 {
-    match *hint {
+    match (hint.0.as_ref(), hint.1) {
         ("y", "Copy") => 0,
         ("Esc", _) => 1,
-        ("^/", _) => 2,
+        ("Ctrl+/", _) => 2,
         ("q", _) => 3,
         ("?", _) => 4,
         ("/", _) => 5,
@@ -256,3 +353,7 @@ pub fn phone_rank(hint: &Hint) -> u8 {
         _ => 9,
     }
 }
+
+#[cfg(test)]
+#[path = "hints_tests.rs"]
+mod tests;

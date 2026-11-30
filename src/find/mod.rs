@@ -12,8 +12,6 @@ use neo_frizbee::{CaseMatching, Config, Matcher};
 
 use crate::explorer::{Entry, Kind};
 
-/// Entries the index holds before it stops, so a huge tree cannot exhaust memory.
-pub const MAX_INDEXED: usize = 20_000;
 /// Rows the name search shows, which keeps the list quick to draw and to scan.
 pub const MAX_MATCHES: usize = 200;
 
@@ -74,11 +72,44 @@ impl Indexed {
     }
 }
 
-/// The index of one folder: its paths in walk order, and whether the walk stopped at the limit.
+/// Why an index walk ended before its last entry, with the bound it hit. `Complete` is a walk that reached the end.
+/// Since v0.20.0.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Stop {
+    #[default]
+    Complete,
+    /// The walk listed this many entries and had more to list.
+    Entries(usize),
+    /// The walk ran for this long and had more to list.
+    Time(std::time::Duration),
+}
+
+impl Stop {
+    /// The words a status adds for a walk that stopped with `files` entries listed; `None` for a complete walk.
+    /// Since v0.20.0.
+    pub fn words(self, files: usize) -> Option<String> {
+        match self {
+            Self::Complete => None,
+            Self::Entries(limit) => {
+                Some(format!("stopped at {} files (the {} entry limit)", grouped(files), grouped(limit)))
+            }
+            Self::Time(time) => Some(format!("stopped at {} files (the {} s limit)", grouped(files), time.as_secs())),
+        }
+    }
+}
+
+/// The index of one folder: its paths in walk order, and why the walk ended.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Index {
     pub entries: Vec<Indexed>,
-    pub truncated: bool,
+    pub stop: Stop,
+}
+
+impl Index {
+    /// The status words for a walk that stopped early, or `None` when it reached the end. Since v0.20.0.
+    pub fn stopped(&self) -> Option<String> {
+        self.stop.words(self.entries.len())
+    }
 }
 
 /// One row of a name query: the path, and the character positions in it that a fuzzy match landed on (ascending; empty
@@ -112,24 +143,25 @@ fn compare(left: &Indexed, right: &Indexed) -> Ordering {
 }
 
 pub fn matches<'a>(index: &'a [Indexed], query: &str, matching: Matching) -> Matches<'a> {
-    matches_up_to(index, query, matching, MAX_MATCHES)
+    matches_up_to(index, query, matching, MAX_MATCHES, true)
 }
 
-/// Every match of `query` in `index`, with no cap on the list: the folder table's filter shows each row that matches.
-/// Since v0.19.0.
+/// Every match of `query` in `index`, with no cap on the list, in no particular order: the folder table's filter keeps
+/// each row whose name is listed, and never reads the order. Since v0.19.0.
 pub fn matches_all<'a>(index: &'a [Indexed], query: &str, matching: Matching) -> Matches<'a> {
-    matches_up_to(index, query, matching, usize::MAX)
+    matches_up_to(index, query, matching, usize::MAX, false)
 }
 
-/// The matches of `query` in `index`, at most `cap` of them listed; `total` counts them all.
-fn matches_up_to<'a>(index: &'a [Indexed], query: &str, matching: Matching, cap: usize) -> Matches<'a> {
+/// The matches of `query` in `index`, at most `cap` of them listed; `total` counts them all. `ordered` sorts the list
+/// as the finder shows it; an unordered list skips the sort.
+fn matches_up_to<'a>(index: &'a [Indexed], query: &str, matching: Matching, cap: usize, ordered: bool) -> Matches<'a> {
     match matching {
-        Matching::Substring => substring(index, query, cap),
-        Matching::Fuzzy => fuzzy(index, query, cap),
+        Matching::Substring => substring(index, query, cap, ordered),
+        Matching::Fuzzy => fuzzy(index, query, cap, ordered),
     }
 }
 
-fn substring<'a>(index: &'a [Indexed], query: &str, cap: usize) -> Matches<'a> {
+fn substring<'a>(index: &'a [Indexed], query: &str, cap: usize, ordered: bool) -> Matches<'a> {
     let lowered = query.to_lowercase();
     let mut words = lowered.split_whitespace();
     let Some(first) = words.next() else { return Matches { entries: Vec::new(), total: 0 } };
@@ -148,12 +180,16 @@ fn substring<'a>(index: &'a [Indexed], query: &str, cap: usize) -> Matches<'a> {
         }
     }
     let total = by_name.len() + by_path.len();
-    by_name.sort_by(|left, right| compare(left, right));
+    if ordered {
+        by_name.sort_by(|left, right| compare(left, right));
+    }
     if by_name.len() >= cap {
         by_name.truncate(cap);
         return Matches { entries: by_name.into_iter().map(|found| plain(&found.entry)).collect(), total };
     }
-    by_path.sort_by(|left, right| compare(left, right));
+    if ordered {
+        by_path.sort_by(|left, right| compare(left, right));
+    }
     by_path.truncate(cap - by_name.len());
     by_name.extend(by_path);
     Matches { entries: by_name.into_iter().map(|found| plain(&found.entry)).collect(), total }
@@ -166,16 +202,21 @@ fn plain(entry: &Entry) -> Found<'_> {
 /// The query is one needle, spaces included, matched as a subsequence of the path with no typos. The ranking is the
 /// match's score, then the shorter path and code-unit order (`compare`) for equal scores. The case is ignored, as the
 /// substring match is.
-fn fuzzy<'a>(index: &'a [Indexed], query: &str, cap: usize) -> Matches<'a> {
+fn fuzzy<'a>(index: &'a [Indexed], query: &str, cap: usize, ordered: bool) -> Matches<'a> {
     if query.is_empty() {
         return Matches { entries: Vec::new(), total: 0 };
     }
     let config = Config::default().casing(CaseMatching::Ignore);
     let names: Vec<&str> = index.iter().map(|found| found.entry.name.as_str()).collect();
     let mut hits = Matcher::new(query, &config).match_list_indices(&names);
-    hits.sort_by(|left, right| {
-        right.score.cmp(&left.score).then_with(|| compare(&index[left.index as usize], &index[right.index as usize]))
-    });
+    if ordered {
+        hits.sort_by(|left, right| {
+            right
+                .score
+                .cmp(&left.score)
+                .then_with(|| compare(&index[left.index as usize], &index[right.index as usize]))
+        });
+    }
     let total = hits.len();
     let entries = hits
         .into_iter()
@@ -200,16 +241,19 @@ fn char_positions(name: &str, bytes: &[u32]) -> Vec<usize> {
         .collect()
 }
 
-/// The footer's count for a name query: `no matches`, or the count with
-/// `, first 20,000 files` when the index stopped early. A fuzzy query names its mode first, where a narrow sidebar still shows it.
-pub fn names_status(total: usize, truncated: bool, matching: Matching) -> String {
+/// The footer's count for a name query: `no matches`, or the count, then the words of a walk that stopped early
+/// (`Index::stopped`). A fuzzy query names its mode first, where a narrow sidebar still shows it.
+pub fn names_status(total: usize, stopped: Option<&str>, matching: Matching) -> String {
     let count = if total == 0 {
         "no matches".to_string()
     } else {
         format!("{} {}", grouped(total), if total == 1 { "match" } else { "matches" })
     };
     let count = if matching == Matching::Fuzzy { format!("fuzzy, {count}") } else { count };
-    if truncated { format!("{count}, first {} files", grouped(MAX_INDEXED)) } else { count }
+    match stopped {
+        Some(words) => format!("{count}, {words}"),
+        None => count,
+    }
 }
 
 /// A count with thousands separators, as `toLocaleString("en-US")` writes it.

@@ -18,14 +18,22 @@ impl Keymap {
         Keymap { bindings: default_bindings() }
     }
 
+    /// The default keys, built once: the footer compares the merged keys with them on each paint.
+    pub fn defaults_ref() -> &'static Keymap {
+        static DEFAULTS: std::sync::OnceLock<Keymap> = std::sync::OnceLock::new();
+        DEFAULTS.get_or_init(Keymap::defaults)
+    }
+
     pub fn bindings(&self) -> &[Binding] {
         &self.bindings
     }
 
-    /// The keys of `actions`, shown the way the card shows them, each once, in table order.
-    pub fn keys_for(&self, actions: &[Action]) -> Vec<String> {
+    /// The keys of `actions` in the `contexts` they apply in, and in `everywhere`, shown the way the card shows them, each
+    /// once, in table order. A key bound to the same action in another context is not one of them.
+    pub fn keys_in(&self, contexts: &[Context], actions: &[Action]) -> Vec<String> {
         let mut keys: Vec<String> = Vec::new();
-        for binding in self.bindings.iter().filter(|b| actions.contains(&b.action)) {
+        let applies = |context: Context| context == Context::Everywhere || contexts.contains(&context);
+        for binding in self.bindings.iter().filter(|b| actions.contains(&b.action) && applies(b.context)) {
             let key = display_sequence(&binding.keys);
             if !keys.contains(&key) {
                 keys.push(key);

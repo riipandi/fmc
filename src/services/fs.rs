@@ -48,6 +48,28 @@ pub enum Opened {
 /// extension reads an image; any other regular file is read as text, and one the reader refuses (binary, or not UTF-8)
 /// is reported by its size and why. The settings give the listing's hidden names and the text's limits.
 pub fn open(path: &Path, loop_parents: &[PathBuf], settings: &Settings) -> Result<Opened, String> {
+    open_with(path, loop_parents, settings, settings.limits(), false)
+}
+
+/// The most bytes an auto-preview reads of a text file. A move through the list reads this much; Tab or Enter reads
+/// the file up to `max_text_size`. Since v0.20.0.
+pub const PREVIEW_BYTES: usize = 256 * 1024;
+
+/// `open` for an auto-preview: a text file is read up to `PREVIEW_BYTES` (or the cap, when it is smaller), and the
+/// document says it is a preview. Folders and images are opened as `open` opens them. Since v0.20.0.
+pub fn open_preview(path: &Path, loop_parents: &[PathBuf], settings: &Settings) -> Result<Opened, String> {
+    let limits = settings.limits();
+    let limits = document::Limits { max_bytes: limits.max_bytes.min(PREVIEW_BYTES), ..limits };
+    open_with(path, loop_parents, settings, limits, true)
+}
+
+fn open_with(
+    path: &Path,
+    loop_parents: &[PathBuf],
+    settings: &Settings,
+    limits: document::Limits,
+    preview: bool,
+) -> Result<Opened, String> {
     let metadata = fs::metadata(path).map_err(|error| describe(&error, "stat", Some(path)))?;
     if metadata.is_dir() {
         return list(path, loop_parents, settings).map(Opened::Folder);
@@ -59,7 +81,7 @@ pub fn open(path: &Path, loop_parents: &[PathBuf], settings: &Settings) -> Resul
     if !metadata.is_file() {
         return Err("Only regular text files can be viewed.".into());
     }
-    read(path, &metadata, settings)
+    read(path, &metadata, limits, preview)
 }
 
 /// A file's stamp: its modification time and size, which change when its text does.
@@ -93,12 +115,12 @@ pub fn reread(path: &Path, shown: &str, settings: &Settings) -> Reread {
 
 /// Reads a text document. It reads one byte past the cap, so the cut can be told from a file that
 /// ends at it.
-fn read(path: &Path, metadata: &fs::Metadata, settings: &Settings) -> Result<Opened, String> {
-    let limits = settings.limits();
+fn read(path: &Path, metadata: &fs::Metadata, limits: document::Limits, preview: bool) -> Result<Opened, String> {
     match document::decode(&read_capped(path, limits.max_bytes)?, limits) {
-        Ok(document) => {
-            Ok(Opened::Text { document: Document { size: metadata.len(), ..document }, stamp: stamp(metadata) })
-        }
+        Ok(document) => Ok(Opened::Text {
+            document: Document { size: metadata.len(), preview, ..document },
+            stamp: stamp(metadata),
+        }),
         Err(refusal) => Ok(Opened::Binary { size: metadata.len(), refusal }),
     }
 }
@@ -222,9 +244,9 @@ pub fn folder_rows(
         hidden += before - entries.len();
     }
     let mut rows = Vec::with_capacity(entries.len());
-    for entry in &entries {
+    for (entry, metadata) in entries.iter().zip(lstat_all(&entries)) {
         // An entry that vanished since the read is left out; the next listing shows it gone.
-        let Ok(metadata) = fs::symlink_metadata(&entry.path) else { continue };
+        let Some(metadata) = metadata else { continue };
         let folder = metadata.is_dir();
         let kind = if folder {
             "folder".to_string()
@@ -259,6 +281,29 @@ pub fn folder_rows(
         }
     }
     Ok(Listing { rows, hidden })
+}
+
+/// Entries past this count have their `lstat` calls split over threads: one call per entry is most of a large listing.
+/// Since v0.20.0.
+const PARALLEL_LSTAT: usize = 4096;
+
+/// The `lstat` of each entry, in the order of `entries`; `None` for an entry that cannot be read. A large folder's calls
+/// run on a few scoped threads, each on its own part, so the answers keep the listing's order. Since v0.20.0.
+fn lstat_all(entries: &[Entry]) -> Vec<Option<fs::Metadata>> {
+    let stat = |entry: &Entry| fs::symlink_metadata(&entry.path).ok();
+    let threads = std::thread::available_parallelism().map_or(1, |count| count.get()).min(8);
+    if threads < 2 || entries.len() < PARALLEL_LSTAT {
+        return entries.iter().map(stat).collect();
+    }
+    let part = entries.len().div_ceil(threads);
+    std::thread::scope(|scope| {
+        let workers: Vec<_> =
+            entries.chunks(part).map(|chunk| scope.spawn(move || chunk.iter().map(stat).collect::<Vec<_>>())).collect();
+        workers
+            .into_iter()
+            .flat_map(|worker| worker.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
+            .collect()
+    })
 }
 
 /// A file's birth time, where the file system keeps one (`statx` on Linux, `getattrlist` on macOS). Since v0.19.0.

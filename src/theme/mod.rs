@@ -163,7 +163,7 @@ pub struct Palette {
 pub const DARK: Palette = Palette {
     text: Hex::new("#d4d8de"),
     muted: Hex::new("#8b929c"),
-    dim: Hex::new("#666d78"),
+    dim: Hex::new("#7f8692"),
     ignored: Hex::new("#4a505a"),
     border: Hex::new("#2a2f3a"),
     row_active_bg: Hex::new("#222633"),
@@ -201,7 +201,7 @@ pub const DARK: Palette = Palette {
 pub const LIGHT: Palette = Palette {
     text: Hex::new("#1f2328"),
     muted: Hex::new("#59636e"),
-    dim: Hex::new("#7d8590"),
+    dim: Hex::new("#656d78"),
     ignored: Hex::new("#b1b8c0"),
     border: Hex::new("#d0d7de"),
     row_active_bg: Hex::new("#eaeef2"),

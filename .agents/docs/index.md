@@ -1,6 +1,6 @@
 # Agents Documentation Index
 
-updated: 2026-11-30T01:32:10+07:00
+updated: 2026-11-30T08:21:10+07:00
 
 Agent-only documentation. Start at the repo root `AGENTS.md` (workflow rules), then the core documents below. Everything else is reference, history, or contract; navigate from here.
 
@@ -46,8 +46,8 @@ Each file keeps its name for life; an archived file moves unchanged to `archive/
 
 | Path | Holds | Now |
 | --- | --- | --- |
-| `plans/` | Plan contracts, run phase by phase on the owner's go-ahead. | `plan-00033-performance-behaviour-size.md` (in-progress: the audit's performance and behaviour fixes and the `dist` profile; 0.20.0). No plan is open. Archived and done: plan-00015 to plan-00032. |
-| `issues/` | Findings that outlive a turn. | `issue-00015-kache-zigbuild.md` (open, area CI: kache cannot key the `fmc` crate under `cargo zigbuild` on Linux, so it runs uncached; the trigger is a kache release or a native-build decision) |
+| `plans/` | Plan contracts, run phase by phase on the owner's go-ahead. | `plan-00033-performance-behaviour-size.md` (done: the audit's performance and behaviour fixes and the `dist` profile, phases 1 to 8 landed; phase 8 is the final validation and the PR, and the 0.20.0 release is a separate step the owner runs). No plan is open. Archived and done: plan-00015 to plan-00032. |
+| `issues/` | Findings that outlive a turn. | `issue-00015-kache-zigbuild.md` (open, area CI: kache cannot key the `fmc` crate under `cargo zigbuild` on Linux, so it runs uncached; the trigger is a kache release or a native-build decision); `issue-00016-narrow-names-and-counts-clipped.md` (open, area the sidebar, reader header, and finder rows: names and counts cut inside a word at 40 to 140 columns; the trigger is the owner's choice of a cut style or a wider sidebar) |
 | `roadmap/` | Parked improvements with a named unlock. | `roadmap-00002-database-viewer.md` (living: RI-5, the SQLite and DuckDB viewer, parked); `roadmap-00003-windows.md` (living: RI-22, Windows, parked). |
 | `handover/` | Session compactions. | `handover-00001-parity-w0-w3.md` (partial, older: its open threads are closed or listed in 00002) |
 | `audit/` | Point-in-time audit reports. | `audit-00002-mobile.md` (completed: the phone audit at 40 to 90 columns; verdicts for P1 to P8 landed in plan-00004; the owner's real-touch checks are in handover-00005); `audit-00001-scouter-parity.md` (completed: the plan-00001 phase 22 parity audit; F-01 to F-06 fixed in phase 23, F-07 and F-08 approved deviations in 6cb4373) |

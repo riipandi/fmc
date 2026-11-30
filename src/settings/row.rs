@@ -134,6 +134,22 @@ impl Row {
         self.range().is_some()
     }
 
+    /// A number row's value as the Settings page shows it: the number and its unit (`1 MiB`, `2 s`, `4 spaces`), with the
+    /// unit in the singular for one. The file keeps the plain number, and the number dialog types the plain number.
+    /// Since v0.20.0.
+    pub fn with_unit(self, value: &str) -> String {
+        let Ok(count) = value.parse::<u32>() else { return value.into() };
+        let (one, many) = match self {
+            Row::SidebarJump => ("row", "rows"),
+            Row::ReaderJump | Row::DiffContext | Row::DiffContextWide => ("line", "lines"),
+            Row::TabWidth => ("space", "spaces"),
+            Row::PollSeconds => ("s", "s"),
+            Row::MaxTextSize => ("MiB", "MiB"),
+            _ => return value.into(),
+        };
+        format!("{count} {}", if count == 1 { one } else { many })
+    }
+
     /// The whole numbers a number row takes, the same range `parse` reads: a value outside it keeps the default.
     /// `None` for a row that is not a number. Since v0.14.0.
     pub fn range(self) -> Option<RangeInclusive<u32>> {
@@ -141,7 +157,7 @@ impl Row {
             Row::SidebarJump | Row::ReaderJump => Some(1..=u32::MAX),
             Row::PollSeconds => Some(1..=60),
             Row::TabWidth => Some(1..=8),
-            Row::MaxTextSize => Some(1..=64),
+            Row::MaxTextSize => Some(1..=16),
             Row::DiffContext => Some(0..=50),
             Row::DiffContextWide => Some(0..=200),
             _ => None,

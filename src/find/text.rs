@@ -60,7 +60,17 @@ pub struct Hit {
     pub snippet: Snippet,
 }
 
-/// What a scan has found so far: its hits, the files that had one, how far it got, and whether it was cut short.
+/// The limit that ended a scan before its last file. Since v0.20.0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Bound {
+    /// [`MAX_TEXT_HITS`] hits were found.
+    Hits,
+    /// [`MAX_SCANNED_UNITS`] units of text were read.
+    Bytes,
+}
+
+/// What a scan has found so far: its hits, the files that had one, how far it got, whether some matching lines were
+/// left out, the bound that stopped it, and whether it is done.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Progress {
     pub hits: Vec<Hit>,
@@ -68,6 +78,7 @@ pub struct Progress {
     pub scanned: usize,
     pub total: usize,
     pub truncated: bool,
+    pub bound: Option<Bound>,
     pub done: bool,
 }
 
@@ -81,7 +92,7 @@ pub struct Scan {
     total: usize,
     units: usize,
     hidden: bool,
-    stopped: bool,
+    bound: Option<Bound>,
 }
 
 impl Scan {
@@ -94,13 +105,13 @@ impl Scan {
             total,
             units: 0,
             hidden: false,
-            stopped: false,
+            bound: None,
         }
     }
 
     /// The limits are reached: the caller stops reading.
     pub fn stopped(&self) -> bool {
-        self.stopped
+        self.bound.is_some()
     }
 
     /// A file that could not be read or was skipped (an image, a binary): it counts as scanned.
@@ -111,7 +122,7 @@ impl Scan {
     /// Searches one file's text. Once the scan has stopped, the file counts as scanned and is not read.
     pub fn file(&mut self, path: &Path, relative: &str, text: &str) {
         self.scanned += 1;
-        if self.stopped {
+        if self.stopped() {
             return;
         }
         self.units += text.encode_utf16().count();
@@ -122,7 +133,11 @@ impl Scan {
         }
         self.hits.extend(hits);
         self.hidden |= more;
-        self.stopped = self.hits.len() >= MAX_TEXT_HITS || self.units > MAX_SCANNED_UNITS;
+        self.bound = match (self.hits.len() >= MAX_TEXT_HITS, self.units > MAX_SCANNED_UNITS) {
+            (true, _) => Some(Bound::Hits),
+            (false, true) => Some(Bound::Bytes),
+            (false, false) => None,
+        };
     }
 
     pub fn progress(&self, done: bool) -> Progress {
@@ -131,30 +146,32 @@ impl Scan {
             files: self.found,
             scanned: self.scanned,
             total: self.total,
-            truncated: self.hidden || self.stopped,
+            truncated: self.hidden,
+            bound: self.bound,
             done,
         }
     }
 }
 
-/// The footer's text for a scan: the progress while it runs, then the count, `N+` when hits
-/// were left out, or `first 200 matches` at the limit.
-pub fn text_status(progress: &Progress) -> String {
+/// The footer's text for a scan: the progress while it runs. Once it is done, the count (`N+` when lines were left out,
+/// `first 200 matches` at the hit limit), then the byte limit when it stopped there, then `stopped` (the words of an index
+/// walk that stopped early, from `Index::stopped`).
+pub fn text_status(progress: &Progress, stopped: Option<&str>) -> String {
     if !progress.done {
         return format!("searching {}/{}", grouped(progress.scanned), grouped(progress.total));
     }
-    if progress.hits.is_empty() {
-        return "no matches".into();
+    let count = match (progress.hits.len(), progress.truncated) {
+        (n, _) if n >= MAX_TEXT_HITS => format!("first {MAX_TEXT_HITS} matches"),
+        (0, _) => "no matches".into(),
+        (n, true) => format!("{} {}+", grouped(n), if n == 1 { "match" } else { "matches" }),
+        (n, false) => format!("{} {}", grouped(n), if n == 1 { "match" } else { "matches" }),
+    };
+    let mut parts = vec![count];
+    if progress.bound == Some(Bound::Bytes) {
+        parts.push(format!("stopped after {} MiB of text", MAX_SCANNED_UNITS >> 20));
     }
-    let count =
-        format!("{} {}", grouped(progress.hits.len()), if progress.hits.len() == 1 { "match" } else { "matches" });
-    if !progress.truncated {
-        count
-    } else if progress.hits.len() >= MAX_TEXT_HITS {
-        format!("first {MAX_TEXT_HITS} matches")
-    } else {
-        format!("{count}+")
-    }
+    parts.extend(stopped.map(str::to_string));
+    parts.join(", ")
 }
 
 /// The hits in one text, at most `limit`, and whether more lines matched: one hit per line.

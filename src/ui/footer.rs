@@ -2,10 +2,12 @@
 //! and facts on the right; then a row of key hints that fit. In the compact tier the footer is one row, the bottom bar (`ui/bars.rs`).
 //! `FooterState::render` is pure; `Footer` holds the widgets.
 
+use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::path::Path;
 
+use fmc::keys::{Action, Keymap};
 use fmc::layout::{Page, Tier, tier};
 use fmc::settings::Icons;
 use fmc::theme::{Hex, Palette};
@@ -14,7 +16,7 @@ use opentui::prelude::*;
 use super::bars;
 use super::find::PromptLine;
 use super::hints::{
-    HINT_GAP, Hint, Mode, Pane, Prompt, Shown, fit_hints, hint_segments, hints_for, phone_rank, pill_label,
+    HINT_GAP, Hint, Mode, Pane, Prompt, Shown, bound, fit_hints, hint_segments, hints_for, phone_rank, pill_label,
     prompt_hints, prompt_label, row_text,
 };
 use super::styled::{Measure, Seg, content, fit_end, fit_start, width};
@@ -184,7 +186,13 @@ struct Fact {
 
 impl FooterState {
     /// The band's left and right segments and the hint row, for a terminal `columns` wide.
-    pub fn render(&self, columns: usize, p: &Palette, measure: Measure<'_>) -> (Vec<Seg>, Vec<Seg>, Vec<Seg>) {
+    pub fn render(
+        &self,
+        keymap: &Keymap,
+        columns: usize,
+        p: &Palette,
+        measure: Measure<'_>,
+    ) -> (Vec<Seg>, Vec<Seg>, Vec<Seg>) {
         let icon = self.sidebar.map(|shown| Seg::new(format!("{} ", sidebar_glyph(shown, self.icons)), p.dim));
         let inner = columns.saturating_sub(2 + if icon.is_some() { SIDEBAR_CELLS } else { 0 });
         let label = self.prompt.map_or_else(|| pill_label(self.mode, self.pane), prompt_label);
@@ -197,7 +205,7 @@ impl FooterState {
         left.extend([pill, Seg::plain(" ")]);
         left.extend(self.describe(room, p, measure));
         let mut hints = vec![Seg::plain(" ")];
-        hints.extend(hint_segments(&self.hint_row(columns, measure), p));
+        hints.extend(hint_segments(&self.hint_row(keymap, columns, measure), p));
         (left, facts, hints)
     }
 
@@ -360,7 +368,7 @@ impl FooterState {
     }
 
     /// The hints on the second row, in order, for a terminal `columns` wide. `render` draws them; `hint_cells` taps them.
-    pub fn hint_row(&self, columns: usize, measure: Measure<'_>) -> Vec<Hint> {
+    pub fn hint_row(&self, keymap: &Keymap, columns: usize, measure: Measure<'_>) -> Vec<Hint> {
         let inner = columns.saturating_sub(2);
         let mut hints = match self.prompt {
             Some(prompt) => prompt_hints(prompt),
@@ -381,19 +389,19 @@ impl FooterState {
                     }
                     _ => Shown { open, sidebar_hidden, table, ..Shown::default() },
                 };
-                hints_for(self.mode, self.pane, self.wrap, all_files, shown)
+                hints_for(keymap, self.mode, self.pane, self.wrap, all_files, shown)
             }
         };
         // Below 80 columns a short row keeps the hints that leave the state first, and `Copy` leads while a selection
         // exists. At 80 columns and wider every hint keeps its fixed order.
         if tier(u16::try_from(columns).unwrap_or(u16::MAX)) != Tier::Wide {
             if self.selection && self.prompt.is_none() {
-                hints.retain(|hint| hint.0 != "y");
-                hints.push(("y", "Copy"));
+                hints.retain(|hint| hint.1 != "copy");
+                hints.push(bound(keymap, &[], "y", "Copy", &[Action::Copy]));
             }
             hints.sort_by_key(phone_rank);
         }
-        let (quit, rest): (Vec<Hint>, Vec<Hint>) = hints.into_iter().partition(|(key, _)| *key == "^q");
+        let (quit, rest): (Vec<Hint>, Vec<Hint>) = hints.into_iter().partition(|(_, action)| *action == "quit");
         let tail = fit_hints(&quit, inner, measure);
         let room = inner.saturating_sub(if tail.is_empty() { 0 } else { measure(&row_text(&tail)) + HINT_GAP.len() });
         let mut shown = fit_hints(&rest, room, measure);
@@ -402,10 +410,15 @@ impl FooterState {
     }
 
     /// Each hint's cells on the second row, from its left edge (`render` starts the row with a space), with its key.
-    pub fn hint_cells(&self, columns: usize, measure: Measure<'_>) -> Vec<(Range<usize>, &'static str)> {
+    pub fn hint_cells(
+        &self,
+        keymap: &Keymap,
+        columns: usize,
+        measure: Measure<'_>,
+    ) -> Vec<(Range<usize>, Cow<'static, str>)> {
         let mut cells = Vec::new();
         let mut at = 1;
-        for (i, (key, action)) in self.hint_row(columns, measure).into_iter().enumerate() {
+        for (i, (key, action)) in self.hint_row(keymap, columns, measure).into_iter().enumerate() {
             if i > 0 {
                 at += HINT_GAP.len();
             }
@@ -425,7 +438,7 @@ pub struct Footer {
     right: Text,
     hints: Text,
     /// Where the last paint put each hint, so a tap finds its key.
-    targets: RefCell<Vec<(Range<usize>, &'static str)>>,
+    targets: RefCell<Vec<(Range<usize>, Cow<'static, str>)>>,
     /// Whether the last paint drew the sidebar icon at the start of the status bar. Since v0.19.1.
     sidebar: Cell<bool>,
 }
@@ -452,30 +465,30 @@ impl Footer {
         self.band.bg(super::styled::color(hex));
     }
 
-    pub fn paint(&self, state: &FooterState, columns: usize, p: &Palette, measure: Measure<'_>) {
+    pub fn paint(&self, state: &FooterState, keymap: &Keymap, columns: usize, p: &Palette, measure: Measure<'_>) {
         // The compact footer is the bottom bar alone, one row.
         if tier(u16::try_from(columns).unwrap_or(u16::MAX)) == Tier::Compact {
             self.root.height(1);
             self.band.visible(false);
             let (drawn, targets) = state.bar(columns, p, measure);
             self.hints.set_text(content(&drawn, p.text));
-            *self.targets.borrow_mut() = targets;
+            *self.targets.borrow_mut() = targets.into_iter().map(|(cells, key)| (cells, Cow::Borrowed(key))).collect();
             self.sidebar.set(false);
             return;
         }
         self.root.height(2);
         self.band.visible(true);
         self.sidebar.set(state.sidebar.is_some());
-        let (left, right, hints) = state.render(columns, p, measure);
+        let (left, right, hints) = state.render(keymap, columns, p, measure);
         self.left.set_text(content(&left, p.text));
         self.right.set_text(content(&right, p.text));
         self.hints.set_text(content(&hints, p.text));
-        *self.targets.borrow_mut() = state.hint_cells(columns, measure);
+        *self.targets.borrow_mut() = state.hint_cells(keymap, columns, measure);
     }
 
     /// The key the last paint's hint at `column` names, for a tap on the hint row.
-    pub fn key_at(&self, column: usize) -> Option<&'static str> {
-        self.targets.borrow().iter().find(|(cells, _)| cells.contains(&column)).map(|(_, key)| *key)
+    pub fn key_at(&self, column: usize) -> Option<Cow<'static, str>> {
+        self.targets.borrow().iter().find(|(cells, _)| cells.contains(&column)).map(|(_, key)| key.clone())
     }
 
     /// Runs `handler` on a press in the hint row.

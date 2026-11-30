@@ -103,15 +103,26 @@ fn repaint_later(app: &App, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>, tr
     });
 }
 
-/// Clears the footer's message two seconds on, so a copy's confirmation does not linger. A message that lands in
-/// those two seconds is cleared early by this timer.
-pub(super) fn clear_message_later(app: &App, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) {
+/// Clears the footer's message two seconds on, so a copy's confirmation does not linger. Each call takes a new
+/// generation, and its timer clears the message only while it is the newest and the message is still the one it
+/// armed: a notice that lands in those two seconds keeps its own two seconds. `m` is the caller's borrow of the model,
+/// so the arm does not borrow it again.
+pub(super) fn clear_message_later(app: &App, m: &mut Model, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) {
+    m.message_generation += 1;
+    let (armed, generation) = (m.message.clone(), m.message_generation);
     let (model, ui) = (model.clone(), ui.clone());
     app.set_timeout(std::time::Duration::from_secs(2), move |cx| {
-        // A run's status stays until its answer, whatever timer was set before it.
-        if model.borrow().bulk.is_none() {
-            model.borrow_mut().message = None;
+        {
+            let mut m = model.borrow_mut();
+            // A run's status stays until its answer, whatever timer was set before it.
+            if m.message_generation == generation && m.message == armed && m.bulk.is_none() {
+                m.message = None;
+            }
         }
         paint(cx.app(), &mut model.borrow_mut(), &mut ui.borrow_mut())
     });
 }
+
+#[cfg(test)]
+#[path = "wiring_tests.rs"]
+mod tests;

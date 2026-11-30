@@ -164,9 +164,16 @@ fn y_names_the_table_row_or_the_sidebar_entry() {
 #[test]
 fn the_filter_keeps_every_matching_row_past_the_finder_cap() {
     let rows: Vec<Row> = (0..250).map(|n| row(&format!("scroll-{n:03}.txt"))).collect();
-    assert_eq!(filtered(&rows, "scroll", Matching::Substring).len(), 250);
-    assert_eq!(filtered(&rows, "  ", Matching::Substring).len(), 250, "a blank filter keeps every row");
-    assert_eq!(filtered(&rows, "scroll-1", Matching::Substring).len(), 100);
+    let mut cache = None;
+    assert_eq!(filtered(&rows, &mut cache, "scroll", Matching::Substring).len(), 250);
+    assert_eq!(filtered(&rows, &mut cache, "  ", Matching::Substring).len(), 250, "a blank filter keeps every row");
+    assert_eq!(filtered(&rows, &mut cache, "scroll-1", Matching::Substring).len(), 100);
+    let fresh = filtered(&rows, &mut None, "scroll-1", Matching::Substring);
+    assert_eq!(
+        filtered(&rows, &mut cache, "scroll-1", Matching::Substring),
+        fresh,
+        "a kept index answers as a new one"
+    );
 }
 
 /// A row for the matching test: a file with the name, and no other detail. Since v0.19.0.
@@ -182,4 +189,34 @@ fn row(name: &str) -> Row {
         group: String::new(),
         items: None,
     }
+}
+
+/// A folder change keeps the old rows until its listing answers, and once the listing is slow the summary reads the
+/// entries of the folder being listed, not the old folder's count.
+#[test]
+fn a_slow_folder_change_reads_the_new_folder_and_keeps_the_old_rows_until_then() {
+    let b = browsing(120, None, 0);
+    b.select_hogsmeade();
+    let gringotts = b.hogsmeade.join("Gringotts");
+    let generation = {
+        let mut m = b.model.borrow_mut();
+        m.folder_generation += 1;
+        let generation = m.folder_generation;
+        m.folder_load = Some(Load { path: gringotts.clone(), generation, count: 0, slow: false });
+        generation
+    };
+    let screen = b.screen();
+    assert!(screen.contains("Honeydukes.md"), "the old rows stay until the listing answers:\n{screen}");
+    assert!(!screen.contains("reading…"), "a listing that is not slow yet says nothing:\n{screen}");
+    {
+        let mut m = b.model.borrow_mut();
+        progress(&mut m, &gringotts, generation, 42);
+        slow(&mut m, &gringotts, generation);
+    }
+    let screen = b.screen();
+    assert!(screen.contains("reading… 42 entries"), "the summary reads the folder being listed:\n{screen}");
+    assert!(
+        matches!(&b.model.borrow().shown, Shown::Folder(folder) if folder.path == b.hogsmeade),
+        "the table still shows the old folder until the listing answers"
+    );
 }

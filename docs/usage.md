@@ -18,7 +18,7 @@ The file list shows the folder as a tree. A changed file carries a git mark: a s
 
 `Tab` moves focus between the file list and the reader. A click focuses the pane under the pointer. A pointer that rests on a row of the file list or the folder table shades that row, and the table's header name under it is underlined when the column sorts. The shade selects and focuses nothing; a pointer that leaves the pane, or a key, clears it. `Ctrl+←` and `Ctrl+→` change the width of the list two columns at a time, and dragging its edge does the same.
 
-From 60 columns up, the footer shows the focused pane, the browsed root (with `~` for your home folder), and the git branch as `⎇ name`. A detached `HEAD` shows its short hash. In the reader, the footer also shows the file's size, line count, language, and position. While a notice shows, the size is left out until the notice clears. Below 60 columns, the bottom bar lists the keys that work on the current page, and it shows no root or branch.
+From 60 columns up, the footer shows the focused pane, the browsed root (with `~` for your home folder), and the git branch as `⎇ name`. A detached `HEAD` shows its short hash. In the reader, the footer also shows the file's size, line count, language, and position. While a notice shows, the size is left out until the notice clears. The key hints show the keys your `keymap.json` binds, so a key you moved shows its new key. Below 60 columns, the bottom bar lists the keys that work on the current page, and it shows no root or branch.
 
 fmc follows the terminal's background and switches between a dark and a light palette when the background changes. The file list, the folder table, the git marks, and the open file refresh when the files change: fmc watches the folders it shows, and an idle fmc runs no git. The changes screen checks every `poll_seconds`. A change that an editor or an agent makes shows up without a reload. If fmc cannot watch files, it checks every `poll_seconds` instead, and the footer says so once; [Configuration](configuration.md#refresh) has the details.
 
@@ -26,7 +26,7 @@ fmc follows the terminal's background and switches between a dark and a light pa
 
 With the file list focused, the file it selects shows in the reader after a short pause. Focus stays in the list, so you can move through a folder and read as you go. Selecting a folder shows its contents as a table (see [Folder view](#folder-view)).
 
-`Enter` opens the file and moves focus to the reader. `p` turns the preview on or off. The `auto_preview` setting decides whether it starts on. The preview is off below 60 columns.
+`Enter` opens the file and moves focus to the reader. `p` turns the preview on or off. The `auto_preview` setting decides whether it starts on. The preview is off below 60 columns. A preview reads the first 256 KiB of a large file and says so in the footer (`preview 256 KiB`); `Tab` or `Enter` reads the rest, up to `max_text_size`.
 
 ## Folder view
 
@@ -36,7 +36,7 @@ The first column is the name, and it is always shown, after the reader's text in
 
 A link to a folder does not show a table: the reader keeps what it showed. Only a real folder does.
 
-Below the browsed root, the table's first line is `..`, which shows the folder above: `Enter`, `h`, or a click on it does. While another folder's listing runs, the table stays on screen, dimmed, until the new rows arrive; a listing that takes longer than 150 ms says `reading… N entries` in the summary. An empty folder says `Empty folder` with the keys that create an entry, and an unreadable folder shows the reason in place of its rows. With the mouse, a click selects a row, a second click on the same row within 400 ms opens it, a click on a column's header sorts by that column (a second click reverses it), and the wheel scrolls. The sortable headers are name, size, modified time, and extension.
+Below the browsed root, the table's first line is `..`, which shows the folder above: `Enter`, `h`, or a click on it does. While another folder's listing runs, the table stays on screen, dimmed, until the new rows arrive; a listing that takes longer than 150 ms says `reading… N entries` in the summary, for the folder it reads. An empty folder says `Empty folder` with the keys that create an entry, and an unreadable folder shows the reason in place of its rows. With the mouse, a click selects a row, a second click on the same row within 400 ms opens it, a click on a column's header sorts by that column (a second click reverses it), and the wheel scrolls. The sortable headers are name, size, modified time, and extension.
 
 `Tab` moves from the list to the table and back. In the table, `j` and `k` move a cursor over the rows, `Enter` opens a file in the reader or shows a folder in the table, and `h` shows the folder above. `V` starts a range of rows; `Esc` or `Tab` marks it, and a second `V` drops it. `Ctrl+a` marks every row and `Ctrl+r` inverts the marks. The file actions work on the table's cursor row, as they do on the list's selected row: `r` renames it (the caret sits before the extension), `D` moves it to the Trash after a confirm, `c`, `x`, and `v` copy, cut, and paste (a paste goes into the folder the table shows, beside a file), and `s` marks the row and moves down. `Space` opens the context menu for the row. The marks are the same set the list uses. The table sorts by `,` and a letter: `,n` name, `,s` size, `,m` modified time, or `,e` extension, and a capital reverses it. Folders stay first, and the header of the column it sorts by shows an arrow. The names sort naturally, so `scroll-2` comes before `scroll-10`. The marks are the list's own, and each folder keeps its cursor for the session. [Keys](keymaps.md#table) lists every key.
 
@@ -46,7 +46,7 @@ Below the browsed root, the table's first line is `..`, which shows the folder a
 
 The table refreshes when the folder changes on disk. A file created, renamed, or removed in it shows after a short pause, and its git mark follows.
 
-With the reader focused, the scroll keys move the rows, and the bar and the wheel do too. `q` closes the table. `Enter` on a folder still opens or closes it in the list, and the focus stays in the list.
+With the reader focused, the scroll keys move the rows, and the bar and the wheel do too. `q` closes the table. In the list, `Enter` on a folder still opens or closes it, and the focus stays in the list. Below 60 columns, `Enter` on a folder opens its table as a page, as it opens a file: `‹`, `q`, and `Esc` go back, the folder stays open in the list, and `h` closes it.
 
 On a narrow pane the table drops columns from the end, so the first columns you chose stay, and the name keeps at least 16 cells.
 
@@ -107,6 +107,8 @@ Inside a git repository, the reader marks the lines that differ from `HEAD`. A s
 Typing filters by name. By default (`substring`), every word of the query must appear in the path, ignoring case, and the finder lists up to 200 matches with the total. `Ctrl+F` switches to fuzzy matching. The whole query is then one pattern whose letters must appear in order anywhere in the path. The best matches come first, and the matched letters are highlighted. The footer shows `fuzzy` while fuzzy matching is on, including before you type a letter. The `find_mode` setting picks the starting mode, until you flip it with `Ctrl+F` in a folder; that flip is kept for the folder.
 
 `Enter` opens the file, or reveals the folder that matched. `Tab` switches to search inside the files. From two characters on, the finder lists the matching lines, and the highlighted line shows in the reader. `Enter` opens that file at the line, and `n` and `N` step through the matches.
+
+The finder searches the whole folder, not a sample of it. Before it lists anything it reads the folder's entries, and the footer counts them as `searching… 36,864 files`; the list stays empty until that count is final. The read stops at 2,000,000 entries or after 30 seconds, whichever comes first, and the footer says where it stopped: `stopped at 2,000,000 files (the 2,000,000 entry limit)` or `stopped at 91,004 files (the 30 s limit)`. A name search then covers the entries it read, and it says so after its count, as `1 match, stopped at …`. A text search covers the same entries and states its own limit after its count: `stopped after 64 MiB of text` once it has read 64 MiB. At 200 hits it says `first 200 matches`, as before. Closing the finder stops the read. Dotfiles stay out of the search while they are hidden.
 
 ## Copy
 
@@ -169,4 +171,4 @@ fmc changes its layout with the width of the terminal.
 
 - **80 columns and wider.** The file list and the reader sit side by side. A sidebar icon at the start of the status bar shows and hides the list: a click on it, or `Ctrl+/`, does the same.
 - **60 to 79 columns.** The list sits beside the reader and hides while a document is open. A `›` at the start of the reader's title shows the list, and a `‹` at the start of the list's title hides it. `Ctrl+/` works here too.
-- **Below 60 columns.** The two panes become two pages. The file list fills the screen, and `Enter` opens a file full screen. The `‹` in the header goes back, and so do `q` and `Esc`. The bottom bar shows the page's keys as words, and each word is a tap: `Find`, `Changes`, and `Keys` on the list, and `Back`, `Search`, and `Keys` on the reader. A tap acts when the finger lifts without moving, so a swipe never opens a file. Below 60 columns the welcome card is not shown.
+- **Below 60 columns.** The two panes become two pages. The file list fills the screen, and `Enter` opens a file, or a folder's table, full screen. The `‹` in the header goes back, and so do `q` and `Esc`. The bottom bar shows the page's keys as words, and each word is a tap: `Find`, `Changes`, and `Keys` on the list, and `Back`, `Search`, and `Keys` on the reader. A tap acts when the finger lifts without moving, so a swipe never opens a file. Below 60 columns the welcome card is not shown.

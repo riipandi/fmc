@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use fmc::explorer::{Entry, Flat, Kind};
 use fmc::find::text::{Generation, Progress, SCAN_DELAY_MS, text_status, wants_scan};
-use fmc::find::{self, Index};
+use fmc::find::{self, Index, grouped};
 use fmc::keys::Key;
 use fmc::line_edit::{FieldEdit, Line, edit_of, is_text};
 use fmc::reader::document::Document;
@@ -24,9 +24,13 @@ use crate::ui::syntax::language_for;
 
 const HINT_FILES: &str = "type to find a file, Tab to search inside files";
 const HINT_TEXT: &str = "type to search inside files";
-const INDEXING: &str = "indexing…";
 const SEARCHING: &str = "searching…";
 const SHORT: &str = "type 2+ characters";
+
+/// The footer while the index walk runs: the count so far, which the walk sends in batches.
+fn walking(files: usize) -> String {
+    format!("searching… {} files", grouped(files))
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -42,10 +46,14 @@ pub struct Finder {
     session: u64,
     pub mode: Mode,
     pub query: Line,
-    /// The footer's text after the query: a hint, `indexing…`, the search's progress, or its count.
+    /// The footer's text after the query: a hint, `searching… N files` while the walk runs, the search's progress, or its count.
     pub status: String,
     /// `None` until the worker has walked the folder.
     index: Option<Arc<Index>>,
+    /// The entries the walk has listed so far, from its latest batch.
+    walked: usize,
+    /// Set to stop the index walk when the finder ends or the folder is walked again.
+    walking: Option<Arc<AtomicBool>>,
     /// The row selected when the finder opened; Esc shows the tree with it selected.
     returned_to: PathBuf,
     /// The latest text search; a debounce or a result for an older search is dropped.
@@ -108,13 +116,15 @@ pub fn start(m: &mut Model) {
     }
     m.find_session += 1;
     let session = m.find_session;
-    spawn_index(m, session);
+    let walk = spawn_index(m, session);
     m.finder = Some(Finder {
         session,
         mode: Mode::Files,
         query: Line::default(),
         status: String::new(),
         index: None,
+        walked: 0,
+        walking: Some(walk),
         returned_to: m.browser.selected().to_path_buf(),
         scan: Generation::default(),
         cancelled: None,
@@ -125,19 +135,33 @@ pub fn start(m: &mut Model) {
     update(m);
 }
 
-/// Walks the folder for the finder's index. Dotfiles are left out while the tree hides them.
-fn spawn_index(m: &Model, session: u64) {
+/// Walks the folder for the finder's index on a worker, which sends each batch's count and then the index. Dotfiles
+/// are left out while the tree hides them. The returned flag stops the walk.
+fn spawn_index(m: &Model, session: u64) -> Arc<AtomicBool> {
     let root = m.browser.tree.root().to_path_buf();
     let marks = m.marks.clone();
     let dotfiles = m.browser.dotfiles();
     let settings = m.settings.values.clone();
-    services::spawn(&m.proxy, move || {
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let stop = cancelled.clone();
+    services::stream(&m.proxy, move |send| {
         let skip = |path: &Path| {
             let dot = path.file_name().is_some_and(|name| fmc::explorer::is_dotfile(&name.to_string_lossy()));
             (!dotfiles && dot) || marks.is_ignored(&fmc::explorer::relative(&root, path))
         };
-        Event::Indexed { session, index: services::find::index(&root, skip, find::MAX_INDEXED, &settings) }
+        let progress = |files| send(Event::Indexing { session, files });
+        if let Some(index) = services::find::index(&root, skip, services::find::FINDER, &settings, &stop, &progress) {
+            send(Event::Indexed { session, index });
+        }
     });
+    cancelled
+}
+
+/// Stops the index walk of the finder, if it is still running.
+fn stop_walk(finder: &mut Finder) {
+    if let Some(flag) = finder.walking.take() {
+        flag.store(true, Ordering::Relaxed);
+    }
 }
 
 /// Walks the folder again after a dotfile toggle, with the open finder's query kept. The old index answers nothing
@@ -148,13 +172,31 @@ pub fn reindex(m: &mut Model) {
     }
     m.find_session += 1;
     let session = m.find_session;
+    let walk = spawn_index(m, session);
     if let Some(finder) = m.finder.as_mut() {
+        stop_walk(finder);
         finder.session = session;
         finder.index = None;
+        finder.walked = 0;
+        finder.walking = Some(walk);
     }
     restart_scan(m);
-    spawn_index(m, session);
     update(m);
+}
+
+/// The walk's count of listed entries arrives in batches. The footer shows it while the walk runs; the list is drawn
+/// only when the index is complete or stopped, so a partial list never shows. Since v0.20.0.
+pub fn indexing(m: &mut Model, session: u64, files: usize) {
+    let Some(finder) = m.finder.as_mut() else { return };
+    if finder.session != session || finder.index.is_some() {
+        return;
+    }
+    finder.walked = files;
+    // An empty query shows its hint, which a count must not replace.
+    let typing = !finder.query.text().is_empty();
+    if typing {
+        set_status(m, &walking(files));
+    }
 }
 
 /// The index arrives from its worker.
@@ -292,7 +334,7 @@ pub fn previewed(m: &mut Model, session: u64, request: u64, result: Result<Docum
     }
 }
 
-/// Shows what the query asks for: the tree when it is empty, `indexing…` until the index arrives,
+/// Shows what the query asks for: the tree when it is empty, the walk's count until the index arrives,
 /// then the names or the text hits.
 fn update(m: &mut Model) {
     let Some(finder) = m.finder.as_ref() else { return };
@@ -308,19 +350,21 @@ fn update(m: &mut Model) {
         return;
     }
     let Some(index) = index else {
-        set_status(m, INDEXING);
+        let files = m.finder.as_ref().map_or(0, |finder| finder.walked);
+        set_status(m, &walking(files));
         m.browser.show(Vec::new(), Path::new(""));
         return;
     };
     match mode {
         Mode::Files => show_names(m, &index, &query),
-        Mode::Text => show_text(m, &query),
+        Mode::Text => show_text(m, &index, &query),
     }
 }
 
 fn show_names(m: &mut Model, index: &Index, query: &str) {
     let found = find::matches(&index.entries, query, m.matching);
-    set_status(m, &find::names_status(found.total, index.truncated, m.matching));
+    let stopped = index.stopped();
+    set_status(m, &find::names_status(found.total, stopped.as_deref(), m.matching));
     end_preview(m);
     let rows: Vec<Flat> = found
         .entries
@@ -331,7 +375,7 @@ fn show_names(m: &mut Model, index: &Index, query: &str) {
     m.browser.show(rows, &first);
 }
 
-fn show_text(m: &mut Model, query: &str) {
+fn show_text(m: &mut Model, index: &Index, query: &str) {
     if !wants_scan(query) {
         set_status(m, SHORT);
         end_preview(m);
@@ -343,7 +387,7 @@ fn show_text(m: &mut Model, query: &str) {
         m.browser.show(Vec::new(), Path::new(""));
         return;
     };
-    set_status(m, &text_status(&progress));
+    set_status(m, &text_status(&progress, index.stopped().as_deref()));
     let rows: Vec<Flat> = progress
         .hits
         .iter()
@@ -436,7 +480,8 @@ pub fn pick(m: &mut Model) {
 /// Ends the finder and shows the tree again: the row `select` names, else the row the finder opened on.
 /// A running text search is stopped; the preview goes with the finder.
 pub(super) fn end(m: &mut Model, select: Option<PathBuf>) {
-    let Some(finder) = m.finder.take() else { return };
+    let Some(mut finder) = m.finder.take() else { return };
+    stop_walk(&mut finder);
     if let Some(flag) = finder.cancelled {
         flag.store(true, Ordering::Relaxed);
     }

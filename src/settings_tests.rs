@@ -520,6 +520,8 @@ fn linked_leaves_a_file_with_its_own_schema_or_that_is_not_an_object() {
     assert_eq!(linked(""), None);
 }
 
+// The check is a debug_assert in settings.rs `field`, compiled out of release builds, so the test exists only in debug.
+#[cfg(debug_assertions)]
 #[test]
 #[should_panic(expected = "missing from settings::KEYS")]
 fn a_key_read_outside_keys_fails_the_tests() {
@@ -602,13 +604,13 @@ fn the_defaults_of_the_new_keys_are_the_values_fmc_used_before() {
 #[test]
 fn the_new_keys_read_their_values() {
     let parsed = parse(
-        r#"{"hidden_names": [".Trash", "Marauders.map"], "diff_context": 0, "diff_context_wide": 200, "tab_width": 8, "images": false, "code_language": true, "icons": "plain", "mouse": false, "max_text_size": 64, "poll_seconds": 60}"#,
+        r#"{"hidden_names": [".Trash", "Marauders.map"], "diff_context": 0, "diff_context_wide": 200, "tab_width": 8, "images": false, "code_language": true, "icons": "plain", "mouse": false, "max_text_size": 16, "poll_seconds": 60}"#,
     );
     assert!(parsed.notices.is_empty(), "{:?}", parsed.notices);
     let settings = parsed.settings;
     assert_eq!(settings.hidden_names, [".Trash", "Marauders.map"]);
     assert_eq!((settings.diff_context, settings.diff_context_wide, settings.tab_width), (0, 200, 8));
-    assert_eq!((settings.max_text_size, settings.poll_seconds), (64, 60));
+    assert_eq!((settings.max_text_size, settings.poll_seconds), (16, 60));
     assert_eq!(settings.icons, Icons::Plain);
     assert!(!settings.images && !settings.mouse && settings.code_language);
 }
@@ -631,7 +633,7 @@ fn a_number_outside_its_range_keeps_its_default_and_is_noted_alone() {
         ("diff_context", 0, 50),
         ("diff_context_wide", 0, 200),
         ("tab_width", 1, 8),
-        ("max_text_size", 1, 64),
+        ("max_text_size", 1, 16),
         ("poll_seconds", 1, 60),
     ] {
         let default = number_of(&Settings::default(), key);
@@ -745,4 +747,24 @@ fn the_schema_lists_the_folder_column_names_and_their_default() {
     let property = &schema["properties"]["folder_columns"];
     assert_eq!(strings(&property["items"]["enum"]), Column::ALL.map(Column::name));
     assert_eq!(strings(&property["default"]), FOLDER_COLUMNS.map(Column::name));
+}
+
+/// The page shows a number row with its unit, and the number dialog and the file keep the plain number. Since v0.20.0.
+#[test]
+fn each_number_row_shows_its_unit_and_the_file_keeps_the_number() {
+    assert_eq!(Row::SidebarJump.with_unit("2"), "2 rows");
+    assert_eq!(Row::SidebarJump.with_unit("1"), "1 row");
+    assert_eq!(Row::ReaderJump.with_unit("5"), "5 lines");
+    assert_eq!(Row::PollSeconds.with_unit("2"), "2 s");
+    assert_eq!(Row::PollSeconds.with_unit("60"), "60 s");
+    assert_eq!(Row::TabWidth.with_unit("4"), "4 spaces");
+    assert_eq!(Row::TabWidth.with_unit("1"), "1 space");
+    assert_eq!(Row::MaxTextSize.with_unit("1"), "1 MiB");
+    assert_eq!(Row::MaxTextSize.with_unit("16"), "16 MiB");
+    assert_eq!(Row::DiffContext.with_unit("0"), "0 lines");
+    assert_eq!(Row::DiffContextWide.with_unit("12"), "12 lines");
+    assert_eq!(Row::Icons.with_unit("nerd"), "nerd", "a row with no unit shows its text");
+    let values = Settings::default();
+    assert_eq!(values.shown(Row::MaxTextSize), "1", "the number dialog types the plain number");
+    assert_eq!(values.json(Row::MaxTextSize), json!(1), "the file stores the plain number");
 }

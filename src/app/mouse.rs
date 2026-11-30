@@ -293,7 +293,7 @@ pub fn wire_mouse(model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) {
                 return;
             }
             let Some(key) = ui.borrow().footer.key_at(usize::from(event.x)) else { return };
-            let Some(presses) = keys::hint_presses(key) else { return };
+            let Some(presses) = keys::hint_presses(&key) else { return };
             for press in &presses {
                 capture::press_key(cx, &model, &ui, press);
             }

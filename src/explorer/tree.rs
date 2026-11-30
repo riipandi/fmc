@@ -14,6 +14,8 @@ struct Node {
     expanded: bool,
     /// `None` until the folder is listed; a listed folder keeps its children when collapsed.
     children: Option<Vec<PathBuf>>,
+    /// The node's index in `Tree::visible`, or `None` while it has no row. `Tree::rebuild` keeps it in step.
+    row: Option<usize>,
 }
 
 /// One visible row. `folder` is true for a directory and for any entry that has been listed.
@@ -54,6 +56,12 @@ pub struct Tree {
     /// Whether dotfiles and the folders named with a dot show. Hidden, they and their children have no
     /// rows; the listing keeps them, so showing them again needs no read.
     dotfiles: bool,
+    /// The visible rows in order, with each one's depth. Only the changes that can move a row rebuild it
+    /// (`Tree::rebuild`), so a key or a paint reads it without walking the tree.
+    visible: Vec<(PathBuf, usize)>,
+    /// The expanded folders, root included, in path order, which the watches follow. `Tree::rebuild` keeps it, so a
+    /// paint reads it without walking every node. Since v0.20.0.
+    expanded: Vec<PathBuf>,
 }
 
 /// A dotfile or a dot folder: a name that starts with `.`.
@@ -65,8 +73,14 @@ impl Tree {
     pub fn new(root: PathBuf) -> Self {
         let name = root.file_name().map_or_else(|| root.display().to_string(), |n| n.to_string_lossy().into_owned());
         let entry = Entry { name, path: root.clone(), kind: Kind::Directory };
-        let node = Node { entry, parent: None, expanded: false, children: None };
-        Self { nodes: HashMap::from([(root.clone(), node)]), root, dotfiles: true }
+        let node = Node { entry, parent: None, expanded: false, children: None, row: None };
+        Self {
+            nodes: HashMap::from([(root.clone(), node)]),
+            root,
+            dotfiles: true,
+            visible: Vec::new(),
+            expanded: Vec::new(),
+        }
     }
 
     pub fn root(&self) -> &Path {
@@ -75,14 +89,18 @@ impl Tree {
 
     /// Expands a folder whose children are listed, or says that it must be listed first.
     pub fn expand(&mut self, path: &Path) -> Expand {
-        match self.nodes.get_mut(path) {
+        let result = match self.nodes.get_mut(path) {
             None => Expand::Missing,
             Some(node) if node.children.is_none() => Expand::NeedsListing,
             Some(node) => {
                 node.expanded = true;
                 Expand::Ready
             }
+        };
+        if result == Expand::Ready {
+            self.rebuild();
         }
+        result
     }
 
     /// Stores a folder's sorted listing and expands it; loading and expanding both end here. A folder that is
@@ -95,6 +113,7 @@ impl Tree {
         if let Some(node) = self.nodes.get_mut(path) {
             node.expanded = true;
         }
+        self.rebuild();
         true
     }
 
@@ -108,7 +127,11 @@ impl Tree {
         }
         let before = self.child_kinds(path);
         self.replace_children(path, entries);
-        before != self.child_kinds(path)
+        let changed = before != self.child_kinds(path);
+        if changed {
+            self.rebuild();
+        }
+        changed
     }
 
     /// The children of `path` with their kinds, in listing order.
@@ -129,9 +152,9 @@ impl Tree {
                 Some(existing) if existing.entry.kind == entry.kind => Node { entry, ..existing },
                 Some(existing) => {
                     self.forget_children(&existing);
-                    Node { entry, parent: Some(path.to_path_buf()), expanded: false, children: None }
+                    Node { entry, parent: Some(path.to_path_buf()), expanded: false, children: None, row: None }
                 }
-                None => Node { entry, parent: Some(path.to_path_buf()), expanded: false, children: None },
+                None => Node { entry, parent: Some(path.to_path_buf()), expanded: false, children: None, row: None },
             };
             self.nodes.insert(child.clone(), node);
             children.push(child);
@@ -144,19 +167,17 @@ impl Tree {
         }
     }
 
-    /// The folders that are expanded, root included.
+    /// The folders that are expanded, root included. Since v0.20.0 it reads the list `rebuild` keeps, so the watches
+    /// that sync at each paint do not walk the tree.
     pub fn expanded(&self) -> Vec<PathBuf> {
-        self.nodes
-            .values()
-            .filter(|node| node.expanded && node.children.is_some())
-            .map(|node| node.entry.path.clone())
-            .collect()
+        self.expanded.clone()
     }
 
     pub fn collapse(&mut self, path: &Path) {
         if let Some(node) = self.nodes.get_mut(path) {
             node.expanded = false;
         }
+        self.rebuild();
     }
 
     /// Whether the folder's children are in the tree (a folder that was never expanded is not listed).
@@ -179,17 +200,37 @@ impl Tree {
 
     pub fn set_dotfiles(&mut self, shown: bool) {
         self.dotfiles = shown;
+        self.rebuild();
     }
 
-    /// The visible rows, depth first. The root is not a row: its children are the top level, at depth 0.
+    /// The number of visible rows. Since v0.20.0.
+    pub fn row_count(&self) -> usize {
+        self.visible.len()
+    }
+
+    /// The visible row at `index`, depth first. Since v0.20.0.
+    pub fn row(&self, index: usize) -> Option<Row<'_>> {
+        let (path, depth) = self.visible.get(index)?;
+        let node = self.nodes.get(path)?;
+        Some(Row {
+            entry: &node.entry,
+            depth: *depth,
+            folder: node.entry.kind == Kind::Directory || node.children.is_some(),
+            expanded: node.expanded,
+            hit: None,
+            matched: &[],
+        })
+    }
+
+    /// The index of the visible row of `path`, or `None` when it has no row. Since v0.20.0.
+    pub fn index_of(&self, path: &Path) -> Option<usize> {
+        self.nodes.get(path)?.row
+    }
+
+    /// Every visible row, depth first, for a caller that walks them all; a key or a paint reads one row at a time
+    /// through `row`. The root is not a row: its children are the top level, at depth 0.
     pub fn rows(&self) -> Vec<Row<'_>> {
-        let mut rows = Vec::new();
-        if let Some(children) = self.nodes.get(&self.root).and_then(|node| node.children.as_ref()) {
-            for child in children.iter().filter(|child| self.shows(child)) {
-                self.visit(child, 0, &mut rows);
-            }
-        }
-        rows
+        (0..self.row_count()).filter_map(|index| self.row(index)).collect()
     }
 
     /// Whether a child has a row: a dotfile does only while dotfiles show.
@@ -197,22 +238,42 @@ impl Tree {
         self.dotfiles || !self.nodes.get(path).is_some_and(|node| is_dotfile(&node.entry.name))
     }
 
-    fn visit<'a>(&'a self, path: &Path, depth: usize, rows: &mut Vec<Row<'a>>) {
-        let Some(node) = self.nodes.get(path) else { return };
-        rows.push(Row {
-            entry: &node.entry,
-            depth,
-            folder: node.entry.kind == Kind::Directory || node.children.is_some(),
-            expanded: node.expanded,
-            hit: None,
-            matched: &[],
-        });
-        if node.expanded
-            && let Some(children) = &node.children
-        {
-            for child in children.iter().filter(|child| self.shows(child)) {
-                self.visit(child, depth + 1, rows);
+    /// Recomputes the visible rows from the tree. Called by each change that can move a row (a listing, an expansion,
+    /// a collapse, the dotfiles choice), so reads never walk the tree.
+    fn rebuild(&mut self) {
+        self.expanded.clear();
+        for (path, node) in self.nodes.iter_mut() {
+            node.row = None;
+            if node.expanded && node.children.is_some() {
+                self.expanded.push(path.clone());
             }
+        }
+        self.expanded.sort();
+        self.visible.clear();
+        self.place_children(&self.root.clone(), 0);
+    }
+
+    /// Places the visible children of `path` at `depth`.
+    fn place_children(&mut self, path: &Path, depth: usize) {
+        let count = self.nodes.get(path).and_then(|node| node.children.as_ref()).map_or(0, Vec::len);
+        for at in 0..count {
+            let Some(child) = self.nodes.get(path).and_then(|node| node.children.as_ref()?.get(at).cloned()) else {
+                return;
+            };
+            if self.shows(&child) {
+                self.place(&child, depth);
+            }
+        }
+    }
+
+    /// Places `path` as the next visible row, then its visible children when it is expanded.
+    fn place(&mut self, path: &Path, depth: usize) {
+        let Some(node) = self.nodes.get_mut(path) else { return };
+        node.row = Some(self.visible.len());
+        let expanded = node.expanded;
+        self.visible.push((path.to_path_buf(), depth));
+        if expanded {
+            self.place_children(path, depth + 1);
         }
     }
 
@@ -235,6 +296,13 @@ impl Tree {
     /// One step toward showing `path`: the first folder above it that is not listed yet, or `Done` once every
     /// folder above it is expanded. The file's own parent is expanded too, so the file has a row to select.
     pub fn reveal(&mut self, path: &Path) -> Reveal {
+        let result = self.expand_above(path);
+        self.rebuild();
+        result
+    }
+
+    /// The expansion `reveal` makes, without the rebuild: the folders above `path` that are listed are expanded.
+    fn expand_above(&mut self, path: &Path) -> Reveal {
         let Ok(rest) = path.strip_prefix(&self.root) else { return Reveal::Outside };
         let parts: Vec<&OsStr> = rest.iter().collect();
         let mut folder = self.root.clone();

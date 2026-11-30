@@ -10,7 +10,9 @@ use fmc::reader::document::Refusal;
 use std::time::{Duration, Instant};
 use tempfile::TempDir;
 
-use super::{Opened, Reread, count_folders, describe, folder_rows, list, open, open_lossy, reread};
+use super::{
+    Opened, PREVIEW_BYTES, Reread, count_folders, describe, folder_rows, list, open, open_lossy, open_preview, reread,
+};
 
 /// A vault with Harry Potter and Dan Brown names, plus the noise files the tree drops.
 fn vault() -> TempDir {
@@ -115,6 +117,31 @@ fn a_text_file_opens_as_a_document() {
     assert_eq!(document.lines, 2);
 }
 
+/// An auto-preview reads the first `PREVIEW_BYTES` of a larger file and says so; `open` reads up to the cap. A file under
+/// the preview size is whole in both. Since v0.20.0.
+#[test]
+fn a_preview_reads_the_start_of_a_large_file_and_open_reads_to_the_cap() {
+    let dir = vault();
+    let path = dir.path().join("hogwarts-chronicles.txt");
+    fs::write(&path, "Hermione Granger\n".repeat(100_000)).unwrap();
+    let Opened::Text { document, .. } = open_preview(&path, &[], &Settings::default()).unwrap() else {
+        panic!("a text file")
+    };
+    assert!(document.preview && document.truncated);
+    assert_eq!(document.text.len(), PREVIEW_BYTES, "the preview holds the bytes it read, and no more");
+    assert_eq!(document.size, 1_700_000, "the size is the whole file's");
+    let Opened::Text { document, .. } = open(&path, &[], &Settings::default()).unwrap() else { panic!("a text file") };
+    assert!(!document.preview && document.truncated);
+    assert_eq!(document.text.len(), fmc::reader::document::MIB, "open reads up to max_text_size");
+
+    let small = dir.path().join("owl.txt");
+    fs::write(&small, "Hedwig\n").unwrap();
+    let Opened::Text { document, .. } = open_preview(&small, &[], &Settings::default()).unwrap() else {
+        panic!("a text file")
+    };
+    assert!(document.preview && !document.truncated && document.text == "Hedwig\n");
+}
+
 #[test]
 fn a_binary_or_non_utf8_file_opens_as_its_size_and_refusal_and_reads_lossily_on_request() {
     let dir = vault();
@@ -205,6 +232,23 @@ fn a_listing_leaves_out_the_hidden_names_the_settings_add() {
 /// The names of a folder's rows, in order.
 fn names(rows: &[fmc::explorer::folder::Row]) -> Vec<&str> {
     rows.iter().map(|row| row.name.as_str()).collect()
+}
+
+/// A folder past the parallel `lstat` threshold lists every entry once, with its own size, in the tree's order. Since
+/// v0.20.0.
+#[test]
+fn a_large_folder_lists_each_entry_once_with_its_own_size_in_tree_order() {
+    let dir = vault();
+    let count = 4_200;
+    for number in 0..count {
+        fs::write(dir.path().join(format!("spell-{number:05}.txt")), "x".repeat(number % 97)).unwrap();
+    }
+    let rows = folder_rows(dir.path(), &Settings::default(), false, 0..0, Sort::default(), &|_| {}).unwrap().rows;
+    let spells: Vec<&fmc::explorer::folder::Row> = rows.iter().filter(|row| row.name.starts_with("spell-")).collect();
+    assert_eq!(spells.len(), count);
+    assert_eq!(spells[0].name, "spell-00000.txt");
+    assert_eq!(spells[count - 1].name, "spell-04199.txt");
+    assert!(spells.iter().all(|row| row.size == Some((row.name[6..11].parse::<usize>().unwrap() % 97) as u64)));
 }
 
 #[test]
