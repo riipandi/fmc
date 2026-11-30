@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A folder of 100 000 entries shows in its table in about 0.4 s, down from about 0.9 s, and sorts in a fraction of the time.
 - Moving through the list reads the first 256 KiB of a file and says so in the footer (`preview 256 KiB`); Tab or Enter reads the rest. A preview of a large JSON file shows in about 170 ms, down from about 280 ms.
 - `max_text_size` takes 1 to 16 MiB, down from 1 to 64. A value above 16 is refused with the default, and a notice says so.
+- The finder searches the whole folder, up to 2 000 000 entries or 30 s, where it searched only the first 20 000 files: a phrase in a 200 000-file tree is found, where it said `no matches`. While the folder is read the footer counts the entries (`searching… N files`), and the list appears when the count is final. A search that stops says where, in words: `stopped at 2,000,000 files (the 2,000,000 entry limit)`, or `stopped after 64 MiB of text` for a text search.
 
 ## [0.19.1] - 2026-11-30
 

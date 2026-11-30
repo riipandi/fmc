@@ -77,7 +77,7 @@ fn a_scan_counts_a_file_once_and_stops_at_the_hit_limit() {
     let progress = scan.progress(true);
     assert_eq!(progress.hits.len(), MAX_TEXT_HITS);
     assert_eq!(progress.scanned, 20);
-    assert_eq!(text_status(&progress), "first 200 matches");
+    assert_eq!(text_status(&progress, None), "first 200 matches");
 }
 
 #[test]
@@ -99,20 +99,39 @@ fn a_file_after_the_stop_counts_as_scanned_but_is_not_read() {
 #[test]
 fn the_footer_says_what_the_scan_is_doing() {
     let mut progress = Progress { total: 7, scanned: 3, ..Progress::default() };
-    assert_eq!(text_status(&progress), "searching 3/7");
+    assert_eq!(text_status(&progress, None), "searching 3/7");
     progress.done = true;
-    assert_eq!(text_status(&progress), "no matches");
+    assert_eq!(text_status(&progress, None), "no matches");
     progress.hits = vec![hit_at(1)];
-    assert_eq!(text_status(&progress), "1 match");
+    assert_eq!(text_status(&progress, None), "1 match");
     progress.hits = vec![hit_at(1), hit_at(2)];
     progress.truncated = true;
-    assert_eq!(text_status(&progress), "2 matches+");
+    assert_eq!(text_status(&progress, None), "2 matches+");
     progress.hits = (0..MAX_TEXT_HITS).map(hit_at).collect();
-    assert_eq!(text_status(&progress), "first 200 matches");
+    assert_eq!(text_status(&progress, None), "first 200 matches");
     progress.total = 1_204;
     progress.scanned = 1_000;
     progress.done = false;
-    assert_eq!(text_status(&progress), "searching 1,000/1,204");
+    assert_eq!(text_status(&progress, None), "searching 1,000/1,204");
+}
+
+#[test]
+fn a_scan_that_stopped_says_which_bound_it_hit_in_plain_words() {
+    let stopped = |hits: usize, bound: Option<Bound>| Progress {
+        hits: (0..hits).map(hit_at).collect(),
+        total: 5,
+        scanned: 5,
+        bound,
+        done: true,
+        ..Progress::default()
+    };
+    assert_eq!(text_status(&stopped(0, Some(Bound::Bytes)), None), "no matches, stopped after 64 MiB of text");
+    assert_eq!(text_status(&stopped(1, Some(Bound::Bytes)), None), "1 match, stopped after 64 MiB of text");
+    assert_eq!(text_status(&stopped(MAX_TEXT_HITS, Some(Bound::Hits)), None), "first 200 matches");
+    assert_eq!(
+        text_status(&stopped(2, None), Some("stopped at 2 files (the 2 entry limit)")),
+        "2 matches, stopped at 2 files (the 2 entry limit)"
+    );
 }
 
 fn hit_at(line: usize) -> Hit {

@@ -1,7 +1,7 @@
 ---
 status: in-progress
 created: 2026-11-30T06:16:30+07:00
-updated: 2026-11-30T06:16:30+07:00
+updated: 2026-11-30T07:21:38+07:00
 phases:
     - id: 1
       title: The sidebar's rows are cached, the table filter keeps its index, and the visual range is cheap
@@ -13,8 +13,8 @@ phases:
       note: "Before → after (release, same harness): table of 100 000 entries 877 → 395 ms; idle RSS 105 MB (unchanged in the sidebar case, 236 → 105 MB from phase 1); JSON 1.8 MB preview 282 → 170 ms and 68 → 32 MB; the 1 MiB Markdown stays at about 510 MB (the rendered view, an open question); text 1 MiB 28 → 29 MB. Lazy formatting and the 16 MiB cap decisions are in the decisions list."
     - id: 3
       title: The finder searches the whole tree and says when it stops
-      status: pending
-      note: —
+      status: done
+      note: "Before: the walk stopped at 20 000 entries (first 20,000 files), and a phrase on the 200 000-file tree returned no matches. After (release, arm64 macOS, warm cache, 200 000 files): the name query house-199/wing-3/room-0999 shows 1 match about 330 ms after the open; the walk streamed searching… 36,864 to 192,512 files with an empty list until it ended. room-0999 alone shows 800 matches, the list its first 200 rows from house-000 (the row cap is unchanged). Text search Room of Requirement finds house-042/wing-1/room-0403.txt (line 1), 1 match, after about 4 s, with no stop words. No 20,000 text on screen. The stop messages (entry and time bounds, byte and hit limits) are unit-tested; this tree does not reach the bounds."
     - id: 4
       title: Behaviour fixes - the loading gate, notices, footer hints, the compact folder page
       status: pending
@@ -83,6 +83,7 @@ Decisions taken while executing (coordinator-delegated, 2026-11-30; the owner's 
 - **C10 (phase 2, D4):** `max_text_size` takes 1 to 16 MiB. The owner's worst case for Markdown is not solved by the cap: 1 MiB of Markdown with 5 000 fences holds about 510 MB.
 - **C11 (phase 2, D5):** the preview cut is 256 KiB (`PREVIEW_BYTES`); Tab reads the rest through `Event::Opened`. A focus change, not Enter, starts that read, so Enter on a previewed file keeps its own read.
 - **C12 (phase 2):** `ui/markdown_images.rs` `targets` returns early for a source with no image and no HTML tag, which is the common case. It was 130 ms of UI-thread work for a 1 MiB Markdown file (`sample`).
+- **C13 (phase 3, D6):** the finder's list is not drawn while the index walk runs. The walk streams its count (`searching… N files`), and the rows, the name search, and the text search start when the index is complete or stopped. A partial list would move under the cursor and give counts that change per batch. Closing the finder cancels the walk; the plan did not name it, and a closed finder would otherwise keep a walk of up to 30 s running.
 
 Open question for the owner (not decided by the coordinator): the 1 MiB Markdown file with about 5 000 fences holds about 510 MB in the rendered view. Options: (1) a lower default cap for Markdown only (a new setting, a product decision); (2) accept the engine's cost and document it; (3) render the document in windows (an engine change, larger). Recommendation: (2) for 0.20.0, with (1) as a follow-up if the owner wants a bound.
 

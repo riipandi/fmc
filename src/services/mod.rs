@@ -151,6 +151,9 @@ pub enum Event {
     Signed { path: PathBuf, serial: u64, result: Result<Vec<(u32, Sign)>, String> },
     /// The finder's index of the browsed folder, for the finder of that `session` (a newer one may have replaced it).
     Indexed { session: u64, index: Index },
+    /// How many entries the finder's index walk has listed so far, sent once per batch for the finder of `session`.
+    /// Since v0.20.0.
+    Indexing { session: u64, files: usize },
     /// The debounce of a text search has passed: the search of `scan` starts if it is still the latest.
     ScanDue { session: u64, scan: u64 },
     /// A text search's progress, for the finder of `session` while `scan` is its latest search.

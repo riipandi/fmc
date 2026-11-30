@@ -215,6 +215,7 @@ pub fn refresh_marks(m: &mut Model) {
 /// Applies a worker's event on the UI thread.
 pub fn apply(m: &mut Model, ui: &Ui, event: &Event) {
     match event {
+        Event::Indexing { session, files } => find::indexing(m, *session, *files),
         Event::Indexed { session, index } => find::indexed(m, *session, index.clone()),
         Event::ScanDue { session, scan } => find::scan_due(m, *session, *scan),
         Event::Searched { session, scan, progress } => find::searched(m, *session, *scan, progress.clone()),

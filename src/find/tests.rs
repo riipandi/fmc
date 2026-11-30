@@ -4,6 +4,7 @@ use neo_frizbee::{CaseMatching, Config, Matcher};
 
 use super::*;
 use crate::explorer::Kind;
+use std::time::Duration;
 
 fn file(relative: &str) -> Indexed {
     Indexed::new(entry(relative, Kind::File))
@@ -176,16 +177,38 @@ fn the_footer_count_groups_thousands_and_says_when_the_index_stopped() {
     assert_eq!(grouped(999), "999");
     assert_eq!(grouped(1_000), "1,000");
     assert_eq!(grouped(1_234_567), "1,234,567");
-    assert_eq!(names_status(0, false, Matching::Substring), "no matches");
-    assert_eq!(names_status(0, true, Matching::Substring), "no matches, first 20,000 files");
-    assert_eq!(names_status(1, false, Matching::Substring), "1 match");
-    assert_eq!(names_status(1_204, false, Matching::Substring), "1,204 matches");
-    assert_eq!(names_status(3, true, Matching::Substring), "3 matches, first 20,000 files");
+    assert_eq!(names_status(0, None, Matching::Substring), "no matches");
+    assert_eq!(
+        names_status(0, Some("stopped at 2,000,000 files (the 2,000,000 entry limit)"), Matching::Substring),
+        "no matches, stopped at 2,000,000 files (the 2,000,000 entry limit)"
+    );
+    assert_eq!(names_status(1, None, Matching::Substring), "1 match");
+    assert_eq!(names_status(1_204, None, Matching::Substring), "1,204 matches");
+    assert_eq!(
+        names_status(3, Some("stopped at 91,004 files (the 30 s limit)"), Matching::Substring),
+        "3 matches, stopped at 91,004 files (the 30 s limit)"
+    );
+}
+
+#[test]
+fn a_walk_that_stopped_names_its_bound_and_its_count() {
+    assert_eq!(Stop::Complete.words(9), None);
+    assert_eq!(
+        Stop::Entries(2_000_000).words(2_000_000).as_deref(),
+        Some("stopped at 2,000,000 files (the 2,000,000 entry limit)")
+    );
+    assert_eq!(
+        Stop::Time(Duration::from_secs(30)).words(91_004).as_deref(),
+        Some("stopped at 91,004 files (the 30 s limit)")
+    );
 }
 
 #[test]
 fn the_footer_names_fuzzy_when_it_is_on() {
-    assert_eq!(names_status(1, false, Matching::Fuzzy), "fuzzy, 1 match");
-    assert_eq!(names_status(0, false, Matching::Fuzzy), "fuzzy, no matches");
-    assert_eq!(names_status(3, true, Matching::Fuzzy), "fuzzy, 3 matches, first 20,000 files");
+    assert_eq!(names_status(1, None, Matching::Fuzzy), "fuzzy, 1 match");
+    assert_eq!(names_status(0, None, Matching::Fuzzy), "fuzzy, no matches");
+    assert_eq!(
+        names_status(3, Some("stopped at 91,004 files (the 30 s limit)"), Matching::Fuzzy),
+        "fuzzy, 3 matches, stopped at 91,004 files (the 30 s limit)"
+    );
 }

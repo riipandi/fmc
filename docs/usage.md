@@ -108,6 +108,8 @@ Typing filters by name. By default (`substring`), every word of the query must a
 
 `Enter` opens the file, or reveals the folder that matched. `Tab` switches to search inside the files. From two characters on, the finder lists the matching lines, and the highlighted line shows in the reader. `Enter` opens that file at the line, and `n` and `N` step through the matches.
 
+The finder searches the whole folder, not a sample of it. Before it lists anything it reads the folder's entries, and the footer counts them as `searching… 36,864 files`; the list stays empty until that count is final. The read stops at 2,000,000 entries or after 30 seconds, whichever comes first, and the footer says where it stopped: `stopped at 2,000,000 files (the 2,000,000 entry limit)` or `stopped at 91,004 files (the 30 s limit)`. A name search then covers the entries it read, and it says so after its count, as `1 match, stopped at …`. A text search covers the same entries and states its own limit after its count: `stopped after 64 MiB of text` once it has read 64 MiB. At 200 hits it says `first 200 matches`, as before. Closing the finder stops the read. Dotfiles stay out of the search while they are hidden.
+
 ## Copy
 
 Drag across text to select it. The selection stays on screen until you press `y`, which copies it, or `Esc`, which clears it. With nothing selected, `y` copies the path of the current file.
