@@ -746,3 +746,23 @@ fn the_schema_lists_the_folder_column_names_and_their_default() {
     assert_eq!(strings(&property["items"]["enum"]), Column::ALL.map(Column::name));
     assert_eq!(strings(&property["default"]), FOLDER_COLUMNS.map(Column::name));
 }
+
+/// The page shows a number row with its unit, and the number dialog and the file keep the plain number. Since v0.20.0.
+#[test]
+fn each_number_row_shows_its_unit_and_the_file_keeps_the_number() {
+    assert_eq!(Row::SidebarJump.with_unit("2"), "2 rows");
+    assert_eq!(Row::SidebarJump.with_unit("1"), "1 row");
+    assert_eq!(Row::ReaderJump.with_unit("5"), "5 lines");
+    assert_eq!(Row::PollSeconds.with_unit("2"), "2 s");
+    assert_eq!(Row::PollSeconds.with_unit("60"), "60 s");
+    assert_eq!(Row::TabWidth.with_unit("4"), "4 spaces");
+    assert_eq!(Row::TabWidth.with_unit("1"), "1 space");
+    assert_eq!(Row::MaxTextSize.with_unit("1"), "1 MiB");
+    assert_eq!(Row::MaxTextSize.with_unit("16"), "16 MiB");
+    assert_eq!(Row::DiffContext.with_unit("0"), "0 lines");
+    assert_eq!(Row::DiffContextWide.with_unit("12"), "12 lines");
+    assert_eq!(Row::Icons.with_unit("nerd"), "nerd", "a row with no unit shows its text");
+    let values = Settings::default();
+    assert_eq!(values.shown(Row::MaxTextSize), "1", "the number dialog types the plain number");
+    assert_eq!(values.json(Row::MaxTextSize), json!(1), "the file stores the plain number");
+}

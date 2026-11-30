@@ -1,6 +1,6 @@
 # Architecture
 
-updated: 2026-11-30T07:50:00+07:00
+updated: 2026-11-30T08:02:52+07:00
 
 The architecture and the reasoning behind it. The layout lives in `shape.md`; the binding rules derived from these decisions live in `rules.md` and `rust.md`. This file keeps the why, so a settled decision is not re-litigated.
 
@@ -3095,3 +3095,71 @@ Alternatives considered:
 - Hide the old rows at once — rejected: the old rows show what is still on screen until the new listing answers, and the dim is the signal that they are old.
 
 Recorded 2026-11-30 (coordinator-delegated).
+
+### Decision: the dim role reads at 4.5:1 on the page
+
+Context: `dim` is the secondary text: the footer's action words, the folder table's header and summary, the Settings group headings, and the key names of the card's rows. The default pair's `dim` was 3.73:1 (light `#7d8590` on white) and 3.63:1 (dark `#666d78` on `#0d1117`); on the palette's own page (`fallback_background`, `#131519` and `#f6f8fa`) it was 3.50:1 in both modes, under the WCAG AA threshold of 4.5:1 for normal text. The bundled themes were measured on their own `bg` and on the page fmc tints from it (`tinted_background`): every `fg3` reaches 5.02:1 on `bg` and 4.68:1 on the tint (plan-00033 D8, C24).
+
+Decision (coordinator-delegated, 2026-11-30, plan-00033 D8 and C24): the default `dim` is `#7f8692` (dark) and `#656d78` (light), 4.98:1 and 4.92:1 on the palette's page, 4.70:1 and 4.66:1 on its tint. The bundled themes keep their `fg3`, since each already reaches the threshold on both pages, so the catalog files do not change. `theme/theme_tests.rs` checks `dim` on the page and on the tint for every palette the app can show, and the shortfall list counts `dim` below 4.5:1. DESIGN.md's frontmatter follows the palette.
+
+Consequences:
+
+- (positive) Secondary text reads at AA in the default pair and in every bundled theme, on the page and on the tint.
+- (negative) The default `dim` sits nearer `muted` (5.82:1 dark and 5.74:1 light on the page, both measured), so the two roles read closer together.
+- (negative) A terminal that used the old default tone sees a lighter line on the footer and the table.
+
+Alternatives considered:
+
+- Derive `dim` from `fg3` in code, as `ignored` is derived — rejected: the bundled values already pass, and a derived value would hide the source's role.
+- Use `muted` for `dim` — rejected: the two roles would be one colour, and the hierarchy the footer uses would be lost.
+
+Recorded 2026-11-30 (coordinator-delegated).
+
+### Decision: Settings values show their unit, and the help line wraps at a space
+
+Context: the Settings page showed `Max text size 1`, `Poll interval 2`, and `Tab width 4` with no unit. The help line under the list was one row with no wrap, so a help line wider than the page was cut mid-word at 40 columns (`Reader shows the file the list sele`); most help lines are wider than 40 columns less the indent (plan-00033 D8, C25, C26).
+
+Decision (coordinator-delegated, 2026-11-30, plan-00033 D8 and C25, C26): a number row shows its number and unit on the page: `2 rows` (`sidebar_jump`), `5 lines` (`reader_jump`), `2 s` (`poll_seconds`), `4 spaces` (`tab_width`), `1 MiB` (`max_text_size`), and `3 lines` and `12 lines` (the two context rows). The unit is singular for one (`1 space`, `1 row`, `1 line`). `Row::with_unit` makes the text; the file keeps the plain number (the schema and `json` are unchanged), and the number dialog types the plain number. The help line is a two-row text with a two-column left margin that wraps at a space (`WrapMode::Word`), so its second row lines up with the first. The list's window leaves five rows below it (`BELOW_LIST`, was four), so the list is one row shorter at each height.
+
+Consequences:
+
+- (positive) A unit names what a number counts, without a change to the file or the schema.
+- (positive) A help line wider than the page breaks at a space; a word is cut only when it is wider than the page.
+- (negative) The list shows one row less at every height, since a short help leaves its second row blank.
+
+Alternatives considered:
+
+- Shorten each help line to fit one row at 40 columns — rejected: the copy would lose meaning to fit a width.
+- Put the unit in the label (`Poll interval (s)`) — rejected: the label column is 18 cells, and the unit names the value.
+
+Recorded 2026-11-30 (coordinator-delegated).
+
+### Decision: one key notation, `Ctrl+` and `Alt+`, on the card and in the footer
+
+Context: the footer wrote `^q`, `^d ^u`, `^o alt+i`, and `^←→` as fixed labels (`ui/hints.rs`), while the card's formatted rows wrote `Ctrl+/` and `Ctrl+o Alt+i` (`Chord::display`) and its fixed labels wrote `^q ^c` and `^f ^b b ^d ^u`. The owner asked for one style, and the card's formatter is the reference (plan-00033 D8, C27).
+
+Decision (coordinator-delegated, 2026-11-30, plan-00033 D8 and C27): a key is written the way `Chord::display` writes it on the card: `Ctrl+q`, `Alt+i`, `Ctrl+← →`, `Ctrl+d Ctrl+u`, and `zz` for a sequence of plain letters. The card's fixed labels, the footer's fixed labels, the welcome card, and `docs/keymaps.md` follow it. `ui/hints_tests.rs` checks every footer key of the default keymap, on each screen state, for no `^` and no `alt+`, and each `Ctrl+` or `Alt+` token must be a key the formatter writes for a default binding. `keys/tests.rs` checks the card's labels the same way. `app/keys.rs` `hint_presses` reads the new labels, so a footer tap still presses the key. The Reader paging row's card label now matches its `KEY_SECTIONS` label, so a remapped paging key shows on that row, as the other rows do.
+
+Consequences:
+
+- (positive) A key reads the same on the card and in the footer, and the footer's key is one the card would name.
+- (negative) A `Ctrl+` key takes three more characters on the footer, so at 80 columns the footer drops a hint sooner (`footer_tests.rs` pins the new width).
+
+Alternatives considered:
+
+- Use `^` everywhere — rejected: a remapped row is written by the formatter with `Ctrl+`, so the caret would make the defaults and a remap disagree.
+- Build every footer label from the keymap — rejected: a footer label is short by design (`j k`, `Ctrl+q`), and a default footer must keep its text and width (C16).
+
+Recorded 2026-11-30 (coordinator-delegated).
+
+### Pending decision: a Markdown table cuts a word in a narrow column
+
+Context: at 40 columns a Markdown table in the reader and the `?` key page break a word in a cell: `Hous|e`, `Founde|r`, `Backspac|e`, measured live on the phase's release build (`house-points.md`, the Keys card). The table is OpenTUI's `TextTable` (`opentui-0.9.9/src/widget/markdown.rs` `table`; `text_table.rs` `column_widths`). With the default `ColumnFitter::Proportional`, each column shrinks by the square root of its excess, and a column can end narrower than its longest word; `WrapMode::Word` breaks at a space only when the word fits. `MarkdownTableOptions` has no minimum width per column, and fmc sets only the colours (`ui/markdown.rs` `table_options`). `ColumnFitter::Balanced` does not fix it: the house table's longest words fit its 35 cells together (34), but neither fitter searches for that layout.
+
+Options (the owner decides; it changes how a narrow table looks):
+
+1. fmc lays out a table itself when a cell's longest word would not fit: each row as `Header: value` lines below the width where words stay whole. Positive: no word is cut. Negative: a new look for narrow tables, and code in `ui/markdown.rs` and `reader/tables.rs`.
+2. Accept the cut and document it. Positive: nothing to build. Negative: the reader's table headers still break mid-word at 40 columns.
+3. An OpenTUI change that gives each column a minimum width from its longest word. Positive: the engine's own layout. Negative: it waits on another project's release.
+
+Recommendation: 1, since the table is the reader's own content. Not built in plan-00033 phase 5; the Settings help and the footer are fixed, and no test covers the table cut.

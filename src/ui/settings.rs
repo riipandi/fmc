@@ -15,8 +15,9 @@ use super::styled::{Seg, color, content};
 /// The label column's width: the row's indent, the longest name (`Light theme`, `Auto preview`), and a gap.
 const LABEL_WIDTH: usize = 18;
 
-/// The rows under the list: the padding above it, and the key line with its blank line and the help line.
-const BELOW_LIST: usize = 4;
+/// The rows under the list: the padding above it, the key line with its blank line, and the help line's two rows, since
+/// a help that does not fit one row (at 40 columns, most of them) wraps at a space onto the second.
+const BELOW_LIST: usize = 5;
 
 /// One line of the list: a blank line before a group's heading, the heading, or a row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -140,7 +141,8 @@ impl SettingsView {
             slots.push((line, slot));
         }
         let key = text_line(app).margin_edge(Edge::Top, 1);
-        let help = text_line(app);
+        let help =
+            Text::new(app, "").height(2).shrink(0.0).margin_edge(Edge::Left, 2).wrap(WrapMode::Word).selectable(false);
         root.add(&list).add(&key).add(&help);
         Self { root, lines: slots, key, help }
     }
@@ -170,7 +172,7 @@ impl SettingsView {
         }
         let key = selected_row.map_or(String::new(), |row| format!("  settings.json  {}", row.key()));
         self.key.set_text(content(&[Seg::new(key, p.dim)], p.text));
-        let help = selected_row.map_or(String::new(), |row| format!("  {}", row.help()));
+        let help = selected_row.map_or(String::new(), |row| row.help().to_string());
         self.help.set_text(content(&[Seg::new(help, p.muted)], p.text));
     }
 }
@@ -185,8 +187,12 @@ fn value(values: &Settings, row: Row, on: bool, p: &Palette) -> Vec<Seg> {
         return vec![Seg::new(format!("{dot} {word}"), fg)];
     }
     if row.number() {
-        return vec![Seg::new(shown, p.accent_soft)];
+        return vec![Seg::new(row.with_unit(&shown), p.accent_soft)];
     }
     let arrows = if on { p.muted } else { p.dim };
     vec![Seg::new("‹ ", arrows), Seg::new(shown, p.accent_soft), Seg::new(" ›", arrows)]
 }
+
+#[cfg(test)]
+#[path = "settings_tests.rs"]
+mod tests;

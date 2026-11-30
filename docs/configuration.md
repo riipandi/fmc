@@ -83,6 +83,8 @@ At each start, fmc writes a JSON Schema for the settings file to `$XDG_CONFIG_HO
 
 The Settings page edits sixteen keys: `auto_preview`, `sidebar_jump`, `reader_jump`, `git_gutter`, `find_mode`, `poll_seconds`, `tab_width`, `images`, `code_language`, `max_text_size`, `diff_context`, `diff_context_wide`, `icons`, `theme_mode`, `dark_theme`, and `light_theme`. Edit `file_associations`, `hidden_names`, `folder_columns`, `mouse`, `editor`, and `open_with` by hand.
 
+The page shows a number with its unit after it (`2 s`, `4 spaces`, `1 MiB`); the file keeps the plain number, such as `"poll_seconds": 2`.
+
 - Each change saves when you make it. A save reads the file again and sets only the keys the page changed. Every other key stays as it is, including keys fmc does not know and hand edits made since fmc started.
 - A save writes the keys in alphabetical order, so the first save of a file that was in another order reorders it. Values keep their types.
 - A file that is not valid JSON, or whose top level is not an object, refuses the save. Nothing is written, and the file keeps its bytes. The page shows the value the file has, and the footer says `Not saved: settings.json is not valid JSON (line N); nothing was saved. The value went back.` Fix the file, then make the change again.

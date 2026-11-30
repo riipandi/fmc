@@ -146,7 +146,7 @@ fn shortfalls(palette: &Palette) -> Vec<&'static str> {
             short.push("text on the page");
         }
     }
-    if contrast(palette.dim, bg) < 3.0 {
+    if contrast(palette.dim, bg) < 4.5 {
         short.push("dim");
     }
     if contrast(palette.ignored, bg) < 1.8 || contrast(palette.ignored, bg) >= contrast(palette.dim, bg) {
@@ -183,6 +183,18 @@ fn text_is_readable_in_the_default_pair_and_every_bundled_theme() {
     for (name, palette) in shown_palettes() {
         let expected: Vec<&str> = SHORT.iter().filter(|(id, _)| *id == name).map(|(_, pair)| *pair).collect();
         assert_eq!(shortfalls(&palette), expected, "{name}");
+    }
+}
+
+/// `dim` is the secondary text, so it reads at WCAG AA (4.5:1) on the page and on the tint the terminal's page gets
+/// (`tinted_background`), in every palette the app can show. Since v0.20.0.
+#[test]
+fn dim_text_reaches_4_5_on_the_page_and_its_tint_in_every_palette() {
+    for (name, palette) in shown_palettes() {
+        let page = palette.fallback_background;
+        let tint = tinted_background(&page);
+        assert!(contrast(palette.dim, page) >= 4.5, "{name}: dim on the page is {:.2}", contrast(palette.dim, page));
+        assert!(contrast(palette.dim, tint) >= 4.5, "{name}: dim on the tint is {:.2}", contrast(palette.dim, tint));
     }
 }
 

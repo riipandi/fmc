@@ -16,12 +16,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The finder searches the whole folder, up to 2 000 000 entries or 30 s, where it searched only the first 20 000 files: a phrase in a 200 000-file tree is found, where it said `no matches`. While the folder is read the footer counts the entries (`searching… N files`), and the list appears when the count is final. A search that stops says where, in words: `stopped at 2,000,000 files (the 2,000,000 entry limit)`, or `stopped after 64 MiB of text` for a text search.
 - Below 60 columns, `Enter` on a folder opens its contents as a page, as it opens a file, so the folder's table is reachable on a phone. `‹`, `q`, and `Esc` go back.
 - The footer's key hints show the keys your `keymap.json` binds, as the `?` list does. A key you did not change reads as before.
+- The Settings page shows each number's unit: `2 rows`, `5 lines`, `2 s`, `4 spaces`, `1 MiB`. The file keeps the plain number.
+- Keys read one way on the footer, the `?` list, and the welcome screen: `Ctrl+q`, `Ctrl+d Ctrl+u`, `Alt+i`. The footer used to mix `^q` and `alt+i`.
 
 ### Fixed
 
 - A folder change reads `reading… N entries` for the folder it lists, once the listing is slow, not the old folder's count.
 - A notice keeps its own two seconds: a second notice that shows while the first one's timer runs no longer vanishes after half a second.
 - The `?` list and the footer show a key only where its action applies: a key bound to the same action in the changes screen no longer shows on the file list's row.
+- The dim text (the footer's action words, the table's header, the group headings) reads at WCAG AA, 4.5:1 on the page, in the default dark and light palettes. It was about 3.5:1 on fmc's own page. The bundled themes already reached it.
+- A Settings help line too long for one row wraps at a space onto a second row, where it was cut mid-word at 40 columns.
+- A remapped paging key shows on the `?` list's paging row, as the other rows do.
 
 ## [0.19.1] - 2026-11-30
 

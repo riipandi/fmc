@@ -29,7 +29,7 @@ The folder table is the reader's pane while a folder is selected: `Tab` moves to
 | --- | --- |
 | move the selected row | `j` `k` `↑` `↓` |
 | top / bottom | `gg` `G` |
-| page down and up; half a page | `^f` `^b` `b` `^d` `^u` |
+| page down and up; half a page | `Ctrl+f` `Ctrl+b` `b` `Ctrl+d` `Ctrl+u` |
 | open the file in the reader; show the folder in the table | `Enter` |
 | show the folder above, not above the browsed folder | `h` `←` `Backspace` |
 | select a range of rows: Esc or Tab marks it; a second V drops it | `V` |
@@ -39,8 +39,8 @@ The folder table is the reader's pane while a folder is selected: `Tab` moves to
 | bookmark the folder, or unmark it | `M` |
 | pick a bookmark; Enter shows it | `'` |
 | pick a frequent folder, the most visited first | `Z` |
-| mark every row | `^a` |
-| invert the marks of the rows | `^r` |
+| mark every row | `Ctrl+a` |
+| invert the marks of the rows | `Ctrl+r` |
 | sort by name, size, modified, or extension; a capital reverses it | `,n` `,s` `,m` `,e` |
 | new file, new folder, rename, duplicate | `a` `A` `r` `R` |
 | rename the marked rows, or the row, in one editor | `Alt+r` |
@@ -114,7 +114,7 @@ The Option keys need the terminal to send Option as Alt. The Cmd keys need the t
 | Action | Keys |
 | --- | --- |
 | scroll | `j` `k` |
-| page / half a page | `space` `^f` `b` `^b` `^d` `^u` |
+| page / half a page | `space` `Ctrl+f` `b` `Ctrl+b` `Ctrl+d` `Ctrl+u` |
 | top / bottom | `gg` `G` |
 | go to line 120 | `120G` |
 | previous / next paragraph | `{` `}` |
@@ -159,7 +159,7 @@ The Option keys need the terminal to send Option as Alt. The Cmd keys need the t
 | show / hide dotfiles in the tree and the finder | `Ctrl+.` `.` |
 | the Settings page; each change saves to settings.json | `Ctrl+,` |
 | quit | `:` `q` |
-| quit | `^q` `^c` |
+| quit | `Ctrl+q` `Ctrl+c` |
 | select file, or toggle folder | `Left` `click` |
 | focus the pane under the pointer | `Click` |
 | scroll the pane under the pointer | `Wheel` |

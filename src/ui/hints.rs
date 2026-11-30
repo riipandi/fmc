@@ -123,7 +123,7 @@ pub struct Shown {
 /// slot names the key that shows it. The slot sits early in the list, where it fits at 80 columns.
 fn switch_hint(keymap: &Keymap, shown: Shown) -> Hint {
     if shown.sidebar_hidden {
-        bound(keymap, &[], "^/", "sidebar", &[Action::ToggleSidebar])
+        bound(keymap, &[], "Ctrl+/", "sidebar", &[Action::ToggleSidebar])
     } else {
         bound(keymap, &[], "Tab", "files", &[Action::SwitchPane])
     }
@@ -159,7 +159,7 @@ pub fn hints_for(keymap: &Keymap, mode: Mode, pane: Pane, wrap: bool, all_files:
             fixed("j k", "move"),
             fixed("Enter", "change"),
             fixed("Esc q", "close"),
-            bound(keymap, ctx, "^q", "quit", &[Action::Quit]),
+            bound(keymap, ctx, "Ctrl+q", "quit", &[Action::Quit]),
         ];
     }
     if shown.table && mode == Mode::Browse && pane != Pane::Files {
@@ -171,7 +171,7 @@ pub fn hints_for(keymap: &Keymap, mode: Mode, pane: Pane, wrap: bool, all_files:
             bound(keymap, ctx, "Tab", "files", &[Action::SwitchPane]),
             bound(keymap, ctx, "q", "close", &[Action::Close]),
             bound(keymap, ctx, "?", "help", &[Action::Help]),
-            bound(keymap, ctx, "^q", "quit", &[Action::Quit]),
+            bound(keymap, ctx, "Ctrl+q", "quit", &[Action::Quit]),
         ];
     }
     if mode == Mode::Diff {
@@ -185,9 +185,9 @@ pub fn hints_for(keymap: &Keymap, mode: Mode, pane: Pane, wrap: bool, all_files:
                 bound(keymap, ctx, "s", "split", &[Action::ToggleSplit]),
                 other,
                 bound(keymap, ctx, "d", "back", &[Action::ToggleChanges]),
-                bound(keymap, ctx, "^←→", "resize", &[Action::Resize(-1), Action::Resize(1)]),
+                bound(keymap, ctx, "Ctrl+← →", "resize", &[Action::Resize(-1), Action::Resize(1)]),
                 bound(keymap, ctx, "?", "help", &[Action::Help]),
-                bound(keymap, ctx, "^q", "quit", &[Action::Quit]),
+                bound(keymap, ctx, "Ctrl+q", "quit", &[Action::Quit]),
             ]
         } else {
             // A hidden sidebar's key comes second: at a phone width the footer keeps only the first few hints.
@@ -211,10 +211,10 @@ pub fn hints_for(keymap: &Keymap, mode: Mode, pane: Pane, wrap: bool, all_files:
             hints.extend(pan(keymap, ctx, wrap));
             hints.extend([
                 bound(keymap, ctx, "gg G", "top/bottom", &[Action::Top, Action::Bottom]),
-                bound(keymap, ctx, "^d ^u", "page", &[Action::HalfPage(1), Action::HalfPage(-1)]),
+                bound(keymap, ctx, "Ctrl+d Ctrl+u", "page", &[Action::HalfPage(1), Action::HalfPage(-1)]),
                 bound(keymap, ctx, "d", "back", &[Action::ToggleChanges]),
                 bound(keymap, ctx, "?", "help", &[Action::Help]),
-                bound(keymap, ctx, "^q", "quit", &[Action::Quit]),
+                bound(keymap, ctx, "Ctrl+q", "quit", &[Action::Quit]),
             ]);
             hints
         };
@@ -223,7 +223,7 @@ pub fn hints_for(keymap: &Keymap, mode: Mode, pane: Pane, wrap: bool, all_files:
         return vec![
             switch_hint(keymap, shown),
             bound(keymap, ctx, "d", "changes", &[Action::ToggleChanges]),
-            bound(keymap, ctx, "^q", "quit", &[Action::Quit]),
+            bound(keymap, ctx, "Ctrl+q", "quit", &[Action::Quit]),
         ];
     }
     if shown.hex && pane != Pane::Files {
@@ -231,14 +231,14 @@ pub fn hints_for(keymap: &Keymap, mode: Mode, pane: Pane, wrap: bool, all_files:
             bound(keymap, ctx, "j k", "scroll", &[Action::Scroll(1), Action::Scroll(-1)]),
             switch_hint(keymap, shown),
             bound(keymap, ctx, "gg G", "top/bottom", &[Action::Top, Action::Bottom]),
-            bound(keymap, ctx, "^d ^u", "page", &[Action::HalfPage(1), Action::HalfPage(-1)]),
+            bound(keymap, ctx, "Ctrl+d Ctrl+u", "page", &[Action::HalfPage(1), Action::HalfPage(-1)]),
             bound(keymap, ctx, "/", "search", &[Action::Search]),
             bound(keymap, ctx, ":", "offset", &[Action::OpenCommand]),
             bound(keymap, ctx, "t", "text", &[Action::OpenAsText]),
             bound(keymap, ctx, "y", "copy", &[Action::Copy]),
             bound(keymap, ctx, "q", "close", &[Action::Close]),
             bound(keymap, ctx, "?", "help", &[Action::Help]),
-            bound(keymap, ctx, "^q", "quit", &[Action::Quit]),
+            bound(keymap, ctx, "Ctrl+q", "quit", &[Action::Quit]),
         ];
     }
     if pane == Pane::Files {
@@ -252,10 +252,10 @@ pub fn hints_for(keymap: &Keymap, mode: Mode, pane: Pane, wrap: bool, all_files:
             bound(keymap, ctx, "q", "close", &[Action::Close]),
             bound(keymap, ctx, "d", "changes", &[Action::ToggleChanges]),
             bound(keymap, ctx, "w", "wrap", &[Action::ToggleWrap]),
-            bound(keymap, ctx, "^←→", "resize", &[Action::Resize(-1), Action::Resize(1)]),
-            bound(keymap, ctx, "^o alt+i", "jump", &[Action::JumpBack, Action::JumpForward]),
+            bound(keymap, ctx, "Ctrl+← →", "resize", &[Action::Resize(-1), Action::Resize(1)]),
+            bound(keymap, ctx, "Ctrl+o Alt+i", "jump", &[Action::JumpBack, Action::JumpForward]),
             bound(keymap, ctx, "?", "help", &[Action::Help]),
-            bound(keymap, ctx, "^q", "quit", &[Action::Quit]),
+            bound(keymap, ctx, "Ctrl+q", "quit", &[Action::Quit]),
         ]
         .into_iter()
         .filter(|(_, action)| *action != "close" || shown.open)
@@ -275,8 +275,8 @@ pub fn hints_for(keymap: &Keymap, mode: Mode, pane: Pane, wrap: bool, all_files:
         hints.push(bound(keymap, ctx, "{ }", "paragraph", &[Action::Paragraph(-1), Action::Paragraph(1)]));
     }
     hints.extend([
-        bound(keymap, ctx, "z z", "centre", &[Action::Centre]),
-        bound(keymap, ctx, "^d ^u", "page", &[Action::HalfPage(1), Action::HalfPage(-1)]),
+        bound(keymap, ctx, "zz", "centre", &[Action::Centre]),
+        bound(keymap, ctx, "Ctrl+d Ctrl+u", "page", &[Action::HalfPage(1), Action::HalfPage(-1)]),
     ]);
     if !shown.sidebar_hidden {
         hints.push(switch_hint(keymap, shown));
@@ -291,7 +291,7 @@ pub fn hints_for(keymap: &Keymap, mode: Mode, pane: Pane, wrap: bool, all_files:
     hints.extend([
         bound(keymap, ctx, "y", "copy", &[Action::Copy]),
         bound(keymap, ctx, "d", "changes", &[Action::ToggleChanges]),
-        bound(keymap, ctx, "^o alt+i", "jump", &[Action::JumpBack, Action::JumpForward]),
+        bound(keymap, ctx, "Ctrl+o Alt+i", "jump", &[Action::JumpBack, Action::JumpForward]),
     ]);
     if !rendered {
         hints.push(bound(keymap, ctx, "w", "wrap", &[Action::ToggleWrap]));
@@ -299,7 +299,10 @@ pub fn hints_for(keymap: &Keymap, mode: Mode, pane: Pane, wrap: bool, all_files:
     if shown.open {
         hints.push(bound(keymap, ctx, "q", "close", &[Action::Close]));
     }
-    hints.extend([bound(keymap, ctx, "?", "help", &[Action::Help]), bound(keymap, ctx, "^q", "quit", &[Action::Quit])]);
+    hints.extend([
+        bound(keymap, ctx, "?", "help", &[Action::Help]),
+        bound(keymap, ctx, "Ctrl+q", "quit", &[Action::Quit]),
+    ]);
     hints
 }
 
@@ -340,7 +343,7 @@ pub fn phone_rank(hint: &Hint) -> u8 {
     match (hint.0.as_ref(), hint.1) {
         ("y", "Copy") => 0,
         ("Esc", _) => 1,
-        ("^/", _) => 2,
+        ("Ctrl+/", _) => 2,
         ("q", _) => 3,
         ("?", _) => 4,
         ("/", _) => 5,
@@ -350,3 +353,7 @@ pub fn phone_rank(hint: &Hint) -> u8 {
         _ => 9,
     }
 }
+
+#[cfg(test)]
+#[path = "hints_tests.rs"]
+mod tests;

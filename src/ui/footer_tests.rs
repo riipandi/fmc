@@ -39,7 +39,7 @@ fn startup_band_and_hints_at_80_columns() {
     assert_eq!(plain(&left), " FILES  /private/tmp/fmc-ref/demo-repo");
     assert!(right.is_empty());
     // At 80 columns the wide tier keeps every hint, in its fixed order.
-    assert_eq!(plain(&hints), " j k move   Enter open   / find   - up   h back   Tab reader   ^q quit");
+    assert_eq!(plain(&hints), " j k move   Enter open   / find   - up   h back   Tab reader   Ctrl+q quit");
     assert_eq!(left[2], Seg::new("/private/tmp/fmc-ref/", DARK.dim));
     assert_eq!(left[3], Seg::new("demo-repo", DARK.muted));
 }
@@ -117,7 +117,7 @@ fn hints_at_160_columns_are_in_order() {
     let (_, _, hints) = state.render(Keymap::defaults_ref(), 160, &DARK, &chars);
     assert_eq!(
         plain(&hints),
-        " j k move   Enter open   / find   - up   h back   Tab reader   d changes   w wrap   ^←→ resize   ^o alt+i jump   ? help   ^q quit"
+        " j k move   Enter open   / find   - up   h back   Tab reader   d changes   w wrap   Ctrl+← → resize   Ctrl+o Alt+i jump   ? help   Ctrl+q quit"
     );
 }
 
@@ -236,7 +236,7 @@ fn a_hidden_sidebar_names_its_key_and_drops_tab_to_the_files() {
     let hidden = Shown { sidebar_hidden: true, open: true, ..Shown::default() };
     for mode in [Mode::Browse, Mode::Diff] {
         let hints = hints_for(Keymap::defaults_ref(), mode, Pane::Reader, false, true, hidden);
-        assert!(hints.contains(&("^/".into(), "sidebar")), "{mode:?}: {hints:?}");
+        assert!(hints.contains(&("Ctrl+/".into(), "sidebar")), "{mode:?}: {hints:?}");
         assert!(!hints.contains(&("Tab".into(), "files")), "{mode:?}: Tab cannot reach a hidden sidebar: {hints:?}");
         let shown = hints_for(
             Keymap::defaults_ref(),
@@ -247,7 +247,7 @@ fn a_hidden_sidebar_names_its_key_and_drops_tab_to_the_files() {
             Shown { sidebar_hidden: false, ..hidden },
         );
         assert!(
-            !shown.contains(&("^/".into(), "sidebar")),
+            !shown.contains(&("Ctrl+/".into(), "sidebar")),
             "{mode:?}: the footer at 80 columns keeps its hints: {shown:?}"
         );
         assert!(shown.contains(&("Tab".into(), "files")), "{mode:?}: {shown:?}");
@@ -271,8 +271,8 @@ fn a_hidden_sidebar_hint_survives_a_phone_width() {
         ..FooterState::default()
     };
     let (_, _, hints) = state.render(Keymap::defaults_ref(), 40, &DARK, &chars);
-    assert!(plain(&hints).contains("^/ sidebar"), "{:?}", plain(&hints));
-    assert!(plain(&hints).contains("^q quit"), "{:?}", plain(&hints));
+    assert!(plain(&hints).contains("Ctrl+/ sidebar"), "{:?}", plain(&hints));
+    assert!(plain(&hints).contains("Ctrl+q quit"), "{:?}", plain(&hints));
 }
 
 #[test]
@@ -299,7 +299,7 @@ fn a_tap_finds_the_hint_under_its_cells() {
     // " j k move   Enter open   / find": the `/` hint starts after " j k move   Enter open   ", at column 25.
     let find = cells.iter().find(|(_, key)| *key == "/").expect("find is shown");
     assert_eq!(find.0.start, 25);
-    assert_eq!(cells.last().map(|(_, key)| key.as_ref()), Some("^q"), "quit is the last cell");
+    assert_eq!(cells.last().map(|(_, key)| key.as_ref()), Some("Ctrl+q"), "quit is the last cell");
 }
 
 #[test]

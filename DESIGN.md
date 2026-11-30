@@ -5,7 +5,7 @@ colors:
   dark:
     text: "#d4d8de"
     muted: "#8b929c"
-    dim: "#666d78"
+    dim: "#7f8692"
     ignored: "#4a505a"
     border: "#2a2f3a"
     row-active-bg: "#222633"
@@ -39,7 +39,7 @@ colors:
   light:
     text: "#1f2328"
     muted: "#59636e"
-    dim: "#7d8590"
+    dim: "#656d78"
     ignored: "#b1b8c0"
     border: "#d0d7de"
     row-active-bg: "#eaeef2"
@@ -112,7 +112,7 @@ The pair above is the default for both modes, and `theme_mode`, `dark_theme`, an
 - The other tokens are mixes of two roles, with fmc's own weights: `accent-soft`, `ignored`, `folder`, `hover-bg` (`bg` mixed 30% toward `sel`), `added-bg`, `removed-bg`, `added-gutter`, `removed-gutter`, `target-bg`, `target-gutter`, and the first and last `wordmark`. The middle `wordmark` is `accent`.
 - `code-bg` is the code background of fenced blocks and inline code. A theme file may set it with a `code_bg` role; without one, it is `bg` mixed halfway toward `sel`.
 
-The page background is the terminal's, tinted as above. Not every bundled theme reaches the contrast the default pair does on its selection, tints, and match colours; the theme tests name which pairs fall short.
+The page background is the terminal's, tinted as above. Not every bundled theme reaches the contrast the default pair does on its selection, tints, and match colours; the theme tests name which pairs fall short. `dim` is the one role that must read at WCAG AA (4.5:1) everywhere: on the page and on its tint, in the default pair and in every bundled theme, which the theme tests check.
 
 ## Typography
 
@@ -132,7 +132,7 @@ A column: a row of two panels that fills the screen, then the footer.
 - **Reader** (right): the file, the rendered Markdown, the image, or the stacked diff.
 - **Panels**: rounded borders in every tier; the focused panel border is accent, the other is `border`.
 - **Header**: two rows at the top of each panel, with a hairline under it, in every tier.
-- **Footer**: two rows from 60 columns up. Row one: at 80 columns and wider, the sidebar icon and a space (when the sidebar can hide), then a pill, the browsed root and its git branch (`⎇ name`), dimmed (the folder part `dim`, the last name and the branch `muted`), or a message, and facts on the right separated by ` · `. Row two: key hints, dropped from the end to fit, with `^q quit` kept last. Below 60 columns it is one row of words, with no root or branch (see Tiers).
+- **Footer**: two rows from 60 columns up. Row one: at 80 columns and wider, the sidebar icon and a space (when the sidebar can hide), then a pill, the browsed root and its git branch (`⎇ name`), dimmed (the folder part `dim`, the last name and the branch `muted`), or a message, and facts on the right separated by ` · `. Row two: key hints, dropped from the end to fit, with `Ctrl+q quit` kept last. Below 60 columns it is one row of words, with no root or branch (see Tiers).
 
 ### Tiers
 
@@ -171,7 +171,7 @@ The width picks one of three layouts. The sketches are excerpts from live runs o
 │──────────────────────────││────────────────────────────────────────│
 │ ▸  assets/             •││  Marauder's Map                       ▐│
   FILES  …c-ref/demo-fmc/README.md  78 lines · markdown · UTF-8 · Top
- q close   ? help   / find   d changes   Enter open   ^q quit
+ q close   ? help   / find   d changes   Enter open   Ctrl+q quit
 ```
 
 - **Wide, 80 columns and wider**: the sidebar and the reader side by side. The sidebar's show and hide is the icon at the start of the status bar: the layout glyph while the sidebar shows, its off variant while it is hidden (`◧` and `□` under plain icons). The sidebar's border carries no mark.
@@ -218,7 +218,7 @@ In the rendered view, the same signs sit at the left edge beside each changed bl
 
 ### Footer pills and hints
 
-Pills name the context: `FILES`, `READER`, `CHANGES`, `DIFF`, `FIND`, `TEXT`, `SEARCH`. A pill is `accent-ink` on `accent`, bold. Hints show the key in `accent-soft` and the action in `dim`. Position reads `All`, `Top`, `Bot`, or a percentage.
+Pills name the context: `FILES`, `READER`, `CHANGES`, `DIFF`, `FIND`, `TEXT`, `SEARCH`. A pill is `accent-ink` on `accent`, bold. Hints show the key in `accent-soft` and the action in `dim`. A key is written as the `?` card writes it: `Ctrl+q`, `Alt+i`, never `^q` or `alt+i`. Position reads `All`, `Top`, `Bot`, or a percentage.
 
 ### Mermaid diagram
 
@@ -244,7 +244,7 @@ A rounded border in `accent` on the `tint` background, centred and at most 56 co
 
 ### Settings page
 
-The Settings page fills the content area as the changes screen does, and in the compact tier it is a page of the stack. The rows sit in three groups, Browsing, Reading, and Appearance, each under an uppercase heading in bold `dim`, with a blank row above the page and between the groups. When the rows are taller than the content area, the list scrolls to follow the selected row, and the key and help stay at the bottom. One row per setting, indented four columns: its name (`Auto preview`) in `muted` in an 18-column label column, then the value. An on-or-off value is `● on` in `accent` or `○ off` in `muted`; a number is in `accent-soft`; a choice is in `accent-soft` between `‹ ›`, which are `dim`, or `muted` on the selected row. The selected row fills with `row-active-bg` and its name is bold in `text`. Under the rows, after a blank row: `settings.json` and the selected row's key in `dim`, then its help line in `muted`. There are no boxes or Save button: Enter or Space changes a row, and the change saves at once.
+The Settings page fills the content area as the changes screen does, and in the compact tier it is a page of the stack. The rows sit in three groups, Browsing, Reading, and Appearance, each under an uppercase heading in bold `dim`, with a blank row above the page and between the groups. When the rows are taller than the content area, the list scrolls to follow the selected row, and the key and help stay at the bottom. One row per setting, indented four columns: its name (`Auto preview`) in `muted` in an 18-column label column, then the value. An on-or-off value is `● on` in `accent` or `○ off` in `muted`; a number is in `accent-soft` with its unit after it (`2 rows`, `5 lines`, `2 s`, `4 spaces`, `1 MiB`); a choice is in `accent-soft` between `‹ ›`, which are `dim`, or `muted` on the selected row. The selected row fills with `row-active-bg` and its name is bold in `text`. Under the rows, after a blank row: `settings.json` and the selected row's key in `dim`, then its help line in `muted`, which wraps at a space onto a second row when the page is narrower than the line. There are no boxes or Save button: Enter or Space changes a row, and the change saves at once.
 
 ### Welcome
 

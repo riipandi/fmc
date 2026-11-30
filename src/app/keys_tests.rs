@@ -23,13 +23,13 @@ fn a_tap_on_gg_presses_g_twice() {
 
 #[test]
 fn quit_has_no_tap() {
-    assert!(hint_presses("^q").is_none());
+    assert!(hint_presses("Ctrl+q").is_none());
 }
 
 #[test]
 fn every_footer_key_taps_except_the_named_few() {
     // `^q` stays on the keyboard, `h l` and `{ }` are motions with two keys, `^←→` is a resize, and `type` is no key.
-    let exempt = ["^q", "h l", "{ }", "^←→", "type"];
+    let exempt = ["Ctrl+q", "h l", "{ }", "Ctrl+← →", "type"];
     let mut hints = Vec::new();
     for mode in [Mode::Browse, Mode::Diff] {
         for pane in [Pane::Files, Pane::Reader] {
