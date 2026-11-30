@@ -52,7 +52,7 @@ Other HTML is shown as written.
 
 ## Tables
 
-A table's columns are as wide as their widest cell, plus a space on each side. Its lines are light and in the border colour. When the table is wider than the reader, the cells wrap. The header row is bold in the heading colour, with no background.
+A table's columns are as wide as their widest cell, plus a space on each side. Its lines are light and in the border colour. When the table is wider than the reader, the cells wrap. A word longer than its narrow column breaks across two lines, so a narrow reader can split a word inside a cell. The header row is bold in the heading colour, with no background.
 
 ## Pictures and image tables
 
@@ -63,6 +63,10 @@ An HTML table whose cells hold images draws each image as a picture with its cel
 ## Mermaid
 
 A `mermaid` code fence is drawn as a box diagram at the reader's width. A diagram too wide for the reader, or one fmc cannot draw, shows its source with the reason.
+
+## Size
+
+The `max_text_size` setting limits the bytes fmc reads, but the rendered view holds the whole document. A Markdown file with many code blocks therefore takes much more memory than its size: a 1 MiB file with about 5 000 code blocks uses about 500 MB. A file with few blocks uses far less. A plain text file of 1 MiB uses about 30 MB.
 
 ## Not drawn
 

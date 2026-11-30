@@ -1,7 +1,7 @@
 ---
 status: in-progress
 created: 2026-11-30T06:16:30+07:00
-updated: 2026-11-30T08:16:46+07:00
+updated: 2026-11-30T08:21:10+07:00
 phases:
     - id: 1
       title: The sidebar's rows are cached, the table filter keeps its index, and the visual range is cheap
@@ -29,8 +29,8 @@ phases:
       note: "Measured (arm64 macOS, tree cd25049, clean builds in scratch targets): release 91,143,456 bytes (86.9 MiB), dist 87,275,920 bytes (83.2 MiB), 4.2 % less; the 8ade64c baseline 91,065,056 bytes. Clean build: release 44.7 s, dist 59.6 s. Table of 100 000 entries (measure.py table, two runs each): shown in 395 and 390 ms on release and 360 and 372 ms on dist (baseline 1308 and 865 ms, the first run cold); idle RSS 20.5 and 20.4 MB on release, 19.8 and 19.6 MB on dist. fmc --version from dist prints the same line as release. just verify: 1357 tests run, 1357 passed, 2 skipped; cargo build ok; cargo build --profile dist ok; cargo test --release: 1355 passed, 2 ignored (after C30). Linux cargo zigbuild --tests --target x86_64-unknown-linux-gnu.2.17 --profile dist: no error[E; the Linux dist binary's highest GLIBC symbol is 2.17. tree-sitter-sequel stays =0.3.13: the newest version on crates.io (read 2026-11-30), so no bump. The decision is in architecture.md, 'the shipped archives use a dist profile'."
     - id: 7
       title: Docs sync, agent docs sync, ledger close, handover
-      status: pending
-      note: —
+      status: done
+      note: "Eight files changed: CHANGELOG.md (the 0.20.0 list in one place, Changed and Fixed, no version header), docs/markdown.md (a narrow table's word cut; a Size section for the Markdown memory), docs/development.md (the dist profile for the archives), .agents/docs/architecture.md (the Known gap records for the table and the memory, a record for the welcome and `R` checks, one fence count corrected), rust.md (the preview contract, the finder's limits), shape.md (the release workflow's build row names build.yml), index.md (the plan row). Checked against the tree, unchanged: README.md, DESIGN.md, PRODUCT.md, docs/usage.md, docs/keymaps.md, docs/configuration.md, rules.md. No handover written (on request only; C34). `just verify`: 1357 tests run, 1357 passed, 2 skipped; `cargo build` ok; `rumdl` clean."
     - id: 8
       title: Final validation and the 0.20.0 release
       status: pending
@@ -102,10 +102,13 @@ Decisions taken while executing (coordinator-delegated, 2026-11-30; the owner's 
 - **C29 (phase 5, live run):** the live run used `/tmp/fmc-p5-data`, a small Harry Potter folder with a Markdown table, not `/tmp/fmc-perf-data`: the perf folders hold 10 000 to 200 000 entries and no table to read. Scratch configs `/tmp/fmc-p5-cfg-dark` and `/tmp/fmc-p5-cfg-light` set `theme_mode`; the owner's config was not touched.
 - **C30 (phase 6, coordinator-delegated, 2026-11-30):** `settings_tests.rs` `a_key_read_outside_keys_fails_the_tests` expects a panic from the `debug_assert!` in `settings.rs` `field`, which release builds compile out, so `cargo test --release` failed on it (found by the phase's release run; CI runs no release tests). It is `#[cfg(debug_assertions)]` now, as the panic-hook test in `tests/cli.rs` already is. The debug suite runs 1357 tests, the release suite 1355; the two differences are these debug-only tests.
 - **C31 (phase 6, coordinator-delegated):** `[profile.dist]` builds the shipped archives and packages only. `just build`, `just install`, the dev profile, and the CI builds stay on their profiles, so a local `target/release/fmc` is unchanged. Recorded in `architecture.md`, "Decision: the shipped archives use a dist profile".
+- **C32 (phase 7, coordinator-delegated, 2026-11-30):** the Markdown table cut (C28) is accepted for 0.20.0 and tracked as an OpenTUI change (a column minimum width). The plan's recommendation was option 1 (a `Header: value` layout below the width where words stay whole); the coordinator chose the accepted gap, because that layout is a new look for narrow tables, a product choice the owner has not made. Recorded in `architecture.md`, "Known gap: a Markdown table cuts a word in a narrow column (accepted for 0.20.0)", and `docs/markdown.md` says so.
+- **C33 (phase 7, coordinator-delegated, 2026-11-30):** the Markdown memory (about 510 MB for 1 MiB with about 5 000 fences) is accepted for 0.20.0 and documented: `docs/markdown.md` ("Size") and `architecture.md`, "Known gap: a 1 MiB Markdown file holds about 500 MB in its rendered view, and the cap does not bound it (accepted for 0.20.0)". No Markdown-only cap and no windowed rendering in this release; a Markdown-only cap is the first follow-up if the owner wants a bound.
+- **C34 (phase 7, coordinator-delegated, 2026-11-30):** no handover is written in phase 7. `agent-docs` writes a handover at a plan's close, and the `handoff` skill writes one only on request; phase 8 closes the plan, so it is the point to ask. The plan's phase 7 "handover" is read as that.
 
-Open question for the owner (not decided by the coordinator): the 1 MiB Markdown file with about 5 000 fences holds about 510 MB in the rendered view. Options: (1) a lower default cap for Markdown only (a new setting, a product decision); (2) accept the engine's cost and document it; (3) render the document in windows (an engine change, larger). Recommendation: (2) for 0.20.0, with (1) as a follow-up if the owner wants a bound.
+Open question for the owner (decided 2026-11-30 as C33: accepted for 0.20.0, documented): the 1 MiB Markdown file with about 5 000 fences holds about 510 MB in the rendered view. Options: (1) a lower default cap for Markdown only (a new setting, a product decision); (2) accept the engine's cost and document it; (3) render the document in windows (an engine change, larger). Recommendation: (2) for 0.20.0, with (1) as a follow-up if the owner wants a bound.
 
-Open question for the owner (phase 5, C28; not decided by the coordinator): a Markdown table cuts a word in a narrow column (at 40 columns, the reader's table headers and the `?` Keys card). Options: (1) fmc lays out a table whose longest word would not fit as `Header: value` lines (new look for narrow tables; `ui/markdown.rs`, `reader/tables.rs`); (2) accept the cut and document it; (3) an OpenTUI change that gives each column a minimum width (waits on the engine). Recommendation: (1). Details in `architecture.md`, "Pending decision: a Markdown table cuts a word in a narrow column".
+Open question for the owner (phase 5, C28; decided 2026-11-30 as C32: accepted for 0.20.0): a Markdown table cuts a word in a narrow column (at 40 columns, the reader's table headers and the `?` Keys card). Options: (1) fmc lays out a table whose longest word would not fit as `Header: value` lines (new look for narrow tables; `ui/markdown.rs`, `reader/tables.rs`); (2) accept the cut and document it; (3) an OpenTUI change that gives each column a minimum width (waits on the engine). Recommendation: (1). Details in `architecture.md`, "Pending decision: a Markdown table cuts a word in a narrow column".
 
 ### Execution rules
 

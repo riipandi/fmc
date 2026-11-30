@@ -1,6 +1,6 @@
 # Agents Documentation Index
 
-updated: 2026-11-30T01:32:10+07:00
+updated: 2026-11-30T08:21:10+07:00
 
 Agent-only documentation. Start at the repo root `AGENTS.md` (workflow rules), then the core documents below. Everything else is reference, history, or contract; navigate from here.
 
@@ -46,7 +46,7 @@ Each file keeps its name for life; an archived file moves unchanged to `archive/
 
 | Path | Holds | Now |
 | --- | --- | --- |
-| `plans/` | Plan contracts, run phase by phase on the owner's go-ahead. | `plan-00033-performance-behaviour-size.md` (in-progress: the audit's performance and behaviour fixes and the `dist` profile; 0.20.0). No plan is open. Archived and done: plan-00015 to plan-00032. |
+| `plans/` | Plan contracts, run phase by phase on the owner's go-ahead. | `plan-00033-performance-behaviour-size.md` (in-progress: the audit's performance and behaviour fixes and the `dist` profile; phases 1 to 7 done, phase 8 the final validation and the 0.20.0 release pending). No plan is open. Archived and done: plan-00015 to plan-00032. |
 | `issues/` | Findings that outlive a turn. | `issue-00015-kache-zigbuild.md` (open, area CI: kache cannot key the `fmc` crate under `cargo zigbuild` on Linux, so it runs uncached; the trigger is a kache release or a native-build decision) |
 | `roadmap/` | Parked improvements with a named unlock. | `roadmap-00002-database-viewer.md` (living: RI-5, the SQLite and DuckDB viewer, parked); `roadmap-00003-windows.md` (living: RI-22, Windows, parked). |
 | `handover/` | Session compactions. | `handover-00001-parity-w0-w3.md` (partial, older: its open threads are closed or listed in 00002) |

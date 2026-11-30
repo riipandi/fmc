@@ -1,6 +1,6 @@
 # Architecture
 
-updated: 2026-11-30T08:16:46+07:00
+updated: 2026-11-30T08:21:10+07:00
 
 The architecture and the reasoning behind it. The layout lives in `shape.md`; the binding rules derived from these decisions live in `rules.md` and `rust.md`. This file keeps the why, so a settled decision is not re-litigated.
 
@@ -2975,7 +2975,7 @@ Consequences:
 - (positive) A plain text file at the cap is at most 16 MiB of text, not 64.
 - (negative) A preview that is not focused does not show the rest of the file: the footer says `preview 256 KiB` until Tab or Enter. A file under 256 KiB is whole in a preview.
 - (negative) Tab on a cut preview reads the file again, so it waits for the read; the first screen is the preview's own.
-- (negative, not reached) A Markdown file keeps its memory: 1 MiB of Markdown with about 4 700 fences holds about 510 MB in the rendered view. The cost is the engine's view of the whole document, not the text copies, which the reader already keeps once (the bytes are dropped after the decode). Lazy rendering of the blocks needs the engine to render a window of a document; it is an open question for the owner (see the plan).
+- (negative, not reached) A Markdown file keeps its memory: 1 MiB of Markdown with about 5 000 fences holds about 510 MB in the rendered view. The cost is the engine's view of the whole document, not the text copies, which the reader already keeps once (the bytes are dropped after the decode). Lazy rendering of the blocks needs the engine to render a window of a document; it is an open question for the owner (see the plan).
 
 Alternatives considered:
 
@@ -3096,6 +3096,23 @@ Alternatives considered:
 
 Recorded 2026-11-30 (coordinator-delegated).
 
+### Decision: a root whose only child is a folder opens on the welcome screen, and `R` asks before it copies
+
+Context: plan-00033 D7 asked for two checks: the startup case of a root whose only child is a folder, which must show the welcome screen, and `R` (Duplicate), which must ask before it writes.
+
+Decision: no code change; both already behave so and the phase checked them in the tree and live (plan-00033 C19, C20, 2026-11-30). `app/layout_tests.rs` `a_root_whose_only_child_is_a_folder_starts_on_the_welcome_screen` and `app/write_duplicate_tests.rs` `capital_r_writes_nothing_until_the_name_is_confirmed` pin them.
+
+Consequences:
+
+- (positive) The two behaviours are pinned, so a later change cannot drop either one unseen.
+- (negative) None.
+
+Alternatives considered:
+
+- A fix anyway — rejected: nothing failed in the tree or in the live run.
+
+Recorded 2026-11-30 (coordinator-delegated).
+
 ### Decision: the dim role reads at 4.5:1 on the page
 
 Context: `dim` is the secondary text: the footer's action words, the folder table's header and summary, the Settings group headings, and the key names of the card's rows. The default pair's `dim` was 3.73:1 (light `#7d8590` on white) and 3.63:1 (dark `#666d78` on `#0d1117`); on the palette's own page (`fallback_background`, `#131519` and `#f6f8fa`) it was 3.50:1 in both modes, under the WCAG AA threshold of 4.5:1 for normal text. The bundled themes were measured on their own `bg` and on the page fmc tints from it (`tinted_background`): every `fg3` reaches 5.02:1 on `bg` and 4.68:1 on the tint (plan-00033 D8, C24).
@@ -3152,17 +3169,41 @@ Alternatives considered:
 
 Recorded 2026-11-30 (coordinator-delegated).
 
-### Pending decision: a Markdown table cuts a word in a narrow column
+### Known gap: a Markdown table cuts a word in a narrow column (accepted for 0.20.0)
 
 Context: at 40 columns a Markdown table in the reader and the `?` key page break a word in a cell: `Hous|e`, `Founde|r`, `Backspac|e`, measured live on the phase's release build (`house-points.md`, the Keys card). The table is OpenTUI's `TextTable` (`opentui-0.9.9/src/widget/markdown.rs` `table`; `text_table.rs` `column_widths`). With the default `ColumnFitter::Proportional`, each column shrinks by the square root of its excess, and a column can end narrower than its longest word; `WrapMode::Word` breaks at a space only when the word fits. `MarkdownTableOptions` has no minimum width per column, and fmc sets only the colours (`ui/markdown.rs` `table_options`). `ColumnFitter::Balanced` does not fix it: the house table's longest words fit its 35 cells together (34), but neither fitter searches for that layout.
 
-Options (the owner decides; it changes how a narrow table looks):
+Decision: accepted for 0.20.0 and tracked as an OpenTUI change: a column minimum width from its longest word, which `MarkdownTableOptions` does not offer (coordinator-delegated, 2026-11-30, plan-00033 C32). fmc's own wrap does not reach the table, so the cut stays until the engine gives columns a minimum. The plan's open question recommended a `Header: value` layout below the width where words stay whole; the coordinator chose the accepted gap instead, since that layout is a new look for narrow tables, which the owner has not chosen. Revisit it when an OpenTUI release gives each column a minimum width (read its changelog at each bump), or when the owner asks for the `Header: value` layout.
 
-1. fmc lays out a table itself when a cell's longest word would not fit: each row as `Header: value` lines below the width where words stay whole. Positive: no word is cut. Negative: a new look for narrow tables, and code in `ui/markdown.rs` and `reader/tables.rs`.
-2. Accept the cut and document it. Positive: nothing to build. Negative: the reader's table headers still break mid-word at 40 columns.
-3. An OpenTUI change that gives each column a minimum width from its longest word. Positive: the engine's own layout. Negative: it waits on another project's release.
+Consequences:
 
-Recommendation: 1, since the table is the reader's own content. Not built in plan-00033 phase 5; the Settings help and the footer are fixed, and no test covers the table cut.
+- (negative) At 40 columns a long word in a narrow column breaks across two lines (`Hous|e`, `Founde|r`, `Backspac|e`), in the reader and on the `?` Keys card, in both modes. `docs/markdown.md` says so.
+- (positive) The table is the engine's own layout at every width, with no second rendering mode to keep in step.
+
+Alternatives considered:
+
+- A `Header: value` layout below the width where words stay whole (`ui/markdown.rs`, `reader/tables.rs`) — not built: a new look for narrow tables is a product choice. It is the first option to build if the owner asks.
+- `ColumnFitter::Balanced` — rejected: the house table's longest words fit its 35 cells together (34), but neither fitter searches for a layout where each column keeps its longest word.
+
+Recorded 2026-11-30 (coordinator-delegated).
+
+### Known gap: a 1 MiB Markdown file holds about 500 MB in its rendered view, and the cap does not bound it (accepted for 0.20.0)
+
+Context: plan-00033 D4 asked for Markdown blocks to render lazily where the engine allows. The audit measured a 1 MB Markdown file with 5 236 fences at 287 to 485 MB (release). Phase 2 measured the 1 MiB fixture with about 5 000 fences at about 510 MB RSS, and the phase left it there. The text is not the cost: the `Document` keeps one copy of it (`reader/document.rs`), and the rest is the rendered view of the whole document, which the locked `opentui` does not let fmc draw in a window (C9). `max_text_size` caps the bytes read, not this view, so a larger cap raises the Markdown cost too (16 MiB not measured).
+
+Decision: accepted for 0.20.0, and documented in `docs/markdown.md` ("Size") (coordinator-delegated, 2026-11-30, plan-00033 C33). No Markdown-only cap and no windowed rendering in this release. The options that bound the cost are a Markdown-only cap, a new setting (a product choice for the owner, and the first follow-up if the owner wants a bound), or windowed rendering (an engine change, larger).
+
+Consequences:
+
+- (negative) A 1 MiB Markdown file with about 5 000 code blocks holds about 500 MB. A file with fewer blocks costs less; other shapes were not measured.
+- (positive) A Markdown file opens and renders as before; nothing changes in what it shows.
+
+Alternatives considered:
+
+- A Markdown-only cap (for example 1 MiB) — not built: a new setting or a fixed limit for Markdown is a product choice.
+- Windowed rendering of the blocks — not built: the engine must draw a window of a document, which the locked `opentui` does not offer here.
+
+Recorded 2026-11-30 (coordinator-delegated).
 
 ### Decision: the shipped archives use a `dist` profile
 
