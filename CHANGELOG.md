@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-11-30
+
+Large trees and files stay quick: a folder of 100 000 entries opens in about 0.4 s, the finder searches the whole folder, a large file previews its first 256 KiB, and the release binary is about 4 % smaller.
+
 ### Changed
 
 - The sidebar stays as quick in a folder of 100 000 entries as in one of 10 000: a `j`, a hover, and a wheel step no longer wait on the folder's size, and the folder table's filter takes less time per key.
@@ -375,7 +379,8 @@ These differ from Scouter v0.3.4, which a Scouter user will notice. `docs/parity
 - The changes screen opens on one file's diff. `a` stacks all files.
 - `?` shows the key list in the reader, not as a card over the panes.
 
-[Unreleased]: https://github.com/riipandi/fmc/compare/v0.19.1...HEAD
+[Unreleased]: https://github.com/riipandi/fmc/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/riipandi/fmc/compare/v0.19.1...v0.20.0
 [0.19.1]: https://github.com/riipandi/fmc/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/riipandi/fmc/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/riipandi/fmc/compare/v0.17.0...v0.18.0
