@@ -188,16 +188,16 @@ jobs:
       - name: Build
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
-            cargo zigbuild --release --locked --target "$TARGET.2.17"
+            cargo zigbuild --profile dist --locked --target "$TARGET.2.17"
           else
-            cargo build --release --locked --target "$TARGET"
+            cargo build --profile dist --locked --target "$TARGET"
           fi
-          case "$("target/$TARGET/release/fmc" --version)" in "fmc $VERSION "*) ;; *) exit 1 ;; esac
+          case "$("target/$TARGET/dist/fmc" --version)" in "fmc $VERSION "*) ;; *) exit 1 ;; esac
 
       - name: Check the glibc floor
         if: runner.os == 'Linux'
         run: |
-          bin="target/$TARGET/release/fmc"
+          bin="target/$TARGET/dist/fmc"
           top=$(objdump -T "$bin" | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -V | tail -1)
           echo "highest glibc symbol version: $top"
           if [ "$(printf '%s\n%s\n' "$top" 2.17 | sort -V | tail -1)" != 2.17 ]; then
@@ -209,7 +209,7 @@ jobs:
         run: |
           name="fmc-$VERSION-$TARGET"
           mkdir -p "dist/$name"
-          cp "target/$TARGET/release/fmc" README.md CHANGELOG.md LICENSE-MIT LICENSE-APACHE "dist/$name/"
+          cp "target/$TARGET/dist/fmc" README.md CHANGELOG.md LICENSE-MIT LICENSE-APACHE "dist/$name/"
           cp "$RUNNER_TEMP/notices/THIRD_PARTY_LICENSES.html" "dist/$name/"
           tar -C dist -czf "dist/$name.tar.gz" "$name"
           (cd dist && shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256")
@@ -221,12 +221,12 @@ jobs:
         with:
           tool: cargo-deb,cargo-generate-rpm
 
-      # Both tools read target/release/fmc, so the binary the Linux job built is copied to that path.
+      # Both tools read target/release/fmc (Cargo.toml's metadata), so the Linux job's dist binary is copied there.
       - name: Build the .deb and .rpm
         if: runner.os == 'Linux' && inputs.packages
         run: |
           mkdir -p target/release
-          cp "target/$TARGET/release/fmc" target/release/fmc
+          cp "target/$TARGET/dist/fmc" target/release/fmc
           cargo deb --no-build --output "dist/fmc-$VERSION-$TARGET.deb"
           cargo generate-rpm --output "dist/fmc-$VERSION-$TARGET.rpm"
           (cd dist && shasum -a 256 "fmc-$VERSION-$TARGET.deb" "fmc-$VERSION-$TARGET.rpm" > "packages-$TARGET.sha256")

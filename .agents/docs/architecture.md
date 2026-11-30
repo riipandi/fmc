@@ -1,6 +1,6 @@
 # Architecture
 
-updated: 2026-11-30T08:02:52+07:00
+updated: 2026-11-30T08:16:46+07:00
 
 The architecture and the reasoning behind it. The layout lives in `shape.md`; the binding rules derived from these decisions live in `rules.md` and `rust.md`. This file keeps the why, so a settled decision is not re-litigated.
 
@@ -3163,3 +3163,33 @@ Options (the owner decides; it changes how a narrow table looks):
 3. An OpenTUI change that gives each column a minimum width from its longest word. Positive: the engine's own layout. Negative: it waits on another project's release.
 
 Recommendation: 1, since the table is the reader's own content. Not built in plan-00033 phase 5; the Settings help and the footer are fixed, and no test covers the table cut.
+
+### Decision: the shipped archives use a `dist` profile
+
+Context: the default release binary is 86.9 MiB, and about 84 % of it is tree-sitter parse tables, which are const data (plan-00033 D9, research of 2026-11-30: `tree-sitter-sequel` alone is 13.3 MB). The archives and packages came from `cargo build --release` in `.github/workflows/build.yml`, so every shipped byte was the release profile's.
+
+Decision (coordinator-delegated, 2026-11-30, plan-00033 D9 and C30, C31): `Cargo.toml` `[profile.dist]` inherits `release` and sets `lto = "thin"`, `codegen-units = 1`, and `strip = "symbols"`. `panic` stays `unwind`. `build.yml` builds the archives with `--profile dist` (macOS `cargo build`, Linux `cargo zigbuild` at glibc 2.17) and reads `target/<target>/dist/fmc`; its `.deb` and `.rpm` step copies that binary to `target/release/fmc`, the path the package metadata reads. `[profile.release]` and `[profile.dev]` are unchanged, and so are `just build`, `just install`, and the CI builds.
+
+Measured (arm64 macOS, the same tree `cd25049`, clean builds in scratch target directories, cargo's own timer):
+
+- Size: release 91,143,456 bytes (86.9 MiB); dist 87,275,920 bytes (83.2 MiB), 3,867,536 bytes or 4.2 % less. The `__TEXT` segment goes from 86,687,744 to 85,737,472 bytes. The 8ade64c baseline was 91,065,056 bytes.
+- Clean build: release 44.7 s; dist 59.6 s.
+- Runtime, the 100 000-entry table (`measure.py table`, two runs each): the table shows in 395 and 390 ms on release and 360 and 372 ms on dist; idle RSS 20.5 and 20.4 MB on release, 19.8 and 19.6 MB on dist. `fmc --version` prints the same line from both.
+- The Linux dist binary (`cargo zigbuild --profile dist`, glibc 2.17): the highest `GLIBC_` symbol is 2.17, the binary has no symbol table, and it is 94,289,440 bytes. The zigbuild test build (`--tests`) finishes with no `error[E`.
+- The suite passes on both profiles. `cargo test --release` runs the release suite: a `should_panic` test of a `debug_assert!` is now debug-only, as the panic-hook test in `tests/cli.rs` already is.
+
+Rejected alternatives:
+
+- `panic = "abort"`: a panic on a worker thread would exit without the UI thread restoring the terminal, which OpenTUI does only there (checked live, plan-00033 D9).
+- `opt-level = "s"` or `"z"`: 12 to 75 % slower highlighting for about 1 % less size.
+- Fat LTO: about 0.6 MiB less than thin LTO, for about 20 s more per target.
+- Compressing or lazily loading the grammar tables: needs forked grammar crates, and a lazy load breaks the single-binary install.
+- A newer `tree-sitter-sequel`: `=0.3.13` is the newest version on crates.io (index read 2026-11-30, 0.3.2 to 0.3.13, none yanked), so the pin stays and `rules.md` is unchanged.
+
+Consequences:
+
+- (positive) The shipped binary is 4.2 % smaller at the same speed on the table and the highlighting tests.
+- (negative) A clean build of an archive takes about 15 s longer on each release runner. Dev and CI builds are unchanged.
+- (negative) A local `cargo build --release` is not the binary the archives ship; `cargo build --profile dist` is.
+
+Recorded 2026-11-30 (coordinator-delegated).

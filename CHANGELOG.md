@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The footer's key hints show the keys your `keymap.json` binds, as the `?` list does. A key you did not change reads as before.
 - The Settings page shows each number's unit: `2 rows`, `5 lines`, `2 s`, `4 spaces`, `1 MiB`. The file keeps the plain number.
 - Keys read one way on the footer, the `?` list, and the welcome screen: `Ctrl+q`, `Ctrl+d Ctrl+u`, `Alt+i`. The footer used to mix `^q` and `alt+i`.
+- The release binary is smaller: 86.9 MiB down to 83.2 MiB, about 4 % less, at the same speed. The archives and packages are built with thin LTO and stripped symbols, so a clean build of each takes about 15 s longer on the release runners.
 
 ### Fixed
 

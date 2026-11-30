@@ -520,6 +520,8 @@ fn linked_leaves_a_file_with_its_own_schema_or_that_is_not_an_object() {
     assert_eq!(linked(""), None);
 }
 
+// The check is a debug_assert in settings.rs `field`, compiled out of release builds, so the test exists only in debug.
+#[cfg(debug_assertions)]
 #[test]
 #[should_panic(expected = "missing from settings::KEYS")]
 fn a_key_read_outside_keys_fails_the_tests() {
