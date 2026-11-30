@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The sidebar stays as quick in a folder of 100 000 entries as in one of 10 000: a `j`, a hover, and a wheel step no longer wait on the folder's size, and the folder table's filter takes less time per key.
+- A folder of 100 000 entries shows in its table in about 0.4 s, down from about 0.9 s, and sorts in a fraction of the time.
+- Moving through the list reads the first 256 KiB of a file and says so in the footer (`preview 256 KiB`); Tab or Enter reads the rest. A preview of a large JSON file shows in about 170 ms, down from about 280 ms.
+- `max_text_size` takes 1 to 16 MiB, down from 1 to 64. A value above 16 is refused with the default, and a notice says so.
 
 ## [0.19.1] - 2026-11-30
 

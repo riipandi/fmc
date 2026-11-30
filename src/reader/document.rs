@@ -32,6 +32,9 @@ pub struct Document {
     /// The file's size in bytes. `decode` counts the bytes it was given, and the service that reads the file sets the
     /// whole file's size, which a read cut at the cap does not know. Since v0.18.0.
     pub size: u64,
+    /// The text is an auto-preview: the list's move read only the first `PREVIEW_BYTES` of the file. Tab and Enter read
+    /// the rest up to the cap (`app/reader.rs` `full_read`). Since v0.20.0.
+    pub preview: bool,
 }
 
 impl Document {
@@ -69,7 +72,7 @@ pub fn decode(bytes: &[u8], limits: Limits) -> Result<Document, Refusal> {
     let text = std::str::from_utf8(&bytes[..end]).map_err(|_| Refusal::NotUtf8)?;
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let text = display_text(text).replace('\t', &" ".repeat(limits.tab_width));
-    Ok(Document { lines: count_lines(&text), text, truncated, size: bytes.len() as u64 })
+    Ok(Document { lines: count_lines(&text), text, truncated, size: bytes.len() as u64, preview: false })
 }
 
 /// Decodes bytes the reader refused, for the user who asked to read them as text: invalid UTF-8 becomes U+FFFD, and
@@ -91,7 +94,7 @@ pub fn decode_lossy(bytes: &[u8], limits: Limits) -> Document {
         })
         .collect();
     let text = display_text(&pictured).replace('\t', &" ".repeat(limits.tab_width));
-    Document { lines: count_lines(&text), text, truncated, size: bytes.len() as u64 }
+    Document { lines: count_lines(&text), text, truncated, size: bytes.len() as u64, preview: false }
 }
 
 /// The cut moves back over continuation bytes (`10xxxxxx`), so the last character is whole.

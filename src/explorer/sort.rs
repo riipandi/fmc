@@ -44,6 +44,15 @@ pub fn natural(left: &str, right: &str) -> Ordering {
     natural_collator().compare(left, right)
 }
 
+/// A name's natural sort key: the bytes that order the names as `natural` does, so a sort compares bytes rather than
+/// calling the collator for each pair. Since v0.20.0.
+pub fn natural_key(name: &str) -> Vec<u8> {
+    let mut key = Vec::new();
+    // INVARIANT: a `Vec` sink cannot fail (its error type is `Infallible`).
+    let Ok(()) = natural_collator().write_sort_key_to(name, &mut key);
+    key
+}
+
 /// Folders first, then names in collation order.
 pub fn sort_entries(entries: &mut [Entry]) {
     entries.sort_by(|left, right| {

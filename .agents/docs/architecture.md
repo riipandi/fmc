@@ -2172,7 +2172,7 @@ Decision: nine keys, each in the schema and the file, with its range or list:
 
 - `hidden_names` (list of names, `[]`): added to the built-in list in every folder. Read at start, and not on the page.
 - `diff_context` (0 to 50, `3`) and `diff_context_wide` (0 to 200, `12`): on the page, in the Reading group.
-- `tab_width` (1 to 8, `4`), `images` (`true`), and `max_text_size` (whole MiB, 1 to 64, `1`): on the page, in the Reading group. `images` off keeps each Markdown picture box with its name and rows, without the picture.
+- `tab_width` (1 to 8, `4`), `images` (`true`), and `max_text_size` (whole MiB, 1 to 16, `1`; plan-00033 D4): on the page, in the Reading group. `images` off keeps each Markdown picture box with its name and rows, without the picture.
 - `icons` (`"nerd"` or `"plain"`, `"nerd"`): on the page, in Appearance. `plain` draws the folder marker and no file glyph, and the marker keeps the same two columns.
 - `mouse` (`true`): read at start, and not on the page.
 - `poll_seconds` (1 to 60, `2`): on the page, in Browsing. A check that takes long waits three times its own time, between the interval and fifteen times it (`app/poll.rs` `backoff`).
@@ -2937,5 +2937,46 @@ Alternatives considered:
 - A `HashMap` from path to index, maintained per change — rejected: the row index on the node needs no second copy of each path.
 - Cache the rows as `Row` values — rejected: `Row` borrows the nodes; an index into the nodes keeps the borrow rule simple.
 - Invalidate the filter index on each sort — rejected: the names do not change, and the index is only read by name.
+
+Recorded 2026-11-30 (coordinator-delegated).
+
+### Decision: a listing sorts on precomputed keys and reads its metadata on a few threads
+
+Context: plan-00033 audit (2026-11-30). A folder of 100 000 entries took about 0.9 s to show in its table. The worker spent about 350 ms in the sort, which called the natural collator for each comparison (about 1.7 million calls), and about 170 ms in one `lstat` per entry, on one thread.
+
+Decision (coordinator-delegated, 2026-11-30, plan-00033 D3): `sort_rows` builds each row's key once: the folder flag, the column's bytes (the natural collation key from `icu_collator`'s `write_sort_key_to`, the size and the time as big-endian bytes, the extension), and the natural name for a tie. `sort_by_cached_key` sorts on those keys; a descending sort reverses the column's bytes and nothing else. A folder past 4 096 entries has its `lstat` calls split over up to eight scoped threads, and the answers keep the listing's order. Owner, group, the time, and the size strings stay formatted for every row, as they were: the table's column widths need every cell, the formatting is about 30 ms at 100 000 rows, and the targets were met without lazy formatting.
+
+Consequences:
+
+- (positive) The table of 100 000 entries shows in about 0.4 s, under the 0.6 s target, with the same order the collator gave.
+- (positive) A sort of 100 000 rows is about 80 ms on the worker, against about 350 ms.
+- (negative) A row keeps its key bytes only while the sort runs; memory peaks higher during a listing of a huge folder by one key per row.
+- (negative) The metadata reads take more threads on a large folder, so a listing of a folder on a slow network mount reads several entries at once.
+
+Alternatives considered:
+
+- Lazy formatting of every column (plan-00033 D3 as written) — deferred: the targets were met, and lazy columns would make the widths a second pass.
+- A parallel `readdir` — rejected: a directory is read by one call.
+
+Recorded 2026-11-30 (coordinator-delegated).
+
+### Decision: an auto-preview reads 256 KiB, and Tab reads the rest up to the cap
+
+Context: plan-00033 audit (2026-11-30). Moving the list onto a 1.8 MB one-line JSON read and highlighted the whole first MiB before the reader showed it, about 280 ms each time, and the preview's memory was 68 MB. A `max_text_size` of up to 64 MiB made a plain text file of that size take over 1 GB.
+
+Decision (coordinator-delegated, 2026-11-30, plan-00033 D4 and D5): `fs::open_preview` reads at most `PREVIEW_BYTES` (256 KiB) of a text file, or the cap when the cap is smaller, and marks the document `preview`. The reader's footer says `preview 256 KiB`. Tab from the list to the reader asks for the whole file up to the cap (`app/reader.rs` `full_read`), through the same `Event::Opened` Enter's read uses, so the reader holds the whole file when it takes the focus. Enter reads the whole file as it did. `max_text_size` caps at 16 MiB (was 64): the setting's range, the page, the configuration page, and the schema follow, and a value above 16 is refused with the default, as any out-of-range value is.
+
+Consequences:
+
+- (positive) The JSON preview shows in about 170 ms (was about 280 ms) and holds 32 MB (was 68 MB).
+- (positive) A plain text file at the cap is at most 16 MiB of text, not 64.
+- (negative) A preview that is not focused does not show the rest of the file: the footer says `preview 256 KiB` until Tab or Enter. A file under 256 KiB is whole in a preview.
+- (negative) Tab on a cut preview reads the file again, so it waits for the read; the first screen is the preview's own.
+- (negative, not reached) A Markdown file keeps its memory: 1 MiB of Markdown with about 4 700 fences holds about 510 MB in the rendered view. The cost is the engine's view of the whole document, not the text copies, which the reader already keeps once (the bytes are dropped after the decode). Lazy rendering of the blocks needs the engine to render a window of a document; it is an open question for the owner (see the plan).
+
+Alternatives considered:
+
+- A cap per filetype (Markdown lower) — not decided: a new setting is a product decision for the owner.
+- Reading the preview on the UI thread — rejected: no file I/O on the UI thread.
 
 Recorded 2026-11-30 (coordinator-delegated).

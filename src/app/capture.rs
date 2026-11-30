@@ -132,6 +132,8 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
         // Tab moves to the reader only when it shows a document; an empty reader cannot take focus.
         Action::SwitchPane if m.focus == Focus::List && (m.shown.has_document() || m.selected_folder()) => {
             m.focus = Focus::Reader;
+            // A preview read only the file's start; the reader takes the rest, up to the cap.
+            reader::full_read(&m);
             // Auto-preview lists a folder only while the list has focus, so a folder not yet shown lists now.
             let selected = m.browser.selected().to_path_buf();
             if m.selected_folder() && m.shown.folder().is_none_or(|folder| folder.path != selected) {

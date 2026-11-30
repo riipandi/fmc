@@ -38,7 +38,7 @@ pub fn moved(app: &App, model: &Rc<RefCell<Model>>) {
         let settings = m.settings.values.clone();
         services::spawn(&m.proxy, move || Event::Selected {
             path: work.clone(),
-            result: fs::open(&work, &parents, &settings),
+            result: fs::open_preview(&work, &parents, &settings),
         });
     });
 }

@@ -2,11 +2,12 @@
 //! formatting of each cell and the fitting of the columns to a width. The listing itself is I/O and lives in
 //! `services/fs.rs`; the owner and group names come from `services/users.rs`. Since v0.16.0.
 
+use std::cmp::Ordering;
 use std::path::Path;
 
 use crate::reader::binary::format_size;
 
-use super::natural;
+use super::natural_key;
 
 /// The cells before the first column's text: the reader's text inset, which the table's name starts after. Since v0.18.0.
 pub const INSET: usize = 2;
@@ -87,17 +88,39 @@ impl Sort {
 /// Orders rows for the table: folders first, then the column in its order (reversed when `desc`), then the name. The
 /// name order is natural (`scroll-2` before `scroll-10`), as the folder table's names read. Since v0.18.0.
 pub fn sort_rows(rows: &mut [Row], sort: Sort) {
-    rows.sort_by(|left, right| {
-        let folders = right.is_folder().cmp(&left.is_folder());
-        let key = match sort.by {
-            SortBy::Name => natural(&left.name, &right.name),
-            SortBy::Size => left.size.unwrap_or(0).cmp(&right.size.unwrap_or(0)),
-            SortBy::Modified => left.modified.secs.cmp(&right.modified.secs),
-            SortBy::Extension => extension(&left.name).cmp(&extension(&right.name)),
+    // Each row's key is built once: a collator call per comparison took most of a 100 000-row listing. The natural name
+    // is the last key, so a name that sorts equal by the column keeps the name order.
+    rows.sort_by_cached_key(|row| {
+        let column = match sort.by {
+            SortBy::Name => natural_key(&row.name),
+            SortBy::Size => row.size.unwrap_or(0).to_be_bytes().to_vec(),
+            // The sign bit flips so that the bytes of a time before the epoch sort first.
+            SortBy::Modified => ((row.modified.secs as u64) ^ (1 << 63)).to_be_bytes().to_vec(),
+            SortBy::Extension => extension(&row.name).into_bytes(),
         };
-        let key = if sort.desc { key.reverse() } else { key };
-        folders.then(key).then_with(|| natural(&left.name, &right.name))
+        let name = if sort.by == SortBy::Name { Vec::new() } else { natural_key(&row.name) };
+        (u8::from(!row.is_folder()), Ordered { bytes: column, desc: sort.desc }, name)
     });
+}
+
+/// A column's sort key: its bytes, in reverse order when the sort is descending. Since v0.20.0.
+#[derive(PartialEq, Eq)]
+struct Ordered {
+    bytes: Vec<u8>,
+    desc: bool,
+}
+
+impl Ord for Ordered {
+    fn cmp(&self, other: &Self) -> Ordering {
+        let order = self.bytes.cmp(&other.bytes);
+        if self.desc { order.reverse() } else { order }
+    }
+}
+
+impl PartialOrd for Ordered {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
 }
 
 /// A name's lowercase extension, or an empty text. Since v0.18.0.

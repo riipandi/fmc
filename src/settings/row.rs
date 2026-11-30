@@ -141,7 +141,7 @@ impl Row {
             Row::SidebarJump | Row::ReaderJump => Some(1..=u32::MAX),
             Row::PollSeconds => Some(1..=60),
             Row::TabWidth => Some(1..=8),
-            Row::MaxTextSize => Some(1..=64),
+            Row::MaxTextSize => Some(1..=16),
             Row::DiffContext => Some(0..=50),
             Row::DiffContextWide => Some(0..=200),
             _ => None,

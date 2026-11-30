@@ -602,13 +602,13 @@ fn the_defaults_of_the_new_keys_are_the_values_fmc_used_before() {
 #[test]
 fn the_new_keys_read_their_values() {
     let parsed = parse(
-        r#"{"hidden_names": [".Trash", "Marauders.map"], "diff_context": 0, "diff_context_wide": 200, "tab_width": 8, "images": false, "code_language": true, "icons": "plain", "mouse": false, "max_text_size": 64, "poll_seconds": 60}"#,
+        r#"{"hidden_names": [".Trash", "Marauders.map"], "diff_context": 0, "diff_context_wide": 200, "tab_width": 8, "images": false, "code_language": true, "icons": "plain", "mouse": false, "max_text_size": 16, "poll_seconds": 60}"#,
     );
     assert!(parsed.notices.is_empty(), "{:?}", parsed.notices);
     let settings = parsed.settings;
     assert_eq!(settings.hidden_names, [".Trash", "Marauders.map"]);
     assert_eq!((settings.diff_context, settings.diff_context_wide, settings.tab_width), (0, 200, 8));
-    assert_eq!((settings.max_text_size, settings.poll_seconds), (64, 60));
+    assert_eq!((settings.max_text_size, settings.poll_seconds), (16, 60));
     assert_eq!(settings.icons, Icons::Plain);
     assert!(!settings.images && !settings.mouse && settings.code_language);
 }
@@ -631,7 +631,7 @@ fn a_number_outside_its_range_keeps_its_default_and_is_noted_alone() {
         ("diff_context", 0, 50),
         ("diff_context_wide", 0, 200),
         ("tab_width", 1, 8),
-        ("max_text_size", 1, 64),
+        ("max_text_size", 1, 16),
         ("poll_seconds", 1, 60),
     ] {
         let default = number_of(&Settings::default(), key);

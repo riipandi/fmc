@@ -59,6 +59,11 @@ pub fn boxes(prepared: &str, split: &Split) -> Vec<(usize, Image)> {
 
 /// The destinations of the boxes in `source`, each once: what the headers are read for, a `<picture>`'s dark source too.
 pub fn targets(source: &str) -> Vec<String> {
+    // Only an image or an HTML tag makes a box, so a source with neither has no target to read. The check runs on
+    // the UI thread at each shown document, so it comes before the copy and the block split.
+    if !source.contains("![") && !source.contains('<') {
+        return Vec::new();
+    }
     let prepared = prepared(source);
     let mut targets: Vec<String> = boxes(&prepared, &markdown_blocks::split(&prepared))
         .into_iter()

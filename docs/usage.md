@@ -26,7 +26,7 @@ fmc follows the terminal's background and switches between a dark and a light pa
 
 With the file list focused, the file it selects shows in the reader after a short pause. Focus stays in the list, so you can move through a folder and read as you go. Selecting a folder shows its contents as a table (see [Folder view](#folder-view)).
 
-`Enter` opens the file and moves focus to the reader. `p` turns the preview on or off. The `auto_preview` setting decides whether it starts on. The preview is off below 60 columns.
+`Enter` opens the file and moves focus to the reader. `p` turns the preview on or off. The `auto_preview` setting decides whether it starts on. The preview is off below 60 columns. A preview reads the first 256 KiB of a large file and says so in the footer (`preview 256 KiB`); `Tab` or `Enter` reads the rest, up to `max_text_size`.
 
 ## Folder view
 

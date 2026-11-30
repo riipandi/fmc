@@ -9,8 +9,8 @@ phases:
       note: "100 000 entries, before → after (release, same harness): j 242 → 14 ms, hover 104 → 14 ms, wheel 120 → 14 ms, idle RSS 236 → 105 MB; mixed 100k (100k sidebar rows, table of 100k): filter key 200 → 23 ms; 10 000 unchanged (j 25 → 14 ms, filter 15 → 15 ms)."
     - id: 2
       title: Large listings and large files stay light
-      status: pending
-      note: —
+      status: done
+      note: "Before → after (release, same harness): table of 100 000 entries 877 → 395 ms; idle RSS 105 MB (unchanged in the sidebar case, 236 → 105 MB from phase 1); JSON 1.8 MB preview 282 → 170 ms and 68 → 32 MB; the 1 MiB Markdown stays at about 510 MB (the rendered view, an open question); text 1 MiB 28 → 29 MB. Lazy formatting and the 16 MiB cap decisions are in the decisions list."
     - id: 3
       title: The finder searches the whole tree and says when it stops
       status: pending
@@ -77,6 +77,14 @@ Decisions taken while executing (coordinator-delegated, 2026-11-30; the owner's 
 - **C4 (phase 1):** the visual range resolves its anchor by name with a linear scan and returns borrowed names. The scan costs under a millisecond at 100 000 rows, so a cached index was not added.
 - **C5 (phase 1):** the measurement harness drives fmc through a private tmux server, with `capture-pane -e` (so a colour-only change, such as a hover, counts), a 3 s timeout per step, and key timings from the send to the first changed capture. A tmux call costs about 13 ms, which is the floor of every key figure below 20 ms.
 - **C6 (phase 1):** the JSON fixture is 1.8 MB (16 000 records), not the plan's 1.3 MB; the audit's 1.3 MB figure was not reproduced exactly. Phase 2 uses the same file in both measurements.
+- **C7 (phase 2, D3):** the listing's formatting stays eager. The targets (table under 600 ms, idle RSS under 120 MB) were met by the sort keys and the threaded `lstat`; lazy columns would have needed a second pass for the widths. The commit message names what the commit does, not the plan's "lazy listing details".
+- **C8 (phase 2, D3):** a folder past 4 096 entries reads its metadata on up to eight scoped threads (`services/fs.rs` `lstat_all`). The sort keys come from `icu_collator`'s sort-key writer, already in the lock; no dependency changed.
+- **C9 (phase 2, D4):** the `Document` keeps one copy of the text, as the code already did (the bytes are dropped after the decode). The plan's "several full copies" was not the memory cost: the rendered Markdown view and the highlighter hold the rest. The Markdown view's lazy rendering needs the engine to draw a window of a document, which the locked `opentui` does not offer here; it is recorded as an open question below.
+- **C10 (phase 2, D4):** `max_text_size` takes 1 to 16 MiB. The owner's worst case for Markdown is not solved by the cap: 1 MiB of Markdown with 5 000 fences holds about 510 MB.
+- **C11 (phase 2, D5):** the preview cut is 256 KiB (`PREVIEW_BYTES`); Tab reads the rest through `Event::Opened`. A focus change, not Enter, starts that read, so Enter on a previewed file keeps its own read.
+- **C12 (phase 2):** `ui/markdown_images.rs` `targets` returns early for a source with no image and no HTML tag, which is the common case. It was 130 ms of UI-thread work for a 1 MiB Markdown file (`sample`).
+
+Open question for the owner (not decided by the coordinator): the 1 MiB Markdown file with about 5 000 fences holds about 510 MB in the rendered view. Options: (1) a lower default cap for Markdown only (a new setting, a product decision); (2) accept the engine's cost and document it; (3) render the document in windows (an engine change, larger). Recommendation: (2) for 0.20.0, with (1) as a follow-up if the owner wants a bound.
 
 ### Execution rules
 

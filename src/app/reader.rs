@@ -256,6 +256,27 @@ pub fn show_binary(m: &mut Model, path: &Path, size: u64, refusal: Refusal) {
     m.search = None;
 }
 
+/// Whether the shown text is an auto-preview that cut its file, so Tab reads the rest. Since v0.20.0.
+pub fn is_cut_preview(shown: &Shown) -> bool {
+    matches!(shown, Shown::Text { document, .. } if document.preview && document.truncated)
+}
+
+/// Reads the whole of a cut preview up to the cap, on a worker: Tab to the reader asks for it. The answer shows through
+/// `Event::Opened`, as Enter's read does. Since v0.20.0.
+pub fn full_read(m: &Model) {
+    let Shown::Text { path, .. } = &m.shown else { return };
+    if !is_cut_preview(&m.shown) {
+        return;
+    }
+    let path = path.clone();
+    let parents = m.browser.tree.ancestors(&path);
+    let settings = m.settings.values.clone();
+    crate::services::spawn(&m.proxy, move || crate::services::Event::Opened {
+        result: crate::services::fs::open(&path, &parents, &settings),
+        path: path.clone(),
+    });
+}
+
 /// `t`: reads the refused file the notice or the hex view shows as text, on a worker; the answer shows through
 /// `show_lossy`.
 pub fn open_as_text(m: &mut Model) {
@@ -300,7 +321,8 @@ pub fn toggle_keys(m: &mut Model, ui: &Ui) {
         return close_keys(m, ui);
     }
     let text = key_page_markdown_with(m.parser.keymap());
-    let document = Document { lines: text.lines().count(), size: text.len() as u64, text, truncated: false };
+    let document =
+        Document { lines: text.lines().count(), size: text.len() as u64, text, truncated: false, preview: false };
     let back = Back {
         shown: std::mem::take(&mut m.shown),
         focus: m.focus,
@@ -381,7 +403,12 @@ pub fn badges(shown: &Shown, wrap: bool, max_mib: u32) -> Vec<Badge> {
     if let Shown::Text { document, .. } = shown
         && document.truncated
     {
-        badges.push(Badge { text: format!("first {max_mib} MiB"), kind: BadgeKind::Pill });
+        let text = if document.preview {
+            format!("preview {} KiB", crate::services::fs::PREVIEW_BYTES / 1024)
+        } else {
+            format!("first {max_mib} MiB")
+        };
+        badges.push(Badge { text, kind: BadgeKind::Pill });
     }
     // Wrapping has no effect on the rendered view, and the image and binary have no text.
     if wrap && shown.text().is_some() && !shown.previewing() {
@@ -455,7 +482,13 @@ mod tests {
         let text = fmc::keys::key_page_markdown();
         let back = Back { shown: Shown::None, focus: Focus::List, scroll: (0.0, 0.0), search: None };
         let keys = Shown::Keys {
-            document: Document { lines: text.lines().count(), size: text.len() as u64, text, truncated: false },
+            document: Document {
+                lines: text.lines().count(),
+                size: text.len() as u64,
+                text,
+                truncated: false,
+                preview: false,
+            },
             markdown: View::Rendered,
             back: Box::new(back),
         };
@@ -468,7 +501,7 @@ mod tests {
 
     #[test]
     fn only_a_rendered_markdown_document_previews() {
-        let document = Document { text: "# Hogwarts\n".into(), lines: 1, truncated: false, size: 11 };
+        let document = Document { text: "# Hogwarts\n".into(), lines: 1, truncated: false, size: 11, preview: false };
         let shown = |markdown| Shown::Text {
             path: "a.md".into(),
             document: document.clone(),
