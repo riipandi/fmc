@@ -1,90 +1,87 @@
 {
-    "$schema": "https://json.schemastore.org/claude-code-settings.json",
-    "includeCoAuthoredBy": true,
-    "hooks": {
-        "PostToolUse": [
-            {
-                "hooks": [
-                    {
-                        "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/format.sh",
-                        "type": "command"
-                    }
-                ],
-                "matcher": "Edit|Write"
-            }
-        ]
-    },
-    "permissions": {
-        "allow": [
-            "Bash(just)",
-            "Bash(just *)",
-            "Bash(cargo *)",
-            "Bash(git *)",
-            "Bash(gh *)",
-            "Bash(rm /tmp/*)",
-            "Bash(rm -r /tmp/*)",
-            "Bash(rm -rf /tmp/*)",
-            "Bash(rm /private/tmp/*)",
-            "Bash(rm -r /private/tmp/*)",
-            "Bash(rm -rf /private/tmp/*)"
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "includeCoAuthoredBy": true,
+  "hooks": {
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/format.sh",
+            "type": "command"
+          }
         ],
-        "ask": [
-            "Edit(/Cargo.toml)",
-            "Edit(/rust-toolchain.toml)",
-            "Edit(/.cargo/config.toml)",
-            "Bash(cargo add *)",
-            "Bash(cargo remove *)",
-            "Bash(cargo install *)",
-            "Bash(git branch -D *)",
-            "Bash(git rebase *)",
-            "Bash(git filter-branch *)",
-            "Bash(gh secret *)",
-            "Bash(gh variable *)",
-            "Bash(gh workflow disable *)",
-            "Bash(gh release delete-asset *)",
-            "Bash(gh api *secrets*)",
-            "Bash(gh api *variables*)",
-            "Bash(gh api *keys*)",
-            "Bash(gh api *collaborators*)",
-            "Bash(gh api *invitations*)",
-            "Bash(gh api *hooks*)",
-            "Bash(gh api *permissions*)",
-            "Bash(gh api *transfer*)",
-            "Bash(gh api *DELETE*)",
-            "Bash(gh api *delete*)",
-            "Bash(gh api *PATCH*repos/riipandi/*)",
-            "Bash(gh api *repos/riipandi/*PATCH*)",
-            "Bash(gh api graphql*mutation*)"
-        ],
-        "deny": [
-            "Bash(git push *--force*)",
-            "Bash(git push -f*)",
-            "Bash(git push * -f*)",
-            "Bash(git push * +*)",
-            "Bash(git reset --hard*)",
-            "Bash(git checkout .*)",
-            "Bash(git checkout -- .*)",
-            "Bash(git restore .*)",
-            "Bash(git clean *)",
-            "Bash(git stash*)",
-            "Bash(git commit *--no-verify*)",
-            "Bash(git commit * -n *)",
-            "Bash(git gc --prune*)",
-            "Bash(git reflog expire *)",
-            "Bash(git update-ref -d *)",
-            "Bash(gh repo delete *)",
-            "Bash(gh repo archive *)",
-            "Bash(gh repo edit *)",
-            "Bash(gh release delete *)",
-            "Bash(gh run delete *)",
-            "Bash(gh cache delete *)",
-            "Bash(gh auth *)",
-            "Bash(gh ssh-key *)",
-            "Bash(gh gpg-key *)",
-            "Bash(rm *..*)",
-            "Bash(rm * ~*)",
-            "Bash(rm * /tmp/* /*)",
-            "Bash(rm * /private/tmp/* /*)"
-        ]
-    }
+        "matcher": "Edit|Write"
+      }
+    ]
+  },
+  "permissions": {
+    "allow": [
+      "Bash(just)",
+      "Bash(just *)",
+      "Bash(cargo *)",
+      "Bash(git *)",
+      "Bash(gh *)",
+      "Bash(rm * /tmp/fmc*)",
+      "Bash(rm * /private/tmp/fmc*)",
+      "Edit(/Cargo.toml)"
+    ],
+    "ask": [
+      "Edit(/rust-toolchain.toml)",
+      "Edit(/.cargo/config.toml)",
+      "Bash(cargo add *)",
+      "Bash(cargo remove *)",
+      "Bash(cargo install *)",
+      "Bash(cargo clean*)",
+      "Bash(git branch -D *)",
+      "Bash(git rebase *)",
+      "Bash(git filter-branch *)",
+      "Bash(gh secret *)",
+      "Bash(gh variable *)",
+      "Bash(gh workflow disable *)",
+      "Bash(gh release delete-asset *)",
+      "Bash(gh api *secrets*)",
+      "Bash(gh api *variables*)",
+      "Bash(gh api *keys*)",
+      "Bash(gh api *collaborators*)",
+      "Bash(gh api *invitations*)",
+      "Bash(gh api *hooks*)",
+      "Bash(gh api *permissions*)",
+      "Bash(gh api *transfer*)",
+      "Bash(gh api *DELETE*)",
+      "Bash(gh api *delete*)",
+      "Bash(gh api *PATCH*repos/riipandi/*)",
+      "Bash(gh api *repos/riipandi/*PATCH*)",
+      "Bash(gh api graphql*mutation*)"
+    ],
+    "deny": [
+      "Bash(git push *--force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * -f*)",
+      "Bash(git push * +*)",
+      "Bash(git reset --hard*)",
+      "Bash(git checkout .*)",
+      "Bash(git checkout -- .*)",
+      "Bash(git restore .*)",
+      "Bash(git clean *)",
+      "Bash(git stash*)",
+      "Bash(git commit *--no-verify*)",
+      "Bash(git commit * -n *)",
+      "Bash(git gc --prune*)",
+      "Bash(git reflog expire *)",
+      "Bash(git update-ref -d *)",
+      "Bash(gh repo delete *)",
+      "Bash(gh repo archive *)",
+      "Bash(gh repo edit *)",
+      "Bash(gh release delete *)",
+      "Bash(gh run delete *)",
+      "Bash(gh cache delete *)",
+      "Bash(gh auth *)",
+      "Bash(gh ssh-key *)",
+      "Bash(gh gpg-key *)",
+      "Bash(rm *..*)",
+      "Bash(rm * ~*)",
+      "Bash(rm * /tmp/* /*)",
+      "Bash(rm * /private/tmp/* /*)"
+    ]
+  }
 }
