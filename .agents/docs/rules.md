@@ -1,8 +1,8 @@
 # Rules
 
-updated: 2026-11-30T00:02:13+07:00
+updated: 2026-12-25T01:00:05+07:00
 
-The cross-area rules behind `AGENTS.md`. Rust code contracts: `rust.md`. Reasoning and decisions: `architecture.md`. Read the section a change touches before touching it.
+The cross-area rules behind `AGENTS.md`. Rust code contracts: `rust.md`. Reasoning and decisions: `architecture.md`, which lists the records in `architecture/`. Read the section a change touches before touching it.
 
 ## Reference
 
@@ -44,7 +44,7 @@ fmc hands a file or folder to the platform's launcher through `services/launch.r
 | --- | --- |
 | A Rust contract or trap | `rust.md` |
 | A contract or trap across areas | this file |
-| A decision or its rejected alternatives | `architecture.md` |
+| A decision or its rejected alternatives | the area's file in `architecture/`, and its title in `architecture.md` |
 | A path, tool, or command | `shape.md` |
 | A dependency approved, or a license rule | this file ("Dependencies", "Licenses") |
 | A new or moved agent document | `index.md` |
@@ -55,7 +55,7 @@ fmc hands a file or folder to the platform's launcher through `services/launch.r
 ## Dependencies
 
 - A new dependency needs the owner's approval. Declare it once in `[dependencies]` of `Cargo.toml`, at the version the owner approved.
-- `cargo add`, `cargo remove`, `cargo install`, and edits to `Cargo.toml` are behind a permission prompt (`.claude/settings.json`).
+- No permission prompt guards `cargo add`, `cargo remove`, or an edit to `Cargo.toml`: ask for the approval before running them.
 - No backward compatibility (early-stage project): a replaced name, shape, or stored value is removed, not aliased or migrated.
 - The advisory `RUSTSEC-2026-0543` (chrono, unmaintained) is accepted in `deny.toml` (owner, 2026-11-30): chrono reaches fmc only through `mermaid-text`, and the entry goes when `mermaid-text` drops it.
 

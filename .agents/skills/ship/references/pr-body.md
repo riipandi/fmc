@@ -42,7 +42,7 @@ Drop `## Heads-up` and `## Notes` when empty. The last line is the PR trailer fr
 
 - **Testing** says what ran and its result, and a pre-existing failure verified on the default branch: "`cargo deny` fails on `main` too (advisory RUSTSEC-…), unrelated".
 - **Heads-up** is actions: merge order for stacked branches, a new dependency the owner must know, an owner check that needs a real terminal or app.
-- **Notes** is context: a behaviour decision (name its `architecture.md` record), a new rule, a limit left on purpose.
+- **Notes** is context: a behaviour decision (name its record in `.agents/docs/architecture/`), a new rule, a limit left on purpose.
 
 ## Example (from PR #19)
 

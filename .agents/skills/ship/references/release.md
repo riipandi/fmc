@@ -25,7 +25,7 @@ Say which reason applied.
 ## Steps
 
 1. **Branch.** From the updated default branch: `git switch -c release/vX.Y.Z`.
-2. **Version.** Set `version = "X.Y.Z"` under `[package]` in `Cargo.toml` (an edit that asks for permission by design), then `cargo build` so `Cargo.lock` takes it.
+2. **Version.** Set `version = "X.Y.Z"` under `[package]` in `Cargo.toml`, then `cargo build` so `Cargo.lock` takes it.
 3. **Changelog.** Under `## [Unreleased]`, insert `## [X.Y.Z] - YYYY-MM-DD` (today, from `date +%F`) with a one-sentence lead that names the release's main changes, and move the entries under it; leave `## [Unreleased]` empty above. At the bottom: `[Unreleased]: …/compare/vX.Y.Z...HEAD` and a new `[X.Y.Z]: …/compare/v<previous>...vX.Y.Z` line. The workflow publishes this section as the release notes, so it must read on its own.
 4. **Gate and commit.** `just verify`, then commit `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md` as `chore(release): X.Y.Z` with the trailer.
 5. **PR and merge.** Push, open `chore(release): X.Y.Z` with a one-line body naming the PRs it releases, wait for CI, merge with `--merge --delete-branch` (SKILL.md steps 5 to 8).

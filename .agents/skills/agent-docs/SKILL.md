@@ -3,7 +3,7 @@ name: agent-docs
 description: >
     The agent docs workflow: plans (.agents/docs/plans), issues (.agents/docs/issues), the roadmap
     (.agents/docs/roadmap), handovers, audits, the index, the core documents (shape, rules, rust, architecture),
-    and the human docs/ tree once it exists. Use when the user asks for a plan, an issue, a roadmap entry, a
+    and the human docs/ tree. Use when the user asks for a plan, an issue, a roadmap entry, a
     handover, an index update, an archive move, or any docs/ change, and when the user runs /agent-docs.
 metadata:
     short-description: "The .agents/docs ledger and docs/ workflow"
@@ -16,11 +16,11 @@ This file carries the rules; `references/` carries the shapes. Read the matching
 ## Audiences
 
 - **Agent docs**: `AGENTS.md` and `.agents/docs/`. English, technical, `file:line` evidence, no padding. `index.md` is the map; `rules.md` ("Where a fact lives") says which file a fact belongs in.
-- **Human docs**: `docs/`. Not created yet; the owner asks for it. No paths, internals, or agent context; one idea per paragraph. Use the `clarity` skill when available, otherwise `references/docs-tone-example.md`.
+- **Human docs**: `docs/` (`docs/index.md` lists the pages). No paths, internals, or agent context; one idea per paragraph. Use the `clarity` skill when available, otherwise `references/docs-tone-example.md`.
 
 ## Building the docs from nothing
 
-Read the tree first (layout, entry points, the real commands in `Cargo.toml` and the toolchain, the test setup, existing docs); write only what you saw. Create `index.md`, `shape.md`, `rules.md`, `architecture.md`, and `rust.md` for the Rust code. The ledger directories (`plans/`, `issues/`, `roadmap/`, `handover/`, `audit/`, `archive/`) exist from setup, each with a `.gitkeep`; remove the `.gitkeep` once a directory holds its first file. A section without verified content says so in one line. Every path `AGENTS.md` names must resolve.
+Read the tree first (layout, entry points, the real commands in `Cargo.toml` and the toolchain, the test setup, existing docs); write only what you saw. Create `index.md`, `shape.md`, `rules.md`, `architecture.md` (the list of records, which live in `architecture/<area>.md`), and `rust.md` for the Rust code. A ledger directory (`plans/`, `issues/`, `roadmap/`, `handover/`, `audit/`, `archive/`) is created with its first file and may be absent while it has none. A section without verified content says so in one line. Every other path `AGENTS.md` names must resolve.
 
 ## File naming
 
@@ -51,10 +51,10 @@ A contract, written only on request (`references/plan-example.md`): Objective, C
 - No placeholder or `TBD` in `awaiting-approval`: every decision is made and dated, or asked.
 - Validation is a command, probe, or count, never "works correctly".
 - Code plans run in the safe order (`references/refactor-sequence-example.md`): contracts, implementations, callers, tests, cleanup; the riskiest phase names its undo.
-- A phase runs only on the owner's go-ahead, which also authorizes its one commit with the plan's message. After the last phase, recommend the closing commit unless the owner already asked for it.
-- Mandatory phases: docs sync (`docs/` when it exists), agent docs sync, ledger close with handover, final validation; the test matrix is mandatory; E2E is recorded n/a when irrelevant.
-- Without an owner grant: no file-writing feature (the read-only phase in `rules.md`), no new dependency, and nothing destructive runs without consent in the turn.
-- A finished plan moves to `archive/`; its index row moves too.
+- A phase runs only on the owner's go-ahead, which also authorizes its one commit with the plan's message. The go-ahead for the last phase covers the closing commit too.
+- Mandatory phases: docs sync (`docs/`), agent docs sync, ledger close with handover, final validation; the test matrix is mandatory; E2E is recorded n/a when irrelevant.
+- Without an owner grant: no write beyond the ones `rules.md` ("Writes") lists, no new dependency, and nothing destructive runs without consent in the turn.
+- The plan is the first commit of the feature's branch, and its closing is the last: the finished plan moves to `archive/` and its index row moves too, in the same pull request. The closing names no merge hash, release, or tag, since those come later; git and `CHANGELOG.md` hold them.
 
 ## Issues
 
@@ -81,7 +81,7 @@ When a task or phase completes, each line is synced or recorded n/a:
 1. The plan: document and phase statuses; archive when done.
 2. Issues: touched items flip with date and evidence; all-terminal files archive.
 3. Roadmap: taken or unlocked entries move their status.
-4. `docs/`: every human page whose subject the diff touched (when `docs/` exists).
+4. `docs/`: every human page whose subject the diff touched.
 5. Agent docs: the file `rules.md` ("Where a fact lives") names, and the `index.md` rows.
 6. The handover, at a plan's close.
 

@@ -49,15 +49,15 @@ phases:
 | What                   | Where                            | The record                              |
 | ---------------------- | -------------------------------- | --------------------------------------- |
 | <The contract>         | `rules.md`, <the section>        | <what the next reader must know>        |
-| <The reasoning>        | `architecture.md`, <the section> | <D1/D2's record>                        |
+| <The reasoning>        | `architecture/<area>.md`         | <D1/D2's record; title in `architecture.md`> |
 | <The Rust contract>    | `rust.md`, <the section>         | <the sentence the next change needs>    |
 | <The closed finding>   | the issue → archived             | <the owner's pick, the date, this plan> |
 
 ### Execution rules
 
-- **Atomic commit per phase** is authorized; each phase's heading names its suggested commit message; the owner's per-phase go-ahead authorizes that phase's commit and nothing else.
-- **Execution waits for the owner's explicit "continue with phase N".** When the phases have all landed, the agent stops and recommends the closing commit message with its paths — it does not commit the closing state on its own.
-- <Project policies restated as the owner grants them, such as a read-only phase being opened or a dependency being approved. Absent a grant: no file-writing feature, no new dependency, no compatibility shim.>
+- **Atomic commit per phase** is authorized; each phase's heading names its suggested commit message; the owner's per-phase go-ahead authorizes that phase's commit and nothing else, except that the last phase's go-ahead covers the closing commit.
+- **Execution waits for the owner's explicit "continue with phase N".** The closing commit is the last one of the feature's pull request.
+- <Project policies restated as the owner grants them, such as a new write being opened or a dependency being approved. Absent a grant: no file-writing feature, no new dependency, no compatibility shim.>
 - **The owner's parallel work is untouchable:** <the files and directories the owner named for this working session>.
 - **Per-phase validation runs before each phase's commit.**
 - **Live run only when relevant** — recorded n/a otherwise, never skipped silently.

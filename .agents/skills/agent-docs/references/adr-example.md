@@ -1,11 +1,11 @@
 # Reference card — the decision record (from `create-architectural-decision-record`)
 
-A decision record lives in the architecture document (or beside the code it governs). A template ADR's discipline, distilled to the ledger's scale — a full ADR for every choice would be ceremony; the shape below is the minimum a reader needs when the "why" outlives the conversation.
+A decision record lives in its area's file in `.agents/docs/architecture/`, with its title listed in `architecture.md` (or beside the code it governs). A template ADR's discipline, distilled to the ledger's scale — a full ADR for every choice would be ceremony; the shape below is the minimum a reader needs when the "why" outlives the conversation.
 
 ## The shape
 
 ```markdown
-### <The decision, stated as the state of the world>
+## <The decision, stated as the state of the world>
 
 Context: <the forces — the constraint that forced a choice, the problem, the deadline. One short paragraph.>
 

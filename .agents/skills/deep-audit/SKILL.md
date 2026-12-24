@@ -24,7 +24,7 @@ This skill is stack-agnostic in method. The repository is a Rust crate: use `car
 - **No argument**: audit the whole system. Start with the feature inventory (Phase 1), then ask the user to pick priorities if the system is large.
 - **Name matches nothing in the code**: do not guess. Offer the closest candidates as choices.
 
-Project facts that are not findings: decisions recorded in `.agents/docs/architecture.md`, and the read-only phase in `.agents/docs/rules.md` (a write feature that does not exist yet is the plan, not a defect). Read `.agents/docs/rust.md` for the contracts before judging code against them.
+Project facts that are not findings: decisions recorded in `.agents/docs/architecture/` (titles in `architecture.md`), and the bounded writes in `.agents/docs/rules.md` ("Writes"; a write that is not listed there is out of scope, not a defect). Read `.agents/docs/rust.md` for the contracts before judging code against them.
 
 ## Language rules
 
@@ -43,7 +43,7 @@ Project facts that are not findings: decisions recorded in `.agents/docs/archite
 
 ## Confirmation protocol
 
-Stop and ask when you hit: ambiguous scope, system design or architecture decisions, trade-offs that change behavior (a public API change, a persisted format), deletions with inconclusive evidence, or changes touching high-risk areas (anything that writes to the user's files, runs a subprocess, or renders untrusted content).
+Stop and ask when you hit: ambiguous scope, system design or architecture decisions, trade-offs that change behavior (a public API change, a persisted format), deletions with inconclusive evidence, or a change the approved plan does not name in a high-risk area (anything that writes to the user's files, runs a subprocess, or renders untrusted content).
 
 Question format: follow "Ambiguous decisions" in the root `AGENTS.md` (concrete options, exactly one `recommended`, a final free-input option). Use an interactive question tool when the runtime has one. Additionally:
 
@@ -126,4 +126,4 @@ Write the report using `references/report-template.md`. It starts with YAML fron
 
 ## Style
 
-Be concise and specific. Avoid generic advice like "add validation" without saying where and why.
+Say where and why with every recommendation; "add validation" alone is not one.
