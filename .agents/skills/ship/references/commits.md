@@ -4,7 +4,7 @@ How the `ship` skill splits work into atomic commits without interactive git.
 
 ## Grouping
 
-One commit is one reason to change: a feature with its tests and its docs, a fix with its regression test, a refactor that changes no behaviour, a CI change. Each commit builds and passes `just verify` on its own; when two units depend on each other, the one depended on goes first.
+One commit is one reason to change: a feature with its tests and its docs, a fix with its regression test, a refactor that changes no behaviour, a CI change. Each commit builds and passes the tests for what it changed (`just verify` runs once, at the end); when two units depend on each other, the one depended on goes first.
 
 Signals that changes belong apart:
 
@@ -41,10 +41,10 @@ feat(open): open the selected file with the default app
 
 <why, only when the subject and the diff do not make it obvious>
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Co-Authored-By: Claude <model> <noreply@anthropic.com>
 ```
 
-Use the trailer from the session's attribution reminder; the line above is an example.
+Use the trailer from the session's attribution reminder; the line above is its shape.
 
 ## Never
 

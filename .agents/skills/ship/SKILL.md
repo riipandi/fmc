@@ -4,7 +4,7 @@ description: >-
     Ship the current work end to end on GitHub: branch, atomic commits, sync with the default branch, the full gate,
     push, open or update the pull request, wait for CI, merge, then decide whether the merged work needs a release and,
     only if it does, cut it (version bump, changelog, release PR, tag, the release workflow) and distribute it
-    (Homebrew tap). Use when the owner says ship, "commit push PR merge", "merge and release", or /ship. An optional
+    (the channels in docs/install.md). Use when the owner says ship, "commit push PR merge", "merge and release", or /ship. An optional
     argument narrows it: "no-merge" stops after the PR, "no-release" skips the release, "release" forces one,
     "patch|minor|major" overrides the bump.
 argument-hint: "[no-merge | no-release | release | patch | minor | major]"
@@ -18,11 +18,11 @@ GitHub only (`gh`). The origin is `github.com/riipandi/fmc`; if `git remote get-
 
 ## House rules that shape every step
 
-- Never `git stash`, `git reset --hard`, `git checkout .`, `git clean`, `git commit --no-verify`, `git push --force`, or `git push --force-with-lease` (the last is denied in `.claude/settings.json` too). Never `git branch -D`.
+- Never `git stash`, `git reset --hard`, `git checkout .`, `git clean`, `git commit --no-verify`, `git push --force`, or `git push --force-with-lease` (both force pushes are denied in `.claude/settings.json`). Never `git branch -D`.
 - No interactive flags: `git add -p` and `git rebase -i` are unavailable. Split hunks with a patch file and `git apply --cached` (`references/commits.md`).
 - Stage explicit paths; never `git add -A` or `git add .`. Run `git status --short` before each commit.
-- Every commit message ends with the attribution trailer the session's system reminder gives (for example `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`), and every PR body ends with its PR line. Comments in code never cite a plan, roadmap entry, decision ID, or doc file (`AGENTS.md`).
-- `git rebase`, `gh pr merge`, `gh release *`, `gh workflow run`, and `gh api` ask for permission by design; expect the prompt, do not route around it.
+- Every commit message ends with the attribution trailer the session's system reminder gives (`Co-Authored-By: Claude <model> <noreply@anthropic.com>`), and every PR body ends with its PR line. Comments in code never cite a plan, roadmap entry, decision ID, or doc file (`AGENTS.md`).
+- Some commands may ask for permission (a push that names `release/`, a `gh api` write), and `gh auth` is denied by the owner's settings. Expect a prompt, and do not route around a denial.
 
 ## 1. Branch
 
@@ -42,14 +42,14 @@ Leave out, and list in the final report: secrets (`.env*`, keys, tokens), build 
 
 `git fetch origin`. Then:
 
-- **Never pushed** (`git ls-remote --heads origin <branch>` is empty): `git rebase origin/<default>`.
+- **Never pushed** (`git ls-remote --heads origin <branch>` is empty): `git rebase origin/<default>`. If step 2 left tracked changes uncommitted, a rebase refuses to start: use the merge below instead.
 - **Already pushed:** `git merge --no-edit origin/<default>`. A rebase would need a force push, which this project forbids.
 
 Conflicts: resolve the mechanical ones (both sides added lines to `CHANGELOG.md` `[Unreleased]`, adjacent rows in a doc table, an import list) by keeping both sides in order, as `references/conflicts.md` shows. A conflict in behaviour (both sides changed the same logic, a decision, a test's expectation) is the owner's: stop, show both sides, ask. If a rebase floods add/add conflicts in files the branch never touched, `git rebase --abort`, `git fetch --quiet --unshallow origin`, and rebase again.
 
 ## 4. Test
 
-Run `just verify` once after a successful sync (it runs format, check, clippy, tests, and licences; `.agents/docs/shape.md`, "Commands"). Do not run it again after a later fetch or a rejected push unless conflict resolution or another edit changed files since. A failure is fixed, not shipped. Ship past a failing check only when the same check fails on `origin/<default>` without these changes (check it in a temporary worktree: `git worktree add /tmp/fmc-base-<n> origin/<default>`, run the one check, `git worktree remove`), and say so in the PR body's Testing section.
+Run `just verify` once after a successful sync, unless it already passed in this session on the same tree (it runs format, check, clippy, tests, and licences; `.agents/docs/shape.md`, "Commands"). Do not run it again after a later fetch or a rejected push unless conflict resolution or another edit changed files since. A failure is fixed, not shipped. Ship past a failing check only when the same check fails on `origin/<default>` without these changes (check it in a temporary worktree: `git worktree add /tmp/fmc-base-<n> origin/<default>`, run the one check, `git worktree remove`), and say so in the PR body's Testing section.
 
 A change to what is drawn or to input handling also needs its live run (`AGENTS.md`, "Validation"); if none was done in this session, say so under Heads-up rather than claiming it.
 
@@ -59,7 +59,7 @@ A change to what is drawn or to input handling also needs its live run (`AGENTS.
 
 ## 6. Open or update the PR
 
-`gh pr view <branch> --json number,url,state` first. Open: `gh pr edit <n> --title … --body-file …`. None: `gh pr create --base <default> --head <branch> --title … --body-file …`. Write the body to a temporary file under `/tmp`, not inline. Title and body follow `references/pr-body.md`. If `gh` is missing or `gh auth status` fails, stop and give the title, body, and `https://github.com/<owner>/<repo>/compare/<default>...<branch>`.
+`gh pr view <branch> --json number,url,state` first. Open: `gh pr edit <n> --title … --body-file …`. None: `gh pr create --base <default> --head <branch> --title … --body-file …`. Write the body to a temporary file under `/tmp`, not inline. Title and body follow `references/pr-body.md`. If `gh` is missing or a `gh` call reports an authentication error, stop and give the title, body, and `https://github.com/<owner>/<repo>/compare/<default>...<branch>`.
 
 Stacked work (this branch contains another open PR's commits): ship the stack as one PR from its top branch, or merge the lower PR first; say which under Heads-up.
 
@@ -69,13 +69,13 @@ A GitHub issue tied to the work (in the branch name, a commit message, or this t
 
 ## 8. CI, merge, cleanup
 
-1. Wait for the checks: `gh pr checks <n> --watch --interval 30` in the background (not a foreground sleep loop). The `ci` job is the one status (`.github/workflows/ci.yml`); `rust` and `markdown` may be skipped by the path filter, which counts as passing.
+1. Wait for the checks: `gh pr checks <n> --watch --interval 30` in the background (not a foreground sleep loop). The `ci` job is the one status (`.github/workflows/ci.yml`); the path filter may skip any of the jobs it waits for, which counts as passing.
 2. Red CI: read the failing job's log (`gh run view <run> --log-failed`), fix, commit, push, wait again. Do not merge red.
 3. Unless the owner said `no-merge`: `gh pr merge <n> --merge --delete-branch` (the repository merges with merge commits). For a stack shipped as separate PRs, merge bottom-up and re-sync each next branch (step 3) before its merge.
 4. Cleanup, only after the merge:
    - In a worktree: leave it (`cd` to the main checkout) and `git worktree remove <path>`; never `--force`; if it refuses, say why.
    - `git switch <default> && git pull --ff-only`. Delete the local branch only with `git branch -d` (it refuses unmerged work). `git fetch --prune`.
-   - If the local default branch had commits ahead of origin that are now in the PR, ask before `git reset --keep origin/<default>`; never reset on your own.
+   - If the local default branch had commits ahead of origin that are now in the PR, the fast-forward fails: stop, ask before `git reset --keep origin/<default>`, and wait for the answer before step 9.
 
 ## 9. Decide whether to release
 
@@ -86,11 +86,11 @@ Run this after the merge, on the updated default branch. Unless the owner said `
 
 If only docs, CI, agent files (`.agents/`, `.claude/`, `AGENTS.md`), or tests changed, there is no release: say "no release: <reason>" and stop. If code changed but `[Unreleased]` is empty, stop and ask: the changelog is missing an entry, or the change is internal and needs none.
 
-The bump (`references/release.md`, "Version"): before 1.0, any `### Added`, `### Changed`, or `### Removed` entry is a minor bump; only `### Fixed` is a patch. The owner's `patch|minor|major` argument wins.
+The bump (`references/release.md`, "Version"): that table decides, from the headings under `[Unreleased]`. The owner's `patch|minor|major` argument wins.
 
 ## 10. Release and distribute
 
-Follow `references/release.md` step by step: the `release/vX.Y.Z` branch with `Cargo.toml`, `Cargo.lock`, and `CHANGELOG.md`; its PR through steps 4 to 8; the tag on the merged default branch; the `release` workflow; then every distribution channel `docs/install.md` names (today the Homebrew tap and the release archive). Verify each channel installs or reports the new version before calling the release done.
+Follow `references/release.md` step by step: the `release/vX.Y.Z` branch with `Cargo.toml`, `Cargo.lock`, and `CHANGELOG.md`; its PR through steps 4 to 8; the tag on the merged default branch; the `release` workflow; then every distribution channel `docs/install.md` names. Verify each channel installs or reports the new version before calling the release done.
 
 ## Report
 
