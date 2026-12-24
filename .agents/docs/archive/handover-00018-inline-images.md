@@ -14,8 +14,11 @@ plan: plan-00022-inline-images
   - `d9e97a0` `feat(markdown): draw local images in the rendered view` (phase 3). The picture, the cache, the theme's source, the records (`architecture.md`, `docs/parity.md`, `docs/usage.md`, `CHANGELOG.md`).
   - Phase 4 (this commit) closes the ledger: the plan is archived, `handover-00017` moves to `archive/`, and this handover lands.
   - Phase 5 has no commit: the matrix is green on the phase 3 tree, and the live runs are below.
+
 - The plan is archived as `archive/plan-00022-inline-images.md`.
+
 - `just verify` is green on phase 3 (959 tests run, 1 skipped; licenses ok). `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `rumdl fmt --check --quiet .`, `cargo test images` (17 in the binary), `cargo test markdown` (48 in the binary) are green.
+
 - Live runs (Rex, a new tab in this session each time, closed after): the README at 120 columns and at 50 columns; a gallery fixture (a lone image, a `<picture>` with a dark source, a centred image with a width, a remote image, an SVG, a missing file) at 120 and 50 columns; `Enter` then `Ctrl+o` on the logo; a search (`picture`, 2 of 3); the source view and back; resizes to 50 and 120 columns. No crash. Rex captures text only, so the rows were measured from the text gaps:
 
   | Case | Pane | Picture rows |

@@ -24,13 +24,17 @@ A terminal cannot change the font size, so in the rendered view (`m`) the headin
 ### Decisions (agent)
 
 - **D1.** Only headings keep markers. Emphasis, code, and link markers stay concealed.
+
 - **D2.** The marker is the ATX run for the heading's level plus one space, drawn in the heading's style. A setext heading (`Title` over `===` or `---`) shows the ATX marker of its level (`#` or `##`), so every heading reads the same way.
+
 - **D3.** Implementation, in this order of preference:
   1. The inline hook, if it can tell a heading and its level apart (from `InlineContext::source` or the span style). It prepends one span with the marker.
   2. Otherwise, a pure source rewrite in the core crate before `set_markdown`. Each ATX heading line `## Title` becomes `## \#\# Title`, and each setext heading is handled the same way. Lines inside fenced code blocks and HTML blocks are left alone. The line count does not change, so the source-to-block mapping of plan-00010 still holds.
 
   The executor checks option 1 first, in a test, and records which option it used and why.
+
 - **D4.** Copying selected text from the rendered view includes the marker, because the marker is on screen.
+
 - **D5.** The source view (`m` again) is unchanged.
 
 ### Phase 1

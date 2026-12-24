@@ -72,6 +72,7 @@ All picked by the owner on 2026-11-26.
 ### Phases
 
 1. **Key check and deviation records.** Run fmc in a new Rex tab and log the `KeyEvent` that opentui reports for `Ctrl+/`, `Ctrl+.`, and `.`. Rex is a Kitty-capable terminal. Read opentui's legacy parser for `0x1F`. Write the two deviation records in `architecture.md` and `docs/parity.md`. Validation: the logged events are recorded in the phase note. _Commit: `docs(parity): record the collapsible sidebar and the hidden-files toggle`._
+
 2. **Collapsible sidebar.** Add a pure layout state in core (auto or manual, shown or hidden, the 80-column breakpoint) with unit tests: auto-hide at 79 and show at 80; a manual toggle holds; crossing the breakpoint resets to auto.
    - `Ctrl+/` toggles from every screen except prompts. In a prompt, the key is not typed as text.
    - Draw the border mark on the sidebar's border when it is shown and on the reader's left border when it is hidden; a click toggles.
@@ -79,13 +80,16 @@ All picked by the owner on 2026-11-26.
    - Update the footer hints and the key list.
 
    Validation: unit tests; live at 80x24 with no change from the current captures; a narrower tab if Rex allows. _Commit: `feat(layout): hide and show the sidebar`._
+
 3. **Hidden files.** `Ctrl+.` and `.` toggle dotfiles in the tree and the finder index; the noise list stays hidden in both states.
    - The selection falls back as it does for a removed row.
    - The finder rebuilds its index on a toggle.
    - Add a footer badge, or a hint in the sidebar title, while dotfiles are hidden. Pick the smallest form that fits 80 columns, and show it in the phase note.
 
    Validation: unit tests for the filter (a dotfile, a dot folder, a noise name in each state) and the selection fallback; a live run on the demo repo, which needs a dotfile, so add one to `scripts/demo-repo.sh` if there is none. _Commit: `feat(explorer): toggle hidden files`._
+
 4. **Docs sync, ledger close, handover.** Sync `docs/keymaps.md`, `README.md`, `CHANGELOG.md`, `rust.md`, and the roadmap (RI-11 and RI-12 done, persistence left to RI-9); archive this plan; update the index rows. Validation: every key in `docs/keymaps.md` is in the key table. _Commit: `docs: close the sidebar and hidden-files plan`._
+
 5. **Final validation.** Run the matrix below over the tree. _Commit: none if green._
 
 ### Test matrix

@@ -36,6 +36,7 @@ Both are deviations from Scouter v0.3.4 (`434d000f`). Scouter refuses search in 
 ### Current state (2026-11-27)
 
 - **Rendered view.** `src/ui/markdown.rs` wraps OpenTUI's `Markdown` widget with `padding_x(2)`. Search, counts, and line motions are refused while previewing (`keys/parser.rs` `State::previewing`, `absorb_count`). Search lives in `src/app/search.rs` and `reader::Search`, and is drawn in the code view with the `search.match` style.
+
 - **OpenTUI 0.9.9.** It offers these hooks (`opentui-0.9.9/src/widget/markdown.rs`):
   - `inline_hook` (line 663) rewrites the spans of every paragraph, heading, and table cell, including those inside lists and quotes. Code blocks never reach it.
   - `rerun_inline_hook(select)` (line 694) rebuilds only the blocks it selects.
@@ -43,23 +44,33 @@ Both are deviations from Scouter v0.3.4 (`434d000f`). Scouter refuses search in 
   - `code_block_renderer(language, …)` (line 631) replaces a fenced block of one language. It is registered per language, with no wildcard.
 
   No API gives a block's source line range or the screen row of a byte inside a wrapped paragraph.
+
 - **Core crate.** `tree-sitter-md` is already a dependency, so fmc can split the source into top-level blocks with line ranges without a new crate.
+
 - **Signs.** plan-00008 builds the per-line signs for the open file (`diff/signs.rs`, still to land).
 
 ### Decisions (agent, cheap to change)
 
 - **D1.** The keys are the code view's: `/` opens the prompt, `n` goes to the next match, `N` and `p` to the previous one, and `Esc` clears. The footer shows `3/12` as it does in the code view. Counts and line motions stay refused in the rendered view.
+
 - **D2.** Matching runs on the rendered text, not the source. Searching `Harry Potter` finds `**Harry** Potter`, because concealed markers are not in the text. The match is case-insensitive, as the code view's rule is: always, with no smart case (phase 1 refined this; `research/markdown-preview-mapping.md` section 7).
+
 - **D3.** Every match is drawn in the `match` colours. The current match is drawn with `target_bg`, so it stands out.
+
 - **D4.** A jump scrolls the block that holds the current match into view. A match inside a block taller than the viewport scrolls to the block's top plus the match's estimated row. The estimate is the match's byte offset over the block's text, times the block's rows. The plan states this precision openly, because OpenTUI does not expose a byte's row.
+
 - **D5.** Fenced code blocks: in the languages fmc highlights, matches are marked through a `code_block_renderer` that draws a `Code` widget with the search layer, the same as the code view. A fence in another language is searched for the count and the jump but not marked. Phase 1 confirms the renderer keeps the default look byte for byte when no search is active. If it does not, code blocks are counted and jumped to but not marked.
+
 - **D6.** Signs in the rendered view sit in the left padding column, beside each top-level block's rows:
   - a whole-block bar in the colour of the block's strongest change (modified over added);
   - `▁` under the block above a deletion.
 
   A block changes when any of its source lines has a sign.
+
 - **D7.** Signs follow plan-00008's `git_gutter` setting. There is no second key.
+
 - **D8 (phase 2).** `m` clears the search, in both directions: the view it searched is no longer the one shown, and the marks name the document they were counted in.
+
 - **D9 (phase 2).** A document that changes keeps the query, and its hits are counted again, as the code view's `follow` does. The phase text said the marks clear on a new document; the code view keeps the query, and one rule for both views is simpler. Cheap to change.
 
 ### Phases

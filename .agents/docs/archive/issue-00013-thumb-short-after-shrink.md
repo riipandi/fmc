@@ -29,13 +29,17 @@ count: 1
   Cause: both bars keep one `Text` cell per row and only add cells when the frame grows (`while cells.len() < height`). When the frame shrinks:
 
   - The tree empties the extra thumb cells but leaves them visible.
+
   - `ScrollBar` never hides its extra cells.
 
     The column then holds more one-row cells than it has rows, so the layout shrinks them and the thumb glyphs are squeezed upward. `ui/changes.rs` already hides its extra cells (`cell.visible(index < lines.len())`) and is not affected.
 
     Fix:
+
   - In the tree, make the used cells visible and the extra cells hidden.
+
   - In `ScrollBar::paint`, set `cell.visible(index < height)`.
+
   - Add a TestApp test that paints at a tall size, then a shorter one, and checks that the last thumb row is the last list row.
 
     The fix waits for plan-00007 to land, because that plan is editing `src/ui/tree.rs`.
