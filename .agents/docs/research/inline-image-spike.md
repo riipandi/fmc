@@ -18,7 +18,9 @@ The structure that works, and the one phase 3 builds on:
 ### Does it draw and take rows
 
 - A code-block renderer may return any widget: `Markdown::code_block_renderer` returns `Option<AnyWidget>` (`opentui-0.9.9/src/widget/markdown.rs`, `code_block_renderer`). An `ImageView` is an `AnyWidget` through `as_any()`.
+
 - The image node paints with `paintImage` (`packages/native/src/scene.zig:3207-3250`): `fit == .fit` scales the picture into the node's layout rect, centres it, and sends the source rectangle to `drawImage`. The probe's fixed 40 by 12 size took 12 rows in the first Rex tab (the gap between the two paragraphs is the picture's rows plus one blank line each side).
+
 - The probe's `aspect_ratio` plus `max_height(12)`, on the 1176 by 384 logo (pixel aspect 3.0625, times the 2.0 cell aspect in Rex: ratio 6.125):
 
   | Pane (Rex tab) | Picture rows (text gap between the two paragraphs, minus the two blank lines) |
@@ -28,6 +30,7 @@ The structure that works, and the one phase 3 builds on:
   | 40 columns | 6 |
 
   The height follows the width layout gives, and the cap holds. `aspect_ratio` is `widget/mod.rs:835` (`width in columns divided by height in rows`).
+
 - The ratio is the pixel aspect times `Session::cell_aspect()` (`native/session.rs:1037`, 2 without a resolution; Rex reported 8 by 16 px cells, so 2.0). `ImageView::fitted_size` (`widget/image.rs:88-101`) computes the same numbers and is what the probe's arithmetic matches.
 
 ### Does it clip under scroll

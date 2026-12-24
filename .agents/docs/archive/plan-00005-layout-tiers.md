@@ -50,7 +50,9 @@ On a real phone, touch navigation does nothing, and the drawer and box buttons f
 These are the architecture record items 1 to 12; do not reopen them. Within them, the agent chose the following:
 
 - **D1.** The tier is one pure function of the width (`fmc::layout::tier`), and every caller asks it. No raw width comparisons remain in `app` or `ui`.
+
 - **D2.** A page stack in the core model (`Page::Files`, `Page::Reader`, plus the existing screens) drives compact. Medium and wide ignore it.
+
 - **D3.** Bottom bar labels:
   - Files: `Find`, `Changes`, `Keys`
   - Reader: `Back`, `Search`, `Keys`

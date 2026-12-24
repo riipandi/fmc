@@ -56,6 +56,7 @@ These details are the agent's picks within the owner's records. Change any of th
 ### Phases
 
 1. **Key list duplicate and fold on release.** Remove the second `[ ]` row. A header folds on release, if the pointer has not moved. Add tests: a click folds, and a press-drag does not. _Commit: `fix(diff): fold a header on release and drop the duplicate bracket row`._
+
 2. **Header-row tap and drawer.**
    - While the sidebar is hidden, a tap on the reader's header row shows the sidebar and focuses it.
    - Below 60 columns, the shown sidebar takes the full width.
@@ -63,17 +64,20 @@ These details are the agent's picks within the owner's records. Change any of th
    - Below 60 columns, the welcome keeps the drawer open, so the list is visible (D7 of plan-00002).
 
    Add tests at the D1 widths. _Commit: `feat(layout): a header tap and a full-width drawer on narrow screens`._
+
 3. **Footer.**
    - Below 80 columns, a tap on a hint runs its action. `Ctrl+q` is excluded.
    - Each screen keeps a fixed priority order for its hints.
    - While a selection exists, a `Copy` hint shows and does what `y` does.
 
    Add tests for the hit-testing and the fit order. _Commit: `feat(footer): tappable hints, priority order, and a copy hint on narrow screens`._
+
 4. **Rows and welcome.**
    - Below 80 columns, finder rows and change-list rows show the name first and the folder after it, dimmed.
    - Below 50 columns, the welcome drops its card and wraps its lines.
 
    Add tests. _Commit: `feat(ui): name-first rows and a wrapped welcome on narrow screens`._
+
 5. **Docs and validation.**
    - Update `docs/keymaps.md` (touch), `README.md`, `CHANGELOG.md`, and `rust.md` (breakpoints).
    - In the audit, give each proposal a verdict.

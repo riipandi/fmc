@@ -181,7 +181,7 @@ jobs:
 
       # The same check as `just format-check`; pinned so a rumdl release cannot change the result.
       - name: Check the Markdown format
-        run: pipx run rumdl==0.2.60 fmt --check --quiet .
+        run: pipx run rumdl==0.3.10 fmt --check --quiet .
 
   # The Homebrew formula template renders and parses, with placeholder sums.
   homebrew:
