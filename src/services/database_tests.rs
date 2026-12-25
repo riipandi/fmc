@@ -14,6 +14,7 @@ struct Writer(Child);
 
 const WRITER_PATH: &str = "FMC_TEST_DATABASE_PATH";
 const WRITER_SQL: &str = "FMC_TEST_DATABASE_SQL";
+const WRITER_CLOSES: &str = "FMC_TEST_DATABASE_CLOSES";
 const READY: &str = "the database is held";
 
 /// Not a test of its own: the writer process. It runs its SQL, then holds the connection until it is killed or its
@@ -23,6 +24,9 @@ fn writer_process() {
     let (Ok(path), Ok(sql)) = (std::env::var(WRITER_PATH), std::env::var(WRITER_SQL)) else { return };
     let connection = Connection::open(path).unwrap();
     connection.execute_batch(&sql).unwrap();
+    if std::env::var_os(WRITER_CLOSES).is_some() {
+        connection.close().unwrap();
+    }
     println!("{READY}");
     let _ = std::io::stdin().read_line(&mut String::new());
     std::process::exit(0);
@@ -86,16 +90,41 @@ impl Inserter {
 }
 
 impl Writer {
+    /// Runs `sql`, closes its connection as a program that ends well does, and is gone.
+    fn once(path: &Path, sql: &str) {
+        Writer::spawn(path, sql, true);
+    }
+
     fn start(path: &Path, sql: &str) -> Writer {
+        Writer::spawn(path, sql, false)
+    }
+
+    /// Whether another process's commit of `sql` goes through, with no wait for a lock.
+    fn commits(path: &Path, sql: &str) -> bool {
+        let sql = format!("PRAGMA busy_timeout=0; {sql}");
+        let mut child = Writer::command(path, &sql, true).stderr(Stdio::null()).spawn().unwrap();
+        let lines = BufReader::new(child.stdout.take().unwrap()).lines();
+        let ready = lines.map_while(Result::ok).any(|line| line.contains(READY));
+        let _ = child.kill();
+        let _ = child.wait();
+        ready
+    }
+
+    fn command(path: &Path, sql: &str, closes: bool) -> Command {
         let module = module_path!().split_once("::").unwrap().1;
-        let mut child = Command::new(std::env::current_exe().unwrap())
+        let mut command = Command::new(std::env::current_exe().unwrap());
+        command
             .args(["--exact", &format!("{module}::writer_process"), "--nocapture"])
             .env(WRITER_PATH, path)
             .env(WRITER_SQL, sql)
+            .envs(closes.then_some((WRITER_CLOSES, "1")))
             .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
+            .stdout(Stdio::piped());
+        command
+    }
+
+    fn spawn(path: &Path, sql: &str, closes: bool) -> Writer {
+        let mut child = Writer::command(path, sql, closes).spawn().unwrap();
         let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
         assert!(lines.any(|line| line.unwrap().contains(READY)), "the writer process failed");
         Writer(child)
@@ -322,10 +351,14 @@ fn a_connection_refuses_every_write() {
         "PRAGMA writable_schema=1".into(),
         "SELECT * FROM pragma_journal_mode".into(),
         "BEGIN".into(),
+        // The job's own transaction cannot be ended from inside it.
+        "COMMIT".into(),
+        "ROLLBACK".into(),
     ] {
         let result = run(&path, &flag(), |database| database.connection.execute_batch(&sql).map_err(message));
         let error = result.expect_err(&sql);
-        assert!(error.contains("not authorized") || error.contains("authorization denied"), "{sql}: {error}");
+        let refusals = ["not authorized", "authorization denied", "from within a transaction"];
+        assert!(refusals.iter().any(|refusal| error.contains(refusal)), "{sql}: {error}");
     }
     assert!(before == snapshot(folder.path()));
 }
@@ -729,6 +762,9 @@ fn a_file_swapped_after_its_header_was_read_is_not_read() {
     // The next look takes the new file's own way.
     assert_eq!(read_untouched(&path).map(|(rows, _)| rows), Ok(2));
 }
+
+#[path = "database_locks_tests.rs"]
+mod locks;
 
 #[path = "database_query_tests.rs"]
 mod query;

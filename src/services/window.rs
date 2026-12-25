@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use fmc::reader::hex::{BLOCK, find};
 
+use super::database::lease;
 use super::fs::describe;
 
 /// The bytes a search reads at a time, plus the query's length less one so a hit across two chunks is found.
@@ -18,7 +19,7 @@ const CHUNK: u64 = 1024 * 1024;
 
 /// Block `index` of the file: [`BLOCK`] bytes, fewer at the end, none past it.
 pub fn read_block(path: &Path, index: u64) -> Result<Vec<u8>, String> {
-    let file = File::open(path).map_err(|error| describe(&error, "open", Some(path)))?;
+    let file = lease(path).map_err(|error| describe(&error, "open", Some(path)))?;
     let mut bytes = vec![0; BLOCK as usize];
     let filled = read_full(&file, &mut bytes, index * BLOCK).map_err(|error| describe(&error, "read", None))?;
     bytes.truncate(filled);
@@ -43,7 +44,7 @@ fn read_full(file: &File, buffer: &mut [u8], offset: u64) -> io::Result<usize> {
 /// starts at or after `from`; back, the last that starts before it. Either way it wraps once round the file. `None` is
 /// no hit, or a search stopped by `stop` (a newer search, or the view closed).
 pub fn search(path: &Path, needle: &[u8], from: u64, forward: bool, stop: &AtomicBool) -> Result<Option<u64>, String> {
-    let file = File::open(path).map_err(|error| describe(&error, "open", Some(path)))?;
+    let file = lease(path).map_err(|error| describe(&error, "open", Some(path)))?;
     let size = file.metadata().map_err(|error| describe(&error, "stat", Some(path)))?.len();
     let from = from.min(size);
     let (first, then) = if forward { (from..size, 0..from) } else { (0..from, from..size) };

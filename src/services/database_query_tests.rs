@@ -46,6 +46,8 @@ fn a_statement_that_would_do_more_than_read_is_refused_and_changes_nothing() {
         "REINDEX",
         "ANALYZE",
         "BEGIN",
+        "COMMIT",
+        "ROLLBACK",
         "SAVEPOINT here",
         "SELECT load_extension('/tmp/owl')",
     ];

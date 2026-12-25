@@ -117,6 +117,16 @@ impl Grid {
                 return None;
             }
         };
+        // Rows asked for by a list that has since started over.
+        if let (PageRead::Block(number), Some(list)) = (asked, &self.list)
+            && !block.rowids.is_empty()
+            && usize::try_from(number).ok().and_then(|number| {
+                let first = number.checked_mul(BLOCK_ROWS)?;
+                list.rowids.get(first..first.checked_add(block.rowids.len())?)
+            }) != Some(block.rowids.as_slice())
+        {
+            return None;
+        }
         // Columns added or dropped since the first read: what is held names the wrong ones, so it goes.
         if self.columns != block.columns && !block.columns.is_empty() {
             if let Rows::Keyed(cache) = &mut self.rows {

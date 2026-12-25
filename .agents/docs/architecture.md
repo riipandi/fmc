@@ -265,6 +265,7 @@ The SQLite viewer: the crate, the open rule, the guards, and how rows are read.
 - Decision: a database is opened from its header and sidecar files, so nothing is written beside it
 - Decision: a read-only connection is guarded by an authorizer
 - Decision: each database job opens its own short connection
+- Decision: a file has one shared descriptor, and a read another program wrote under is not answered
 - Decision: rows are read in blocks of 256, by rowid
 - Decision: a grid column widens for a longer value and never narrows
 - Decision: a filter or a sort lists the rowids, then reads rows by rowid

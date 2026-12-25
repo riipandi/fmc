@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::ops::Range;
-use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::{FileExt, MetadataExt};
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 use std::time::SystemTime;
@@ -17,6 +17,7 @@ use fmc::reader::image;
 use fmc::settings::Settings;
 use imagesize::ImageType;
 
+use crate::services::database::lease;
 use crate::services::users;
 
 /// What opening an entry found: a folder's listing, a text document, an image's header facts and bytes, or the size
@@ -97,11 +98,10 @@ fn open_with(
 /// Whether the regular file at `path` starts as a SQLite database does. A file that cannot be read is not one: the
 /// read that follows says why.
 fn is_database(path: &Path) -> bool {
-    let mut start = Vec::new();
-    // shortcut: closing this file drops the POSIX locks a running database job holds on it, so a rollback database
-    // written while it is opened again can give that job a torn read; hold one descriptor per database if that shows.
-    let read = File::open(path).and_then(|file| file.take(database::HEADER_BYTES).read_to_end(&mut start));
-    read.is_ok() && database::is_database(&start)
+    let mut start = [0; database::HEADER_BYTES as usize];
+    // The shared descriptor: a database job may hold locks on this very file.
+    let read = lease(path).and_then(|file| file.read_at(&mut start, 0));
+    read.is_ok_and(|read| database::is_database(&start[..read]))
 }
 
 /// A file's stamp: its modification time and size, which change when its text does.

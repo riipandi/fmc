@@ -190,6 +190,12 @@ impl Grid {
     /// Since v0.21.0.
     pub fn listed(&mut self, from: usize, rowids: &[i64], done: Option<&Result<bool, String>>) {
         let Some(list) = &mut self.list else { return };
+        // A list that starts over, or is refused, leaves nothing read by its first rows.
+        if from < list.rowids.len()
+            && let Rows::Keyed(cache) = &mut self.rows
+        {
+            *cache = Cache::default();
+        }
         list.rowids.truncate(from);
         list.rowids.extend_from_slice(rowids);
         let Some(done) = done else { return };

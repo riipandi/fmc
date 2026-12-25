@@ -4,7 +4,6 @@
 
 use std::ffi::c_int;
 use std::fs::{self, File};
-use std::io::Read;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -36,6 +35,7 @@ const READ_ONLY: &str = "Only a query that reads can run here.";
 /// What another program's lock is answered with, told by SQLite's code and not by the words of an error, which can
 /// quote any name.
 const LOCKED: &str = "database is locked";
+const RETRY_UNDER: Duration = Duration::from_secs(1);
 const NOT_UTF8: &str = "A name here is not UTF-8, so this cannot be read.";
 const OUT_OF_MEMORY: &str = "The query needs more than 256 MiB of memory.";
 /// The pragmas that only describe the schema, and `data_version`, which FTS5 runs inside its queries.
@@ -43,8 +43,10 @@ const PRAGMAS: [&str; 6] =
     ["table_list", "table_xinfo", "index_list", "index_info", "foreign_key_list", "data_version"];
 
 mod around;
+mod held;
 mod opening;
 
+pub use held::{Lease, lease};
 use opening::{open_probed, probe};
 
 /// A database open for one job.
@@ -52,6 +54,8 @@ pub struct Database {
     connection: Connection,
     /// The file opened, links resolved.
     file: PathBuf,
+    /// Declared after the connection, so the descriptors close only once it has.
+    held: Arc<Vec<Lease>>,
 }
 
 /// What a database job answers, for the showing that asked (`Event::Database`). Since v0.21.0.
@@ -247,6 +251,18 @@ fn run_within<T>(
     path: &Path,
     stop: &Arc<AtomicBool>,
     limit: Option<Duration>,
+    job: impl FnMut(&Database) -> Result<T, String>,
+) -> Result<(T, OpenMode), String> {
+    run_timed(path, stop, limit, RETRY_UNDER, job)
+}
+
+/// `run_within`, where a job that read around a write is run again only if it took less than `retry_under`: a long one
+/// is not run twice unasked.
+fn run_timed<T>(
+    path: &Path,
+    stop: &Arc<AtomicBool>,
+    limit: Option<Duration>,
+    retry_under: Duration,
     mut job: impl FnMut(&Database) -> Result<T, String>,
 ) -> Result<(T, OpenMode), String> {
     let deadline = limit.map(|limit| Instant::now() + limit);
@@ -254,15 +270,26 @@ fn run_within<T>(
     let mut retried = false;
     loop {
         let mode = seen.mode;
-        let error = match open_probed(&seen, stop, deadline).and_then(|database| job(&database)) {
-            Ok(value) => return Ok((value, mode)),
-            Err(error) => error,
+        let began = Instant::now();
+        let mut disturbed = false;
+        let result = open_probed(&seen, stop, deadline).and_then(|database| {
+            let value = job(&database);
+            disturbed = !seen.undisturbed();
+            value
+        });
+        let stopped = stop.load(Ordering::Relaxed);
+        let error = match result {
+            Ok(value) if !disturbed => return Ok((value, mode)),
+            Err(error) if !disturbed || stopped => error,
+            // Old and new pages may have been read together. Told as a lock: what shows stays, and is read again.
+            _ => LOCKED.into(),
         };
-        if retried || stop.load(Ordering::Relaxed) {
+        if retried || stopped {
             return Err(error);
         }
         let now = probe(path)?;
-        if now == seen {
+        let again = if disturbed { began.elapsed() < retry_under } else { !now.same_way(&seen) };
+        if !again {
             return Err(error);
         }
         (seen, retried) = (now, true);
@@ -388,9 +415,11 @@ impl Database {
         let stop = stop.clone();
         let over = move || stop.load(Ordering::Relaxed) || deadline.is_some_and(|deadline| Instant::now() >= deadline);
         connection.progress_handler(STOP_STEPS, Some(over))?;
-        // Last, since it refuses the pragma above.
+        // One transaction for the job, so no commit lands between its statements.
+        connection.execute_batch("BEGIN")?;
+        // Last, since it refuses the statements above.
         connection.authorizer(Some(authorize))?;
-        Ok(Self { connection, file: path.to_path_buf() })
+        Ok(Self { connection, file: path.to_path_buf(), held: Arc::default() })
     }
 
     /// The rows of a query, each through `row`.

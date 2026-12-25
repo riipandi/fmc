@@ -63,7 +63,7 @@ Alternatives considered:
 
 Context: opening costs about 0.1 ms, and a held connection keeps a lock or a WAL snapshot on the user's database.
 
-Decision: `services::database::run` opens, guards, runs one job, and closes. A job takes a stop flag, which a progress handler reads, and never waits on a lock (plan-00034, D5). A count runs as `count(*) … WHERE 1`: the bare form walks the table in one step that the handler cannot interrupt, for about 20% less time.
+Decision: `services::database::run` opens, guards, runs one job, and closes. A job is one transaction, so no commit lands between its statements; no path keeps a connection past its job, and the authorizer refuses a typed `BEGIN`, `COMMIT`, or `ROLLBACK`. A job takes a stop flag, which a progress handler reads, and never waits on a lock (plan-00034, D5). A count runs as `count(*) … WHERE 1`: the bare form walks the table in one step that the handler cannot interrupt, for about 20% less time.
 
 Consequences:
 
@@ -73,6 +73,25 @@ Consequences:
 Alternatives considered:
 
 - One connection for the open file — rejected: an open snapshot blocks checkpoints, and it needs a thread that owns it.
+
+## Decision: a file has one shared descriptor, and a read another program wrote under is not answered
+
+Context: a process's POSIX locks on a file all go when it closes any descriptor of that file. Each job read the header through its own, so a second job unlocked the first, and another program's commit landed in the middle of a read: one statement returned 19 old and 59,981 new rows, in rollback mode and, when the writer closed its connection, in WAL mode too (measured, 2026-12-25).
+
+Decision: every read of a file that may be a database, or of its `-shm`, takes a lease on one descriptor per device and inode (`services/database/held.rs`). It is opened and closed under one mutex, and closed when its last user drops it, after that user's connection. After each job the file is also compared with what stood before it (`services/database/opening.rs`): the database file's identity, size, time, and first 28 bytes, or in live WAL mode the log's identity and salts, which a writer that only appends and checkpoints leaves alone. A writer in the middle of its commit is caught by the time, which its first page changes before the count of commits does. An answer that fails the comparison is told as a lock, so it reaches neither the screen nor the clipboard, and a list gives up the rows it had sent. A job under 1 s is run once more first; a longer one is not run again unasked.
+
+Consequences:
+
+- (positive) Jobs that overlap keep each other's locks, so a long sort, filter, or query succeeds while another program writes, and that program waits for it once, as for any SQLite reader. Measured with a writer at 100 commits a second on 5,000,000 rows (three runs, 2026-12-25): a filter, a sort, and a query showed the lock notice in no frame, and the writer's longest wait was the longest job, 2.1 s.
+- (positive) Nothing stays open after the view closes, and a replaced file's old inode is let go.
+- (negative) The reader's text and image views, a file copy, the changes screen, and the finder's search open their own descriptors, and closing one drops the locks on that file. On a database file or a log the comparison refuses the answer. On a WAL database's `-shm` nothing does: a checkpoint could then pass a running read unnoticed.
+- (negative) A WAL writer that keeps its log when it closes, with no size limit, copies it into the file without changing the salts, so a read whose lock another reader dropped would pass.
+- (negative) On Linux a file's time can be coarse: a write of the same size in the same clock tick as the one before it is missed until the count of commits is rewritten.
+
+Alternatives considered:
+
+- A descriptor per job and the comparison alone — rejected: a filter, a sort, and a query on 5,000,000 rows showed the lock notice whenever a writer ran.
+- One descriptor per database that is never closed — rejected: it keeps a replaced file's inode until fmc quits.
 
 ## Decision: rows are read in blocks of 256, by rowid
 

@@ -42,7 +42,9 @@ impl Database {
                 })
             });
             if !stop.load(Ordering::Relaxed) {
-                send(listed, Vec::new(), Some(result.map(|(capped, _)| capped)));
+                // A list read around another program's write keeps none of its rows.
+                let kept = if result.as_ref().is_err_and(|reason| database::locked(reason)) { 0 } else { listed };
+                send(kept, Vec::new(), Some(result.map(|(capped, _)| capped)));
             }
         });
     }

@@ -1,6 +1,9 @@
 //! The row under the cursor under a filter and a sort: what `Enter`, `y`, and `Y` read, and what a press selects.
 
+use fmc::reader::database::{Block, Cell};
+
 use super::super::actions::anchor;
+use super::super::grid::Grid;
 use super::*;
 use crate::services::database::Answer;
 
@@ -105,4 +108,35 @@ fn a_copy_that_answers_late_or_was_stopped_says_nothing() {
     assert_eq!(answer(newest - 1, Ok("old")), None, "a later copy was asked for");
     assert_eq!(answer(newest, Err("interrupted")), None, "leaving the page stopped it");
     assert!(answer(newest, Ok("new")).is_some());
+}
+
+#[test]
+fn a_list_that_starts_over_or_is_refused_keeps_no_row_of_the_first() {
+    let mut grid = Grid::new("books".into(), true, 1, None, (0, 0));
+    grid.query.filter = "Potions".into();
+    assert!(grid.start_list());
+    let block = |rowids: &[i64]| Block {
+        columns: vec!["id".into()],
+        rows: rowids.iter().map(|&id| vec![Cell::Integer(id)]).collect(),
+        rowids: rowids.to_vec(),
+    };
+    let ask = |grid: &mut Grid| grid.next_read().expect("a block to read").0;
+    grid.listed(0, &[1, 2], None);
+    let read = ask(&mut grid);
+    grid.accept(read, Ok((block(&[1, 2]), false)));
+    assert_eq!(grid.cell(), Some(&Cell::Integer(1)));
+
+    // The list runs again: what the first one read goes, a block still on its way for it included.
+    grid.listed(2, &[3], None);
+    let late = ask(&mut grid);
+    grid.listed(0, &[7, 8], None);
+    assert_eq!(grid.cell(), None);
+    grid.accept(late, Ok((block(&[1, 2, 3]), false)));
+    assert_eq!(grid.cell(), None);
+
+    let read = ask(&mut grid);
+    grid.accept(read, Ok((block(&[7, 8]), false)));
+    assert_eq!(grid.cell(), Some(&Cell::Integer(7)));
+    grid.listed(0, &[], Some(&Err("database is locked".into())));
+    assert_eq!(grid.cell(), None);
 }
