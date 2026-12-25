@@ -1,6 +1,6 @@
 # Architecture: Files
 
-updated: 2026-12-25T00:58:40+07:00
+updated: 2026-12-25T16:45:48+07:00
 
 File operations, menus, the Trash, and other apps. The record format and the list of every record: `../architecture.md`.
 
@@ -166,7 +166,7 @@ Consequences:
 
 Amended (plan-00025, D4; owner, 2026-11-28): Linux launches, in `services/launch/linux.rs`. `o` and `e` run `xdg-open <path>`, and `E` runs `xdg-open <parent>`, since Linux has no standard reveal. An `editor` value or a picker row that names a `.desktop` file (its id or its path) runs `gtk-launch <id> <path>`; any other value is a program on `PATH` that gets the path as its one argument. `O` lists the apps for the file's MIME type (`xdg-mime query filetype`) from `gio mime <type>`, in macOS's order: the default first, then the rest by name. Without `gio`, or when it fails, the `.desktop` files of the XDG application folders that name the type stand in, with `xdg-mime query default` as the default. Every program runs with argv only, and no shell.
 
-A Linux launch captures no output: a launched app keeps the stdio it is given, so a captured pipe would hold the worker until that app quits. The launcher is waited for up to 15 s and its exit status is the answer (`run`). A missing `xdg-open` or `gio` is a footer notice.
+A Linux launch captures no output: a launched app keeps the stdio it is given, so a captured pipe would hold the worker until that app quits. The launcher is waited for up to 15 s and its exit status is the answer (`run`). A program still running then is the app itself: it counts as opened and is never killed, since it can hold unsaved work (audit-00003, F-01). A missing `xdg-open` or `gio` is a footer notice.
 
 Consequences:
 

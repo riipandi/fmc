@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- On Linux, an app that `editor` or the app picker starts as a program is no longer stopped after 15 seconds.
+- A `git` or other command that hangs is stopped with every process it started, so the changes view and the git marks no longer wait past 15 seconds.
+
 ## [0.21.0] - 2026-12-25
 
 SQLite databases open in the reader, read-only: tables, rows, the schema, a filter, a sort, and a page for one query. The UI engine and the libraries fmc is built on are updated.

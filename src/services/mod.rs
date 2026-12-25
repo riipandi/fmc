@@ -24,6 +24,7 @@ use std::fs::{File, OpenOptions};
 use std::io::{self, ErrorKind, Read, Write};
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{ChildStdout, Command, Stdio};
 use std::sync::Arc;
@@ -252,12 +253,14 @@ struct Output {
     truncated: bool,
 }
 
-/// Runs `command` and collects its stdout up to `limit` bytes. The command is killed when it writes past the limit or
-/// runs past `timeout`. Past the limit, a `partial` run keeps the bytes it read; any other run is cut and has no text.
+/// Runs `command` and collects its stdout up to `limit` bytes. The command is killed, with every process it started,
+/// when it writes past the limit or when it or its output is still open at `timeout`. Past the limit, a `partial` run keeps the bytes it read; any other run is cut and has no text.
 /// An error names the program as it was spawned (`git`, `/usr/bin/open`).
 fn capture(mut command: Command, limit: usize, partial: bool, timeout: Duration) -> Result<Output, String> {
     let program = command.get_program().to_string_lossy().into_owned();
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    // Its own group, so the kill below reaches the processes it starts: one left alive would hold the pipes open.
+    command.process_group(0);
     let mut child = command.spawn().map_err(|_| format!("{program} is not installed or could not be started."))?;
     let stdout = child.stdout.take().ok_or(NO_OUTPUT)?;
     let mut stderr = child.stderr.take().ok_or(NO_OUTPUT)?;
@@ -274,11 +277,15 @@ fn capture(mut command: Command, limit: usize, partial: bool, timeout: Duration)
     });
     let deadline = Instant::now() + timeout;
     let status = loop {
-        if let Some(status) = child.try_wait().map_err(|error| error.to_string())? {
+        if let Some(status) = child.try_wait().map_err(|error| error.to_string())?
+            && reader.is_finished()
+            && errors.is_finished()
+        {
             break status;
         }
         if overflow.load(Ordering::SeqCst) || Instant::now() >= deadline {
-            let _ = child.kill();
+            // SAFETY: `killpg` takes two integers and touches no memory; a group that is gone is only an error.
+            unsafe { libc::killpg(child.id() as libc::pid_t, libc::SIGKILL) };
             break child.wait().map_err(|error| error.to_string())?;
         }
         thread::sleep(POLL);

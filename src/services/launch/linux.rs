@@ -42,6 +42,12 @@ fn desktop_id(app: &str) -> Option<&str> {
 /// given, so a captured pipe would hold the worker until that app quits.
 #[cfg_attr(test, allow(dead_code))] // only the app's launch reaches it, and the tests stand that in
 pub fn run(call: &Call) -> Result<(), String> {
+    run_within(call, TIMEOUT)
+}
+
+/// `run` with its limit. A program still running at the limit is the app itself, with the user's work in it: it has
+/// started, so it is left alone and never killed.
+pub fn run_within(call: &Call, limit: Duration) -> Result<(), String> {
     let name = call.program.to_string_lossy().into_owned();
     let mut child = Command::new(&call.program)
         .args(&call.args)
@@ -50,14 +56,15 @@ pub fn run(call: &Call) -> Result<(), String> {
         .stderr(Stdio::null())
         .spawn()
         .map_err(|_| format!("{name} is not installed or could not be started."))?;
-    let deadline = Instant::now() + TIMEOUT;
+    let deadline = Instant::now() + limit;
     let status = loop {
         if let Some(status) = child.try_wait().map_err(|error| error.to_string())? {
             break status;
         }
         if Instant::now() >= deadline {
-            let _ = child.kill();
-            break child.wait().map_err(|error| error.to_string())?;
+            // Only the wait goes on, so the app leaves no zombie when it quits.
+            thread::spawn(move || child.wait());
+            return Ok(());
         }
         thread::sleep(Duration::from_millis(20));
     };

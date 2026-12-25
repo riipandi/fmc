@@ -3,6 +3,7 @@
 
 use std::fs;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use super::linux;
 use super::macos;
@@ -128,4 +129,19 @@ fn a_path_with_shell_syntax_is_only_a_path() {
 fn a_missing_file_is_refused_by_open() {
     let call = macos::open_call(Path::new("/nonexistent-fmc/Hogwarts.txt"), How::Default);
     assert!(macos::run(&call).is_err());
+}
+
+#[test]
+fn a_program_that_stays_open_past_the_limit_is_left_running() {
+    let dir = tempfile::tempdir().unwrap();
+    let saved = dir.path().join("saved");
+    let script = format!("sleep 1; touch '{}'", saved.display());
+    let call = Call { program: "sh".into(), args: argv(&["-c", &script]) };
+    assert_eq!(linux::run_within(&call, Duration::from_millis(100)), Ok(()));
+    assert!(!saved.exists(), "the launch answers while the program still runs");
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !saved.exists() {
+        assert!(Instant::now() < deadline, "the program was stopped before it could finish");
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
