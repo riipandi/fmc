@@ -60,8 +60,10 @@ pub(super) struct Model {
     /// screen, or the file named on the command line. The next file shown takes it and opens with the reader focused,
     /// since the user chose to read that one; a failed open clears it.
     pub(super) focus_reader_on_open: bool,
-    /// The table the cursor was on in each database shown this session.
-    pub(super) database_places: HashMap<PathBuf, String>,
+    /// Where the cursor was in each database shown this session.
+    pub(super) database_places: HashMap<PathBuf, super::database::Places>,
+    /// A database's copy waiting for the clipboard: the text with its notice, or why there is none.
+    pub(super) database_copy: Option<Result<(String, String), String>>,
     pub(super) notice: Option<String>,
     /// Where the pointer rests over the sidebar's list or the folder table: a motion sets it, a leave and a key clear it.
     /// Since v0.19.1.
@@ -282,6 +284,7 @@ pub(super) fn new_model(app: &App, root: PathBuf, pending: Option<Pending>) -> M
         loading: false,
         focus_reader_on_open: false,
         database_places: HashMap::new(),
+        database_copy: None,
         notice: None,
         hover: None,
         message: None,

@@ -134,17 +134,23 @@ The Option keys need the terminal to send Option as Alt. The Cmd keys need the t
 
 ## Database
 
-A SQLite database in the reader shows its tables, then one table's schema. `Tab` or `Enter` moves to it from the file list. These keys apply while the reader has the focus; the reader's other keys keep what they do.
+A SQLite database in the reader shows its tables, a table's rows, one row, and a table's schema. `Tab` or `Enter` moves to it from the file list. These keys apply while the reader has the focus; the reader's other keys keep what they do.
 
 | Action | Keys |
 | --- | --- |
 | move | `j` `k` `↑` `↓` |
 | move five rows | `J` `K` |
 | top / bottom / go to a row | `gg` `G` `120G` |
+| open the table, then the row | `Enter` |
+| one column left / right | `h` `l` `←` `→` |
+| five columns | `H` `L` |
+| previous / next row, on a row's page | `[` `]` |
 | the table's schema; m again returns | `m` |
 | up one page; from the tables, back to the file list | `Backspace` `-` |
 | read the database again | `r` |
-| copy the table's name | `y` |
+| copy the value, or the table's name in the list | `y` |
+| copy the row as JSON | `Y` |
+| the actions of the page | `space` |
 
 ## Changes
 
@@ -307,6 +313,11 @@ The names are fixed; a name that changes is a breaking change to the file. A def
 | `visual_unset` | `alt-v` |
 | `filter_table` | `f` |
 | `database_back` | `backspace` `-` |
+| `column_previous` | `h` `left` |
+| `column_next` | `l` `right` |
+| `column_previous_five` | `H` |
+| `column_next_five` | `L` |
+| `copy_row` | `Y` |
 | `copy_name` | `Y` |
 | `bulk_rename` | `alt-r` |
 | `bulk_create` | `alt-a` |

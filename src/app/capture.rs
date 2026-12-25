@@ -20,7 +20,7 @@ fn prompt_takes(key: fmc::keys::Key<'_>) -> bool {
     key.plain() || edit_of(key).is_some()
 }
 
-/// Copies a name, a row's or a table's, and says so in the footer.
+/// Copies a row's name and says so in the footer.
 fn copy_name(cx: &mut Cx<'_>, m: &mut Model, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>, name: &str) {
     let ok = cx.app().copy_to_clipboard(name);
     let text = if ok { fmc::text::copied_summary(name) } else { scroll::COPY_FAILED.into() };
@@ -109,7 +109,16 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
     }
     let table = m.table_focus();
     let in_database = m.focus == Focus::Reader && m.shown.database().is_some() && !body;
+    // A database takes its own keys first. With text selected, `y` copies the text.
+    let taken = in_database
+        && (action != Action::Copy || cx.app().selected_text().is_none())
+        && database::press(&mut m, action);
     match action {
+        _ if taken => {
+            if database::deliver(cx.app(), &mut m) {
+                clear_message_later(cx.app(), &mut m, model, ui);
+            }
+        }
         Action::Quit => return cx.quit(),
         Action::Help => reader::toggle_keys(&mut m, &ui.borrow()),
         Action::OpenSettings => settings::open(&mut m),
@@ -162,9 +171,6 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
         Action::ToggleSidebar => layout::toggle_key(&mut m, cx.app().size().0),
         Action::ToggleDotfiles => tree::toggle_dotfiles(&mut m),
         Action::ToggleFuzzy => find::toggle_fuzzy(&mut m),
-        Action::ToggleMarkdown if in_database => database::schema(&mut m),
-        Action::DatabaseBack if in_database => database::back(&mut m),
-        Action::Reload if in_database => database::reload(&mut m),
         // The changes body has no Markdown view of its own: `m` is for the reader's document.
         Action::ToggleMarkdown if !body => {
             reader::toggle_markdown(&mut m);
@@ -181,12 +187,6 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
         }
         Action::OpenInEditor if m.changes.is_none() => open::editor(&mut m),
         Action::RevealInFinder if m.changes.is_none() => open::reveal(&mut m),
-        // In a database `y` copies the table's name, unless text is selected.
-        Action::Copy if in_database && cx.app().selected_text().is_none() => {
-            if let Some(name) = database::name_text(&m) {
-                copy_name(cx, &mut m, model, ui, &name);
-            }
-        }
         Action::Copy if m.shown.is_some() || m.focus == Focus::List || m.changes.is_some() => {
             if scroll::yank(&mut m, cx.app()) {
                 clear_message_later(cx.app(), &mut m, model, ui);
@@ -219,18 +219,6 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
                 tree::open_entry(&mut m, target.path);
             }
         }
-        Action::Scroll(_)
-        | Action::Page(_)
-        | Action::HalfPage(_)
-        | Action::Top
-        | Action::Bottom
-        | Action::GoToLine(_)
-            if in_database =>
-        {
-            database::motion(&mut m, action)
-        }
-        // The database view has no columns to pan, no paragraphs, and no line to centre.
-        Action::Pan(_) | Action::Jump(_) | Action::Centre | Action::Paragraph(_) if in_database => {}
         Action::Scroll(_) | Action::Page(_) | Action::HalfPage(_) | Action::Top | Action::Bottom
             if m.focus == Focus::Reader && m.shown.is_hex() && !body =>
         {

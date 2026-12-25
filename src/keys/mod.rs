@@ -110,6 +110,10 @@ pub enum Action {
     FilterTable,
     /// Backspace or `-` in a database: up one page, and from the list of tables back to the file list. Since v0.21.0.
     DatabaseBack,
+    /// Columns in a database's grid: left when negative, right when positive. Since v0.21.0.
+    Column(i8),
+    /// `Y` in a database's grid or row page: the row as JSON. Since v0.21.0.
+    CopyRow,
     /// `Y` on a sidebar row or a table row: copies the row's name. Since v0.19.0.
     CopyName,
     /// `Alt+r` on a sidebar row or a table row: renames the marked entries, or the row, in one editor. Since v0.19.0.
@@ -262,10 +266,16 @@ pub const KEY_SECTIONS: &[(&str, &[KeyRow])] = &[
             ("j k ↑ ↓", "move"),
             ("J K", "move five rows"),
             ("gg G 120G", "top / bottom / go to a row"),
+            ("Enter", "open the table, then the row"),
+            ("h l ← →", "one column left / right"),
+            ("H L", "five columns"),
+            ("[ ]", "previous / next row, on a row's page"),
             ("m", "the table's schema; m again returns"),
             ("Backspace -", "up one page; from the tables, back to the file list"),
             ("r", "read the database again"),
-            ("y", "copy the table's name"),
+            ("y", "copy the value, or the table's name in the list"),
+            ("Y", "copy the row as JSON"),
+            ("space", "the actions of the page"),
         ],
     ),
     (
@@ -370,10 +380,16 @@ const ROW_ACTIONS: &[(&str, &str, &[Action])] = &[
     ("Database", "j k ↑ ↓", &[Action::Scroll(1), Action::Scroll(-1)]),
     ("Database", "J K", &[Action::Scroll(5), Action::Scroll(-5)]),
     ("Database", "gg G 120G", &[Action::Top, Action::Bottom]),
+    ("Database", "Enter", &[Action::Toggle]),
+    ("Database", "h l ← →", &[Action::Column(-1), Action::Column(1)]),
+    ("Database", "H L", &[Action::Column(-5), Action::Column(5)]),
+    ("Database", "[ ]", &[Action::Jump(-1), Action::Jump(1)]),
     ("Database", "m", &[Action::ToggleMarkdown]),
     ("Database", "Backspace -", &[Action::DatabaseBack]),
     ("Database", "r", &[Action::Reload]),
     ("Database", "y", &[Action::Copy]),
+    ("Database", "Y", &[Action::CopyRow]),
+    ("Database", "space", &[Action::ContextMenu]),
     ("Changes", "d", &[Action::ToggleChanges]),
     ("Changes", "n N p", &[Action::Hunk(1), Action::Hunk(-1)]),
     ("Changes", "a", &[Action::ToggleScope]),

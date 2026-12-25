@@ -1,4 +1,4 @@
-//! The database view's lines: the list of tables, and one table's schema, as pieces a grid paints. The layout is pure and
+//! The database view's lines: the list of tables, one table's schema, and in `grid.rs` its rows, as pieces a grid paints. The layout is pure and
 //! runs without a terminal; every name and text from the file is made safe for the screen here. Since v0.21.0.
 
 use fmc::explorer::folder::{GAP, INSET, RIGHT};
@@ -8,6 +8,11 @@ use fmc::theme::{Hex, Palette};
 
 use super::folder::Piece;
 use super::styled::{Measure, fit_middle, fit_start};
+
+mod grid;
+pub use grid::{
+    GRID_CHROME, GridPage, RowLine, grid, notice, number_width, placed, row_lines, row_window, scroll_left,
+};
 
 /// The lines the list of tables takes beside its tables: the header, its rule, a blank line, and the summary.
 /// Since v0.21.0.
@@ -115,6 +120,8 @@ pub enum Tone {
     Heading,
     Text,
     Muted,
+    /// A value that is not there, `NULL`.
+    Dim,
 }
 
 /// One line of the schema page, with no colour yet, so it holds across a theme change. Since v0.21.0.
@@ -201,7 +208,8 @@ fn wrap(lines: &mut Vec<Line>, line: Line, width: usize, measure: Measure<'_>) {
     let mut text = String::new();
     let mut cells = 0;
     for character in line.text.chars() {
-        let wide = measure(character.encode_utf8(&mut [0; 4]));
+        // ASCII is one cell a character, which a value of a megabyte need not ask the terminal about.
+        let wide = if character.is_ascii() { 1 } else { measure(character.encode_utf8(&mut [0; 4])) };
         if cells + wide > room && !text.is_empty() {
             // A break at the last space keeps a word whole, unless only the line's indent is left of it.
             let cut = text.rfind(' ').filter(|&at| !text[..at].trim().is_empty()).map_or(text.len(), |at| at + 1);
@@ -225,6 +233,7 @@ pub fn window(lines: &[Line], p: &Palette) -> Vec<Vec<Piece>> {
                 Tone::Heading => (p.accent_soft, true),
                 Tone::Text => (p.text, false),
                 Tone::Muted => (p.muted, false),
+                Tone::Dim => (p.dim, false),
             };
             vec![Piece { bold, ..Piece::new(line.at, line.text.clone(), fg) }]
         })

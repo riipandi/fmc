@@ -66,3 +66,93 @@ fn a_cut_text_holds_only_what_it_shows() {
     assert_eq!((text.len(), bytes, cut), (16, 1 << 20, true));
     assert!(text.capacity() < 64, "{}", text.capacity());
 }
+
+fn text(value: &str) -> Cell {
+    Cell::text(value.as_bytes(), None, VALUE_BYTES)
+}
+
+/// A block of the rows `first..first + rows` of a table whose rowid is the position plus one.
+fn block(first: u64, rows: usize, value: &str) -> Block {
+    Block {
+        columns: vec!["title".into()],
+        rowids: (first..first + rows as u64).map(|row| row as i64 + 1).collect(),
+        rows: (0..rows).map(|_| vec![text(value)]).collect(),
+    }
+}
+
+#[test]
+fn a_block_is_read_from_the_nearest_known_row() {
+    let mut cache = Cache::default();
+    assert_eq!(cache.block_read(0, None), (At::After(None), BLOCK_ROWS));
+    assert_eq!(cache.block_read(9, None), (At::Offset(9 * 256), BLOCK_ROWS), "a far jump counts rows");
+    assert_eq!(cache.block_read(9, Some(2350)), (At::Before(None), 46), "the end is read from the end");
+    cache.insert(1, block(256, 256, "Nox"), &[]);
+    assert_eq!(cache.block_read(2, None), (At::After(Some(512)), BLOCK_ROWS));
+    cache.insert(3, block(768, 256, "Nox"), &[]);
+    assert_eq!(cache.block_read(4, None), (At::After(Some(1024)), BLOCK_ROWS));
+    assert_eq!(cache.block_read(0, None), (At::After(None), BLOCK_ROWS));
+    let mut far = Cache::default();
+    far.insert(9, block(9 * 256, 46, "Lumos"), &[]);
+    assert_eq!(far.block_read(8, Some(2350)), (At::Before(Some(2305)), BLOCK_ROWS));
+    assert_eq!(far.row_read(2304), At::Row(2305));
+    assert_eq!(far.row_read(2303), At::Before(Some(2305)));
+    assert_eq!(far.row_read(2350), At::After(Some(2350)));
+    assert_eq!(far.row_read(7), At::Offset(7));
+}
+
+#[test]
+fn the_cache_holds_sixteen_blocks_and_no_more_bytes_than_its_bound() {
+    let mut cache = Cache::default();
+    for number in 0..40 {
+        cache.insert(number, block(number * 256, 256, "Alohomora"), &[0]);
+    }
+    assert_eq!(cache.len(), CACHE_BLOCKS);
+    assert!(cache.contains(0) && cache.contains(39) && !cache.contains(1), "a block on screen stays");
+    // A megabyte a row is 256 MB a block: far past the bound, so only the newest and the kept one stay.
+    let heavy = "a".repeat(VALUE_BYTES);
+    cache.insert(40, block(40 * 256, 100, &heavy), &[0]);
+    assert!(cache.contains(40) && cache.contains(0) && cache.len() == 2, "{}", cache.len());
+    assert!(cache.bytes() >= 100 * VALUE_BYTES);
+}
+
+#[test]
+fn a_value_is_shown_on_one_line_and_copied_only_whole() {
+    let cut = Cell::Text { text: "Magical".into(), bytes: 3 << 20, cut: true };
+    let blob = Cell::Blob { bytes: 1_258_291 };
+    assert_eq!(Cell::Null.shown(), "NULL");
+    assert_eq!(Cell::Real(8.0).shown(), "8.0");
+    assert_eq!(Cell::Integer(-7).shown(), "-7");
+    assert_eq!(text("Mischief\r\nmanaged\there\u{1b}[31m").shown(), "Mischief↵managed here\u{fffd}[31m");
+    assert_eq!(cut.shown(), "Magical…");
+    assert_eq!(blob.shown(), "<blob 1.2 MB>");
+    assert_eq!(text("a\nb").copied(), Ok("a\nb".into()));
+    assert_eq!(Cell::Null.copied(), Ok("NULL".into()));
+    assert!(cut.copied().unwrap_err().contains("3.0 MB"), "{:?}", cut.copied());
+    assert!(blob.copied().unwrap_err().contains("1.2 MB"));
+    assert_eq!((blob.type_name(), blob.bytes(), Cell::Real(1.5).bytes()), ("BLOB", Some(1_258_291), Some(8)));
+}
+
+#[test]
+fn a_row_is_json_with_numbers_nulls_and_blob_sizes() {
+    let columns: Vec<String> = ["id", "score", "house", "cover", "note \"x\""].map(String::from).to_vec();
+    let cells =
+        [Cell::Integer(120), Cell::Real(8.0), Cell::Null, Cell::Blob { bytes: 1234 }, text("line\nbreak \"q\"")];
+    let (json, blobs) = row_json(&columns, &cells).unwrap();
+    assert_eq!(
+        json,
+        r#"{"id":120,"score":8.0,"house":null,"cover":{"blob_bytes":1234},"note \"x\"":"line\nbreak \"q\""}"#
+    );
+    assert!(blobs);
+    assert_eq!(row_json(&columns[..1], &[Cell::Real(f64::INFINITY)]).unwrap().0, r#"{"id":"Inf"}"#);
+    let cut = Cell::Text { text: "a".into(), bytes: 2 << 20, cut: true };
+    assert!(row_json(&columns[..1], &[cut]).unwrap_err().starts_with("id: "));
+}
+
+#[test]
+fn a_column_is_as_wide_as_the_first_rows_within_four_and_forty_cells() {
+    let columns: Vec<String> = ["id", "title", "a very long column name", "紅"].map(String::from).to_vec();
+    let rows = vec![vec![Cell::Integer(7), text(&"x".repeat(99)), Cell::Null, text("漢字漢字")]];
+    let wide = |text: &str| text.chars().map(|c| if c.is_ascii() { 1 } else { 2 }).sum();
+    assert_eq!(widths(&columns, &rows, &wide), [4, 40, 23, 8]);
+    assert_eq!(widths(&columns, &[], &wide), [4, 5, 23, 4]);
+}

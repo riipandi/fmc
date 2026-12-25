@@ -1,4 +1,4 @@
-use fmc::reader::database::{Column, Index};
+use fmc::reader::database::{Cell, Column, Index};
 use fmc::theme::DARK;
 
 use super::*;
@@ -75,4 +75,85 @@ fn a_schema_wraps_to_the_pane_and_loses_nothing() {
         assert!(all.contains(word), "{word}: {all}");
     }
     assert!(!all.contains('\u{1b}') && !all.contains('\t') && !all.contains("Foreign keys"), "{all}");
+}
+
+/// A grid of `width` cells over `rows`, the cursor on its first cell, with every column in view from `left`.
+fn drawn(width: usize, left: usize, rows: &[(u64, Option<&[Cell]>)]) -> Vec<String> {
+    let columns: Vec<String> = ["id", "title", "house", "cover"].map(String::from).to_vec();
+    let cells: Vec<Vec<Cell>> = rows.iter().filter_map(|(_, cells)| cells.map(<[Cell]>::to_vec)).collect();
+    let widths = fmc::reader::database::widths(&columns, &cells, &wide);
+    let page = GridPage {
+        columns: &columns,
+        widths: &widths,
+        left,
+        rows,
+        cursor: (Some(0), left),
+        number: 3,
+        note: None,
+        detail: cells.first().map(|row| ("title", &row[1])),
+        summary: "row 1 of 2".into(),
+        width,
+    };
+    grid(&page, &DARK, &wide).iter().map(|line| text(line)).collect()
+}
+
+/// A wide character takes two cells.
+fn wide(text: &str) -> usize {
+    text.chars().map(|c| if ('\u{3000}'..='\u{9fff}').contains(&c) { 2 } else { 1 }).sum()
+}
+
+fn value(text: &str) -> Cell {
+    Cell::text(text.as_bytes(), None, 1 << 20)
+}
+
+#[test]
+fn a_grid_shows_null_blob_newlines_wide_text_and_no_escape() {
+    let first = [Cell::Integer(1), value("Magical\nTheory\u{1b}[31m"), Cell::Null, Cell::Blob { bytes: 2048 }];
+    let second = [Cell::Integer(2), value("魔法史"), value("Ravenclaw"), Cell::Null];
+    let lines = drawn(70, 0, &[(0, Some(&first)), (1, Some(&second)), (2, None)]);
+    assert!(lines[0].contains('#') && lines[0].contains("title") && lines[0].contains("cover"), "{lines:?}");
+    assert!(lines[2].starts_with('▎') && lines[2].contains("Magical↵Theory\u{fffd}[31m"), "{lines:?}");
+    assert!(lines[2].contains("NULL") && lines[2].contains("<blob 2.0 KB>"), "{lines:?}");
+    assert!(lines[2].contains("│[") && lines[2].contains(']'), "the cell under the cursor is marked: {lines:?}");
+    assert!(lines[3].contains("魔法史"), "{lines:?}");
+    assert!(lines[4].contains("···"), "a row on its way keeps its place: {lines:?}");
+    assert!(lines[6].contains("title") && lines[6].contains("TEXT") && lines[6].contains("19 B"), "{lines:?}");
+    assert_eq!(lines[7], "  row 1 of 2");
+    assert!(lines.iter().all(|line| !line.contains('\u{1b}')), "{lines:?}");
+}
+
+#[test]
+fn the_grid_scrolls_only_as_far_as_the_cursors_column_needs() {
+    let widths = [4, 40, 9, 12];
+    assert_eq!(scroll_left(&widths, 0, 0, 3, 38), 0);
+    assert_eq!(scroll_left(&widths, 0, 1, 3, 38), 1, "a column wider than the pane fills it alone");
+    assert_eq!(scroll_left(&widths, 0, 3, 3, 38), 2);
+    assert_eq!(scroll_left(&widths, 3, 0, 3, 38), 0);
+    assert_eq!(scroll_left(&widths, 0, 1, 3, 50), 0, "a long column with its start in view stays put");
+    let shown = placed(&widths, 1, 3, 38);
+    assert_eq!(shown.len(), 1);
+    assert!(shown.iter().all(|&(_, at, cells)| at + cells + 3 <= 38), "{shown:?}");
+    assert!(placed(&widths, 0, 3, 8).is_empty() || placed(&widths, 0, 3, 8)[0].2 <= 8);
+}
+
+#[test]
+fn a_row_page_wraps_every_line_of_a_value_and_says_when_it_is_cut() {
+    let columns: Vec<String> = ["id", "notes", "house", "cover"].map(String::from).to_vec();
+    let cells = [
+        Cell::Integer(120),
+        Cell::Text { text: "Langdon arrives\n\tat the Louvre".into(), bytes: 3 << 20, cut: true },
+        Cell::Null,
+        Cell::Blob { bytes: 1 << 20 },
+    ];
+    let (lines, starts) = row_lines(&columns, &cells, 80, &wide);
+    let all: Vec<String> = row_window(&lines, 1, 80, &DARK).iter().map(|line| text(line)).collect();
+    assert_eq!(starts.len(), 4);
+    assert!(all[starts[1]].starts_with("▎ notes") && all[starts[1]].contains("TEXT"), "{all:?}");
+    assert!(all[starts[1] + 1].trim_start().starts_with("at the Louvre"), "{all:?}");
+    assert!(all[starts[1] + 2].contains("of 3.0 MB"), "{all:?}");
+    assert!(all[starts[2]].contains("NULL") && all[starts[3]].contains("<blob 1.0 MB>"), "{all:?}");
+    // A narrow pane puts each value under its name.
+    let (lines, starts) = row_lines(&columns, &cells, 24, &wide);
+    assert!(lines.iter().all(|line| line.at + wide(&line.text) <= 24), "{lines:?}");
+    assert!(lines[starts[0]].text.is_empty() && lines[starts[0] + 1].text == "120", "{lines:?}");
 }

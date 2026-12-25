@@ -7,7 +7,7 @@ use opentui::testing::TestApp;
 
 use super::*;
 use crate::app::{build, new_model, paint};
-use crate::ui::hints::{Mode, Pane, Prompt, Shown, hints_for, prompt_hints};
+use crate::ui::hints::{DatabasePage, Mode, Pane, Prompt, Shown, hints_for, prompt_hints};
 
 #[test]
 fn a_tap_on_enter_presses_return() {
@@ -40,7 +40,13 @@ fn every_footer_key_taps_except_the_named_few() {
                             for open in [false, true] {
                                 for sidebar_hidden in [false, true] {
                                     for hex in [false, true] {
-                                        for database in [None, Some(false), Some(true)] {
+                                        for database in [
+                                            None,
+                                            Some(DatabasePage::Tables),
+                                            Some(DatabasePage::Grid),
+                                            Some(DatabasePage::Row),
+                                            Some(DatabasePage::Schema { rows: false }),
+                                        ] {
                                             let (table, keymap) = (false, Keymap::defaults_ref());
                                             let shown =
                                                 Shown { markdown, image, hex, open, sidebar_hidden, table, database };

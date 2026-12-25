@@ -8,12 +8,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use fmc::keys::Focus;
+use fmc::reader::database::{At, Block, Cell};
 use opentui::testing::TestApp;
 use tempfile::TempDir;
 
 use super::super::*;
-use super::{Count, name_text};
+use super::{Count, grid, name_text};
 use crate::app::reader::Shown;
+use crate::services::database::PageRead;
 use crate::services::database::tests::create;
 
 const LIBRARY: &str = "CREATE TABLE books(id INTEGER PRIMARY KEY, title TEXT NOT NULL, house TEXT DEFAULT 'none');
@@ -48,6 +50,7 @@ fn browsing(columns: u16) -> Browsing {
         let (model, ui) = (model.clone(), ui.clone());
         app.app().on_message(move |cx, event: &Event| {
             tree::apply(&mut model.borrow_mut(), &ui.borrow(), event);
+            database::deliver(cx.app(), &mut model.borrow_mut());
             paint(cx.app(), &mut model.borrow_mut(), &mut ui.borrow_mut());
         });
     }
@@ -234,4 +237,155 @@ fn a_dropped_tables_schema_page_closes_on_a_reload() {
     b.await_screen("1 table ·");
     assert!(!b.screen().contains("CREATE TABLE loans"), "{}", b.screen());
     assert_eq!(b.table().as_deref(), Some("books"));
+}
+
+/// Previews the database, moves into it, and opens the table `down` rows below the first.
+fn opened(columns: u16, more: &str, down: usize) -> Browsing {
+    let b = browsing(columns);
+    if !more.is_empty() {
+        create(&b.library, more);
+    }
+    b.preview();
+    b.press(&["tab"]);
+    for _ in 0..down {
+        b.press(&["j"]);
+    }
+    b.press(&["return"]);
+    b
+}
+
+impl Browsing {
+    fn message(&self) -> String {
+        self.model.borrow().message.clone().map(|message| message.text).unwrap_or_default()
+    }
+
+    /// A headless run may have no clipboard, so either notice stands.
+    fn copied(&self, notice: &str) -> bool {
+        let message = self.message();
+        message == notice || message == crate::app::scroll::COPY_FAILED
+    }
+}
+
+#[test]
+fn enter_opens_the_rows_and_one_row_and_backspace_keeps_the_place() {
+    let b = opened(100, "", 0);
+    b.await_screen("row 1 of 1,200");
+    b.press(&["shift+g"]);
+    b.await_screen("row 1,200 of 1,200");
+    b.await_screen("│[1200]│");
+    b.press(&["g"]);
+    b.await_screen("row 1 of 1,200");
+    b.press(&["6", "0", "0", "shift+g"]);
+    b.await_screen("Volume 600");
+    b.press(&["l"]);
+    b.await_screen("title  TEXT");
+    b.press(&["y"]);
+    assert!(b.copied("Copied 10 characters."), "{}", b.message());
+    b.press(&["shift+y"]);
+    assert!(b.app.wait_until(Duration::from_secs(5), || b.copied("Copied the row as JSON.")), "{}", b.message());
+    b.press(&["return"]);
+    b.await_screen("library.db › books › 600");
+    b.await_screen("Volume 600");
+    b.press(&["]"]);
+    b.await_screen("Volume 601");
+    b.press(&["[", "["]);
+    b.await_screen("Volume 599");
+    b.press(&["backspace"]);
+    b.await_screen("row 599 of 1,200");
+    b.press(&["backspace"]);
+    assert!(b.screen().contains("overdue"), "back to the tables");
+    b.press(&["return"]);
+    b.await_screen("row 599 of 1,200");
+}
+
+#[test]
+fn m_shows_the_schema_over_a_table_and_returns_to_it() {
+    let b = opened(100, "", 0);
+    b.await_screen("Volume 1");
+    b.press(&["m"]);
+    b.await_screen("CREATE TABLE books");
+    b.press(&["m"]);
+    b.await_screen("row 1 of 1,200");
+}
+
+#[test]
+fn a_table_with_no_rows_two_hundred_columns_or_no_rowid_opens() {
+    let columns: Vec<String> = (1..=200).map(|i| format!("charm_{i}")).collect();
+    let more = format!(
+        "CREATE TABLE archive(x);
+         CREATE TABLE charms({}); INSERT INTO charms(charm_200) VALUES ('Expecto Patronum');
+         CREATE TABLE ghosts(rowid TEXT, _rowid_ TEXT, oid TEXT); INSERT INTO ghosts VALUES ('Nick', 'Myrtle', 'Peeves');",
+        columns.join(",")
+    );
+    // Tables by name: archive, books, charms, ghosts, loans, then the view.
+    let b = opened(100, &more, 0);
+    b.await_screen("No rows.");
+    b.press(&["shift+g", "return", "y"]);
+    assert!(b.screen().contains("No rows."), "no row to open:\n{}", b.screen());
+    b.press(&["backspace", "j", "j", "return"]);
+    b.await_screen("charm_1 ");
+    for _ in 0..40 {
+        b.press(&["shift+l"]);
+    }
+    b.await_screen("Expecto Patronum");
+    b.press(&["backspace", "j", "return"]);
+    b.await_screen("Peeves");
+    assert!(b.screen().contains("row 1 of 1") && !b.screen().contains("first 10,000"), "{}", b.screen());
+    b.press(&["return"]);
+    b.await_screen("library.db › ghosts › 1");
+    b.await_screen("Myrtle");
+}
+
+#[test]
+fn a_source_past_its_cap_says_so() {
+    let more = "CREATE VIEW everyone AS WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<12000)
+                SELECT i AS seat FROM n;";
+    // The view sorts before `overdue`, after the two tables.
+    let b = opened(100, more, 2);
+    b.await_screen("first 10,000 rows");
+    b.press(&["shift+g"]);
+    b.await_screen("row 10,000 of 10,000");
+}
+
+#[test]
+fn a_deleted_row_and_a_dropped_table_give_a_notice() {
+    let b = opened(100, "", 0);
+    b.await_screen("Volume 1");
+    create(&b.library, "DELETE FROM books WHERE id=1;");
+    b.press(&["return"]);
+    b.await_screen("This row is gone.");
+    b.press(&["backspace"]);
+    create(&b.library, "DROP VIEW overdue; DROP TABLE loans; DROP TABLE books;");
+    b.press(&["r"]);
+    assert!(
+        b.app.wait_until(Duration::from_secs(5), || b.message().contains("The table books is gone")),
+        "{}",
+        b.screen()
+    );
+    b.await_screen("No tables.");
+}
+
+#[test]
+fn a_column_dropped_under_a_grid_is_not_shown_under_another_name() {
+    let b = opened(100, "", 0);
+    b.await_screen("Volume 1");
+    create(&b.library, "DROP INDEX books_title; ALTER TABLE books DROP COLUMN title;");
+    b.press(&["shift+g"]);
+    b.await_screen("row 1,200 of 1,200");
+    assert!(b.app.wait_until(Duration::from_secs(5), || !b.screen().contains("title")), "{}", b.screen());
+}
+
+#[test]
+fn a_held_key_keeps_one_read_in_flight() {
+    use fmc::keys::Action;
+    let mut grid = grid::Grid::new("books".into(), true, 1, None, (0, 0));
+    assert_eq!(grid.next_read().map(|(read, ..)| read), Some(PageRead::Block(0)));
+    grid.move_to(5000);
+    grid.motion(Action::Page(1));
+    assert_eq!(grid.next_read(), None, "the next read waits for the one in flight");
+    let rows = vec![vec![Cell::Integer(1)]; 256];
+    let block = Block { columns: vec!["id".into()], rowids: (1..=256).collect(), rows };
+    grid.accept(PageRead::Block(0), Ok((block, false)));
+    // The place that shows now, not the places passed on the way.
+    assert!(matches!(grid.next_read(), Some((PageRead::Block(block), At::Offset(_), 256)) if block > 0));
 }

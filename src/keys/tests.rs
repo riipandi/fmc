@@ -51,6 +51,8 @@ fn key(spec: &str) -> Key<'_> {
                 "Y" => "y",
                 "M" => "m",
                 "Z" => "z",
+                "H" => "h",
+                "L" => "l",
                 _ => spec,
             };
             Key { name: lower, shift: true, ..plain }

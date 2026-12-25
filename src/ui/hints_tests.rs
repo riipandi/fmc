@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use fmc::keys::Keymap;
 
-use super::{Mode, Pane, Shown, hints_for};
+use super::{DatabasePage, Mode, Pane, Shown, hints_for};
 
 /// The keys the card writes for the default bindings, one token per key.
 fn card_keys(keymap: &Keymap) -> HashSet<String> {
@@ -22,8 +22,10 @@ fn every_footer_key_of_the_default_keymap_is_written_as_the_card_writes_it() {
         Shown { markdown: Some(true), open: true, ..Shown::default() },
         Shown { markdown: Some(false), open: true, sidebar_hidden: true, ..Shown::default() },
         Shown { table: true, ..Shown::default() },
-        Shown { database: Some(false), open: true, ..Shown::default() },
-        Shown { database: Some(true), open: true, ..Shown::default() },
+        Shown { database: Some(DatabasePage::Tables), open: true, ..Shown::default() },
+        Shown { database: Some(DatabasePage::Grid), open: true, ..Shown::default() },
+        Shown { database: Some(DatabasePage::Row), open: true, ..Shown::default() },
+        Shown { database: Some(DatabasePage::Schema { rows: false }), open: true, ..Shown::default() },
         Shown { image: true, ..Shown::default() },
         Shown { hex: true, open: true, ..Shown::default() },
     ];

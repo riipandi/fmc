@@ -115,9 +115,8 @@ pub struct Shown {
     pub open: bool,
     /// The folder table has focus: its keys replace the reader's. Since v0.18.0.
     pub table: bool,
-    /// The focused reader shows a database: `Some(true)` on a table's schema page, `Some(false)` on the list of tables.
-    /// Since v0.21.0.
-    pub database: Option<bool>,
+    /// The page of the database the focused reader shows. Since v0.21.0.
+    pub database: Option<DatabasePage>,
     /// The sidebar is hidden: `Tab` cannot reach it, and `Ctrl+/` shows it.
     pub sidebar_hidden: bool,
 }
@@ -135,6 +134,67 @@ fn switch_hint(keymap: &Keymap, shown: Shown) -> Hint {
 /// The reader's sideways scroll, which a wrapped text does not offer.
 fn pan(keymap: &Keymap, ctx: &[Context], wrap: bool) -> Option<Hint> {
     (!wrap).then(|| bound(keymap, ctx, "h l", "pan", &[Action::Pan(-4), Action::Pan(4)]))
+}
+
+/// A page of a database, which names its keys. Since v0.21.0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DatabasePage {
+    Tables,
+    Grid,
+    Row,
+    /// The schema of a table; `rows` when the table's page is under it, which `m` returns to.
+    Schema {
+        rows: bool,
+    },
+}
+
+/// The keys of a database's page. At a phone width only the first few fit, so the way in and the way out come early.
+fn database_hints(keymap: &Keymap, ctx: &[Context], page: DatabasePage, shown: Shown) -> Vec<Hint> {
+    let key = |label, name, actions: &[Action]| bound(keymap, ctx, label, name, actions);
+    let back = key("Backspace", "back", &[Action::DatabaseBack]);
+    let schema = key("m", "schema", &[Action::ToggleMarkdown]);
+    let moved = |name| key("j k", name, &[Action::Scroll(1), Action::Scroll(-1)]);
+    let value = [key("y", "copy", &[Action::Copy]), key("Y", "copy row", &[Action::CopyRow])];
+    let mut hints = match page {
+        DatabasePage::Tables => vec![moved("move"), key("Enter", "rows", &[Action::Toggle]), schema, back],
+        DatabasePage::Grid => {
+            let [copy, row] = value;
+            vec![
+                moved("move"),
+                key("Enter", "row", &[Action::Toggle]),
+                back,
+                key("h l", "column", &[Action::Column(-1), Action::Column(1)]),
+                copy,
+                row,
+                schema,
+            ]
+        }
+        DatabasePage::Row => {
+            let [copy, row] = value;
+            vec![
+                moved("field"),
+                key("[", "previous row", &[Action::Jump(-1)]),
+                key("]", "next row", &[Action::Jump(1)]),
+                back,
+                copy,
+                row,
+                schema,
+            ]
+        }
+        DatabasePage::Schema { .. } => {
+            vec![moved("scroll"), back, key("m", "back", &[Action::ToggleMarkdown])]
+        }
+    };
+    hints.extend([switch_hint(keymap, shown), key("r", "reload", &[Action::Reload])]);
+    if matches!(page, DatabasePage::Tables | DatabasePage::Schema { .. }) {
+        hints.push(key("y", "copy", &[Action::Copy]));
+    }
+    hints.extend([
+        key("q", "close", &[Action::Close]),
+        key("?", "help", &[Action::Help]),
+        key("Ctrl+q", "quit", &[Action::Quit]),
+    ]);
+    hints
 }
 
 /// The contexts whose keys a screen's hints read: the screen's own, and `everywhere` is always read.
@@ -179,33 +239,11 @@ pub fn hints_for(keymap: &Keymap, mode: Mode, pane: Pane, wrap: bool, all_files:
             bound(keymap, ctx, "Ctrl+q", "quit", &[Action::Quit]),
         ];
     }
-    if let Some(schema) = shown.database
+    if let Some(page) = shown.database
         && mode == Mode::Browse
         && pane != Pane::Files
     {
-        let back = bound(keymap, ctx, "Backspace", "back", &[Action::DatabaseBack]);
-        // At a phone width only the first few fit, so the way out of the page comes early.
-        let mut hints = vec![bound(
-            keymap,
-            ctx,
-            "j k",
-            if schema { "scroll" } else { "move" },
-            &[Action::Scroll(1), Action::Scroll(-1)],
-        )];
-        if schema {
-            hints.extend([back, bound(keymap, ctx, "m", "tables", &[Action::ToggleMarkdown])]);
-        } else {
-            hints.extend([bound(keymap, ctx, "m", "schema", &[Action::ToggleMarkdown]), back]);
-        }
-        hints.extend([
-            switch_hint(keymap, shown),
-            bound(keymap, ctx, "r", "reload", &[Action::Reload]),
-            bound(keymap, ctx, "y", "copy", &[Action::Copy]),
-            bound(keymap, ctx, "q", "close", &[Action::Close]),
-            bound(keymap, ctx, "?", "help", &[Action::Help]),
-            bound(keymap, ctx, "Ctrl+q", "quit", &[Action::Quit]),
-        ]);
-        return hints;
+        return database_hints(keymap, ctx, page, shown);
     }
     if mode == Mode::Diff {
         let other = bound(keymap, ctx, "a", if all_files { "one file" } else { "all files" }, &[Action::ToggleScope]);

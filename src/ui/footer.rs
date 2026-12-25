@@ -16,8 +16,8 @@ use opentui::prelude::*;
 use super::bars;
 use super::find::PromptLine;
 use super::hints::{
-    HINT_GAP, Hint, Mode, Pane, Prompt, Shown, bound, fit_hints, hint_segments, hints_for, phone_rank, pill_label,
-    prompt_hints, prompt_label, row_text,
+    DatabasePage, HINT_GAP, Hint, Mode, Pane, Prompt, Shown, bound, fit_hints, hint_segments, hints_for, phone_rank,
+    pill_label, prompt_hints, prompt_label, row_text,
 };
 use super::styled::{Measure, Seg, content, fit_end, fit_start, width};
 
@@ -84,8 +84,8 @@ pub struct FooterState {
     pub sidebar_hidden: bool,
     /// The folder table has focus, so the footer's keys are the table's. Since v0.18.0.
     pub table: bool,
-    /// The reader shows a database, and whether on a table's schema page. Since v0.21.0.
-    pub database: Option<bool>,
+    /// The page of the database the focused reader shows. Since v0.21.0.
+    pub database: Option<DatabasePage>,
     /// A text selection exists: below 80 columns the hints lead with `Copy`, which does what `y` does.
     pub selection: bool,
     /// The page on screen, which names the compact bottom bar's segments (`ui/bars.rs`).
@@ -230,8 +230,13 @@ impl FooterState {
         let all_files = self.diff.as_ref().is_none_or(|d| d.all_files);
         let mut segments = bars::page_segments(self.page, self.mode == Mode::Diff, all_files, self.selection);
         // A database has nothing to search: its page offers the schema, and the way back from it.
-        if let (Page::Reader, Some(schema), false) = (self.page, self.database, self.selection) {
-            segments[1] = bars::Segment { label: if schema { "Tables" } else { "Schema" }.into(), key: "m" };
+        if let (Page::Reader, Some(page), false) = (self.page, self.database, self.selection) {
+            let label = match page {
+                DatabasePage::Schema { rows: true } => "Rows",
+                DatabasePage::Schema { rows: false } => "Tables",
+                _ => "Schema",
+            };
+            segments[1] = bars::Segment { label: label.into(), key: "m" };
         }
         // Its key is empty, so a tap on the count does nothing: `S` clears the marks from the keyboard.
         if self.marked > 0 && self.page == Page::Files {

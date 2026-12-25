@@ -1,0 +1,178 @@
+//! What acts on a database's page beside moving: the copies, the context menu, and the presses. Since v0.21.0.
+
+use std::time::Instant;
+
+use fmc::keys::{Action, Focus};
+use fmc::reader::database::{At, Cell, row_json};
+use fmc::text::{copied_summary, display_label};
+use opentui::prelude::*;
+
+use super::super::folder::DOUBLE_CLICK;
+use super::super::{Model, layout, write};
+use super::{Database, name_text, open, remember, shown_mut};
+use crate::services::database::{self, Answer};
+use crate::ui::footer::Message;
+use crate::ui::hints::DatabasePage;
+use crate::ui::tree::LIST_TOP;
+
+/// A value's text with the notice its copy takes.
+fn copied(cell: &Cell) -> Result<(String, String), String> {
+    cell.copied().map(|text| {
+        let notice = copied_summary(&text);
+        (text, notice)
+    })
+}
+
+/// A row's JSON with the notice its copy takes.
+fn copied_row(columns: &[String], cells: &[Cell]) -> Result<(String, String), String> {
+    row_json(columns, cells).map(|(json, blobs)| {
+        let notice = if blobs { "Copied the row as JSON; a blob is its size." } else { "Copied the row as JSON." };
+        (json, notice.to_string())
+    })
+}
+
+/// Reads the row under the cursor whole on a worker, for a copy of it or of one of its values.
+fn copy_whole(database: &Database, proxy: &AppProxy, column: Option<usize>) {
+    let Some(grid) = &database.grid else { return };
+    let (table, stop, at): (_, _, At) = (grid.table.clone(), grid.stop.0.clone(), grid.at_cursor());
+    database.ask(proxy, move |path| {
+        let gone = || "This row is gone. Press r to read again.".to_string();
+        let result = database::run(path, &stop, |database| match column {
+            Some(column) => database.value(&table, at, column)?.ok_or_else(gone).and_then(|cell| copied(&cell)),
+            None => {
+                let mut block = database.row(&table, at)?;
+                let cells = block.rows.pop().ok_or_else(gone)?;
+                copied_row(&block.columns, &cells)
+            }
+        });
+        Answer::Copy(result.map(|(text, _)| text))
+    });
+}
+
+/// `y`: the value under the cursor, or the table's name on a page with no values. A value the grid cut is read whole
+/// first. Since v0.21.0.
+pub(super) fn copy(m: &mut Model) {
+    let proxy = m.proxy.clone();
+    let name = name_text(m);
+    let Some(database) = shown_mut(m) else { return };
+    let result = match database.grid.as_ref().filter(|_| database.page.is_none()) {
+        None => name.map(|name| {
+            let notice = copied_summary(&name);
+            Ok((name, notice))
+        }),
+        Some(grid) if grid.row.is_some() => grid.field().map(copied),
+        Some(grid) => match grid.cell() {
+            Some(Cell::Text { cut: true, .. }) => return copy_whole(database, &proxy, Some(grid.column)),
+            cell => cell.map(copied),
+        },
+    };
+    m.database_copy = Some(result.unwrap_or_else(|| Err("The row is still being read.".into())));
+}
+
+/// `Y`: the row under the cursor as JSON. Since v0.21.0.
+pub(super) fn copy_row(m: &mut Model) {
+    let proxy = m.proxy.clone();
+    let Some(database) = shown_mut(m) else { return };
+    let Some(grid) = database.grid.as_ref().filter(|_| database.page.is_none()) else { return };
+    match grid.record() {
+        Some(cells) => m.database_copy = Some(copied_row(&grid.columns, cells)),
+        None => copy_whole(database, &proxy, None),
+    }
+}
+
+/// Puts what a key or a job asked to copy on the clipboard, and says so in the footer. `false` when there was nothing.
+/// Since v0.21.0.
+pub fn deliver(app: &App, m: &mut Model) -> bool {
+    let Some(copy) = m.database_copy.take() else { return false };
+    let (text, error) = match copy {
+        Ok((text, notice)) if app.copy_to_clipboard(&text) => (notice, false),
+        Ok(_) => (crate::app::scroll::COPY_FAILED.into(), true),
+        Err(reason) => (reason, true),
+    };
+    m.message = Some(Message { text: display_label(&text), error });
+    true
+}
+
+/// The cell the context menu opens at for `Space`: beside the cursor's line. Since v0.21.0.
+pub(super) fn anchor(m: &Model) -> (u16, u16) {
+    let line = m.shown.database().and_then(|database| match (&database.page, &database.grid) {
+        (Some(_), _) => None,
+        (None, Some(grid)) => grid.cursor_line(),
+        (None, None) => database.cursor.checked_sub(database.top).map(|line| line + 2),
+    });
+    let line = u16::try_from(line.unwrap_or(0)).unwrap_or(0);
+    (layout::width(m, m.columns) + 5, LIST_TOP + line)
+}
+
+/// The context menu of the page that shows, its rows the page's actions. Since v0.21.0.
+pub(super) fn open_menu(m: &mut Model, cell: (u16, u16)) {
+    let Some(page) = m.shown.database().map(Database::shown_page) else { return };
+    let schema = (Action::ToggleMarkdown, "Schema", "m");
+    let value = [(Action::Copy, "Copy value", "y"), (Action::CopyRow, "Copy row as JSON", "Y")];
+    let reload = (Action::Reload, "Read again", "r");
+    let rows: Vec<(Action, &str, &str)> = match page {
+        DatabasePage::Tables => {
+            vec![(Action::Toggle, "Open table", "Enter"), schema, (Action::Copy, "Copy name", "y"), reload]
+        }
+        DatabasePage::Grid => vec![(Action::Toggle, "Open row", "Enter"), value[0], value[1], schema, reload],
+        DatabasePage::Row => vec![
+            value[0],
+            value[1],
+            (Action::Jump(-1), "Previous row", "["),
+            (Action::Jump(1), "Next row", "]"),
+            schema,
+            reload,
+        ],
+        DatabasePage::Schema { .. } => {
+            vec![(Action::ToggleMarkdown, "Back", "m"), (Action::Copy, "Copy table name", "y"), reload]
+        }
+    };
+    let items: Vec<_> = rows
+        .iter()
+        .map(|&(action, label, hint)| fmc::overlay::Item {
+            label: label.into(),
+            enabled: true,
+            hint,
+            danger: false,
+            rule: matches!(action, Action::ToggleMarkdown | Action::Reload),
+        })
+        .collect();
+    write::show_items(m, cell, items, write::Task::Database(rows.iter().map(|&(action, ..)| action).collect()));
+}
+
+/// A press at column `x` of the pane and line `line` under its header: a row, a cell, or a field takes the cursor, and a
+/// second press on a table or a cell opens it, as `Enter` does. With `menu`, a right press, the menu opens there.
+/// Since v0.21.0.
+pub fn click(m: &mut Model, x: usize, line: usize, menu: Option<(u16, u16)>) {
+    m.focus = Focus::Reader;
+    let Some(database) = shown_mut(m) else { return };
+    let width = database.width;
+    let mut double = false;
+    if database.page.is_none() {
+        match &mut database.grid {
+            Some(grid) if grid.row.is_some() => grid.press_field(line),
+            Some(grid) => {
+                // The first two lines are the header and its rule.
+                if let Some(row) = line.checked_sub(2).and_then(|line| grid.row_at(line)) {
+                    let column = grid.column_at(x, width);
+                    double = grid.press(row, column);
+                }
+            }
+            None => {
+                let at = line.checked_sub(2).filter(|&line| line < database.viewport).map(|line| database.top + line);
+                if let Some(at) = at.filter(|&at| at < database.tables.len()) {
+                    double =
+                        database.last_click.is_some_and(|(last, when)| last == at && when.elapsed() <= DOUBLE_CLICK);
+                    database.last_click = (!double).then(|| (at, Instant::now()));
+                    database.cursor = at;
+                }
+            }
+        }
+    }
+    remember(m);
+    match menu {
+        Some(cell) => open_menu(m, cell),
+        None if double => open(m),
+        None => {}
+    }
+}

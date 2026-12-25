@@ -46,6 +46,27 @@ pub enum Answer {
         table: String,
         result: Result<Schema, String>,
     },
+    /// The rows a table's page asked for, `page` being that page. `true` when a held source has more rows.
+    Page {
+        page: u64,
+        read: PageRead,
+        result: Result<(Block, bool), String>,
+    },
+    /// The row count of the table of page `page`.
+    Total {
+        page: u64,
+        rows: Option<u64>,
+    },
+    /// The text a copy takes with its notice, or why there is none.
+    Copy(Result<(String, String), String>),
+}
+
+/// What a table's page reads: one block, one row for the row page, or a source held whole. Since v0.21.0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PageRead {
+    Block(u64),
+    Row(u64),
+    Held,
 }
 
 /// Runs `job` on a connection to the database at `path`, and returns its answer with the way it was opened. Setting
@@ -188,7 +209,7 @@ impl Database {
     /// The tables, then the views, each by name, with their column counts. SQLite's own tables and the tables behind a
     /// virtual table are left out. Since v0.21.0.
     pub fn tables(&self) -> Result<Vec<Table>, String> {
-        let sql = "SELECT name, type FROM pragma_table_list WHERE schema='main' AND type<>'shadow' \
+        let sql = "SELECT name, type, wr FROM pragma_table_list WHERE schema='main' AND type<>'shadow' \
                    AND name NOT LIKE 'sqlite!_%' ESCAPE '!' ORDER BY type='view', name";
         let mut tables = self.rows(sql, [], |row| {
             let kind = match row.get::<_, String>(1)?.as_str() {
@@ -196,16 +217,28 @@ impl Database {
                 "virtual" => Kind::Virtual,
                 _ => Kind::Table,
             };
-            Ok(Table { name: row.get(0)?, kind, columns: None })
+            let keyed = kind == Kind::Table && !row.get::<_, bool>(2)?;
+            Ok(Table { name: row.get(0)?, kind, columns: None, keyed })
         })?;
         // One query a table: a view SQLite cannot read would fail the whole list.
-        let count = "SELECT count(*) FROM pragma_table_xinfo(?1) WHERE hidden<>1";
-        let mut statement = self.connection.prepare(count).map_err(message)?;
         for table in &mut tables {
-            table.columns =
-                statement.query_row([&table.name], |row| row.get::<_, u32>(0)).ok().map(|count| count as usize);
+            match self.columns(&table.name) {
+                Ok((names, shown)) => {
+                    table.columns = Some(shown.len());
+                    table.keyed &= rules::rowid_alias(&names).is_some();
+                }
+                Err(_) => table.keyed = false,
+            }
         }
         Ok(tables)
+    }
+
+    /// Every column name of a table, and the names of those a `SELECT *` shows.
+    fn columns(&self, table: &str) -> Result<(Vec<String>, Vec<String>), String> {
+        let sql = "SELECT name, hidden FROM pragma_table_xinfo(?1)";
+        let all = self.rows(sql, [table], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)))?;
+        let names = all.iter().map(|(name, _)| name.clone()).collect();
+        Ok((names, all.into_iter().filter(|(_, hidden)| *hidden != 1).map(|(name, _)| name).collect()))
     }
 
     /// The columns, keys, indexes, and `CREATE` text of a table or a view. Since v0.21.0.
@@ -245,37 +278,52 @@ impl Database {
     /// A table's columns, and the name that reads its rowid when it has one: a view, a virtual table, and a table
     /// without a rowid have none.
     fn source(&self, table: &str) -> Result<(Vec<String>, Option<&'static str>), String> {
-        let sql = "SELECT name, hidden FROM pragma_table_xinfo(?1)";
-        let all = self.rows(sql, [table], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)))?;
-        if all.is_empty() {
+        let (names, shown) = self.columns(table)?;
+        if names.is_empty() {
             return Err(format!("no such table: {table}"));
         }
         let sql = "SELECT type='table' AND NOT wr FROM pragma_table_list WHERE schema='main' AND name=?1";
         let has_rowid = self.rows(sql, [table], |row| row.get::<_, bool>(0))?.contains(&true);
-        let names: Vec<String> = all.iter().map(|(name, _)| name.clone()).collect();
         let key = has_rowid.then(|| rules::rowid_alias(&names)).flatten();
-        Ok((all.into_iter().filter(|(_, hidden)| *hidden != 1).map(|(name, _)| name).collect(), key))
+        Ok((shown, key))
     }
 
     /// At most `limit` rows of a table, from `at`, in rowid order. Large values are cut and blobs are left unread. A
     /// source without a rowid takes `At::Offset` and `At::After(None)` only. Since v0.21.0.
-    // No page reads rows yet.
-    #[allow(dead_code)]
     pub fn block(&self, table: &str, at: At, limit: usize) -> Result<Block, String> {
         let (columns, key) = self.source(table)?;
-        self.read(table, columns, key, at, limit, false)
+        self.read(table, columns, key, at, limit, false, usize::MAX).map(|(block, _)| block)
+    }
+
+    /// The first rows of a source that cannot be paged, up to `HELD_ROWS` rows or `HELD_BYTES`, and whether it has
+    /// more. Since v0.21.0.
+    pub fn held(&self, table: &str) -> Result<(Block, bool), String> {
+        let (columns, key) = self.source(table)?;
+        // One row more than is held says whether there is more.
+        let (mut block, over) =
+            self.read(table, columns, key, At::After(None), rules::HELD_ROWS + 1, false, rules::HELD_BYTES)?;
+        let more = over || block.rows.len() > rules::HELD_ROWS;
+        block.rows.truncate(rules::HELD_ROWS);
+        block.rowids.truncate(rules::HELD_ROWS);
+        Ok((block, more))
+    }
+
+    /// The row at `at`, its values whole up to `VALUE_BYTES` each, as a block of one row or none. Since v0.21.0.
+    pub fn row(&self, table: &str, at: At) -> Result<Block, String> {
+        let (columns, key) = self.source(table)?;
+        self.read(table, columns, key, at, 1, true, usize::MAX).map(|(block, _)| block)
     }
 
     /// One value of one row, up to `VALUE_BYTES`, or `None` when the row is gone. Since v0.21.0.
-    // No page reads one value yet.
-    #[allow(dead_code)]
     pub fn value(&self, table: &str, at: At, column: usize) -> Result<Option<Cell>, String> {
         let (columns, key) = self.source(table)?;
         let column = columns.get(column).ok_or("The table has fewer columns now.")?.clone();
-        let mut block = self.read(table, vec![column], key, at, 1, true)?;
+        let (mut block, _) = self.read(table, vec![column], key, at, 1, true, usize::MAX)?;
         Ok(block.rows.pop().and_then(|mut row| row.pop()))
     }
 
+    /// The rows of a block query, until they weigh more than `budget`, and whether they did.
+    #[allow(clippy::too_many_arguments)]
     fn read(
         &self,
         table: &str,
@@ -284,29 +332,42 @@ impl Database {
         at: At,
         limit: usize,
         whole: bool,
-    ) -> Result<Block, String> {
+        budget: usize,
+    ) -> Result<(Block, bool), String> {
         let (sql, value) =
             rules::block_sql(table, &columns, key, at, whole).ok_or("The table has no rowid to page by.")?;
         let params = [Some(i64::try_from(limit).unwrap_or(i64::MAX)), value].into_iter().flatten();
         let most = if whole { rules::VALUE_BYTES } else { rules::BLOCK_VALUE_BYTES };
         let first = usize::from(key.is_some());
         let step = if rules::marked(columns.len()) { 2 } else { 1 };
-        let mut rows = self.rows(&sql, params_from_iter(params), |row| {
-            let rowid = if key.is_some() { row.get::<_, i64>(0)? } else { 0 };
+        let mut statement = self.connection.prepare(&sql).map_err(message)?;
+        let mut found = statement.query(params_from_iter(params)).map_err(message)?;
+        let (mut rowids, mut rows) = (Vec::new(), Vec::new());
+        let (mut weight, mut over) = (0, false);
+        while let Some(row) = found.next().map_err(message)? {
+            if key.is_some() {
+                rowids.push(row.get::<_, i64>(0).map_err(message)?);
+            }
             let cells = (0..columns.len())
                 .map(|column| {
                     let at = first + step * column;
                     let mark = if step == 2 { row.get_ref(at + 1)? } else { ValueRef::Null };
                     Ok(cell(row.get_ref(at)?, mark, most))
                 })
-                .collect::<rusqlite::Result<Vec<Cell>>>()?;
-            Ok((rowid, cells))
-        })?;
+                .collect::<rusqlite::Result<Vec<Cell>>>()
+                .map_err(message)?;
+            weight += cells.iter().map(Cell::weight).sum::<usize>();
+            rows.push(cells);
+            if weight > budget {
+                over = true;
+                break;
+            }
+        }
         if matches!(at, At::Before(_)) {
+            rowids.reverse();
             rows.reverse();
         }
-        let (rowids, rows): (Vec<i64>, Vec<Vec<Cell>>) = rows.into_iter().unzip();
-        Ok(Block { columns, rowids: if key.is_some() { rowids } else { Vec::new() }, rows })
+        Ok((Block { columns, rowids, rows }, over))
     }
 }
 

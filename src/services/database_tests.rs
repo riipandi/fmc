@@ -107,6 +107,8 @@ fn read_all(path: &Path) -> Result<(u64, OpenMode), String> {
             database.block("spells", at, 256)?;
         }
         database.value("spells", At::Row(1), 1)?;
+        database.row("spells", At::Row(1))?;
+        database.held("spells")?;
         database.count("spells")
     })
 }
@@ -422,4 +424,51 @@ fn counts_come_one_at_a_time_and_stop_at_the_limit_or_the_flag() {
     assert_eq!(counted(&flag(), Duration::from_secs(60)), [(0, Some(100_000)), (1, None)]);
     assert_eq!(counted(&flag(), Duration::ZERO), [(0, None), (1, None)], "past the limit there is no count");
     assert_eq!(counted(&Arc::new(AtomicBool::new(true)), Duration::from_secs(60)), [], "a stopped job reports nothing");
+}
+
+#[test]
+fn a_source_with_no_rowid_is_held_up_to_its_cap() {
+    let (_folder, path) = folder();
+    let columns: Vec<String> = (0..200).map(|i| format!("c{i}")).collect();
+    create(
+        &path,
+        &format!(
+            "CREATE TABLE owls(name TEXT PRIMARY KEY) WITHOUT ROWID;
+             WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<10001)
+             INSERT INTO owls SELECT printf('Hedwig %05d', i) FROM n;
+             CREATE VIEW post AS SELECT name FROM owls LIMIT 3;
+             CREATE TABLE hidden(rowid, _rowid_, oid); INSERT INTO hidden VALUES (1,2,3);
+             CREATE TABLE shadowed(rowid, _rowid_);
+             CREATE VIRTUAL TABLE search USING fts5(body);
+             CREATE TABLE wide({}); INSERT INTO wide(c199) VALUES ('Fawkes');",
+            columns.join(",")
+        ),
+    );
+    run(&path, &flag(), |database| {
+        let keyed: Vec<(String, bool)> = database.tables()?.into_iter().map(|t| (t.name, t.keyed)).collect();
+        let keyed: Vec<(&str, bool)> = keyed.iter().map(|(name, keyed)| (name.as_str(), *keyed)).collect();
+        let expected = [
+            ("hidden", false),
+            ("owls", false),
+            ("search", false),
+            ("shadowed", true),
+            ("wide", true),
+            ("post", false),
+        ];
+        assert_eq!(keyed, expected);
+        let (owls, more) = database.held("owls")?;
+        assert!(more && owls.rows.len() == rules::HELD_ROWS && owls.rowids.is_empty());
+        let (post, more) = database.held("post")?;
+        assert_eq!((post.rows.len(), more), (3, false));
+        let (hidden, _) = database.held("hidden")?;
+        assert_eq!(hidden.rows[0], [Cell::Integer(1), Cell::Integer(2), Cell::Integer(3)]);
+        assert_eq!(database.row("hidden", At::Offset(0))?.rows, hidden.rows);
+        let wide = database.block("wide", At::After(None), 1)?;
+        assert_eq!((wide.columns.len(), wide.rows[0].len()), (200, 200));
+        assert_eq!(wide.rows[0][199], Cell::text(b"Fawkes", None, 99));
+        assert_eq!(database.row("post", At::Offset(2))?.rows.len(), 1);
+        assert!(database.row("post", At::Offset(3))?.rows.is_empty());
+        Ok(())
+    })
+    .unwrap();
 }

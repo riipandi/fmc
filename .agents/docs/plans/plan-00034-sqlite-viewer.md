@@ -1,7 +1,7 @@
 ---
 status: in-progress
 created: 2026-12-25T07:08:23+07:00
-updated: 2026-12-25T07:47:25+07:00
+updated: 2026-12-25T09:30:00+07:00
 phases:
     - id: 1
       title: The read-only database service
@@ -13,8 +13,8 @@ phases:
       note: "Only the keys whose pages exist are bound: Enter, Space, the grid keys, and the filter come with their phases. In the compact tier the bottom bar's Search becomes Schema or Tables, and a schema page drops the quiet badges."
     - id: 3
       title: The grid and the row page
-      status: pending
-      note: —
+      status: done
+      note: "painter's review is the coordinator's, on captures of the live run. The position line is the grid's last line inside the pane, so it shows at every width. G before the table's count is in waits for it."
     - id: 4
       title: Filter and sort
       status: pending
@@ -117,6 +117,8 @@ D1 to D12 are accepted, and O1 to O3 are answered as recommended (owner, 2026-12
   | WAL, `-wal` with content, no `-shm` | `immutable=1`, and a `WAL not read` pill |
   | Hot journal, locked, or damaged | No data: a notice with SQLite's reason, and `r` tries again |
 
+  **Amendment, 2026-12-25 (awaiting the owner's confirmation).** The table has no row for a `-wal` with content beside a rollback database. Such a log is a leftover: `mode=ro` read it in place of the database and created `-shm`. It takes `immutable=1` and the `WAL not read` pill, as built in phase 1.
+
   When an open or a read fails because the sidecar files changed in between, the job classifies once more, then reports the error. The path is percent-encoded byte by byte, because the open is by URI. Cost: a database with a leftover WAL and no `-shm` shows its last checkpoint, and says so. Rejected: `mode=ro` for all — it leaves `-shm` and `-wal` beside the file. Rejected: `immutable=1` for all — it misses a live writer's rows. Rejected: copying the database first — slow and large.
 
 - **D4: a read-only connection is not trusted to be read-only.** `VACUUM INTO` writes a file on one (spike, section 4). Each connection turns on `DEFENSIVE`, turns off `TRUSTED_SCHEMA`, sets `temp_store=MEMORY` so a sort leaves no temporary file, limits a value and a statement's length, and then installs an authorizer that allows only `Select`, `Read`, `Function` (except `load_extension`), `Recursive`, and a named list of schema pragmas. Cost: a query with another pragma is refused with a message.
@@ -142,6 +144,8 @@ D1 to D12 are accepted, and O1 to O3 are answered as recommended (owner, 2026-12
 - In rollback-journal mode a read holds a shared lock, so a long count, sort, or query can delay another program's commit. Jobs are short, cancelled on leaving, and never idle on a lock; the limit goes in `docs/usage.md`.
 - With `immutable=1`, a program that starts writing during a job can make that one read wrong or fail. The file event that follows reads again.
 - Locks on a network share were not tested.
+- One rare race leaves a file behind: the writing program closes, and removes its `-wal` and `-shm`, after fmc has seen them and before fmc opens the database. SQLite then creates an empty `-wal`. fmc opens the database again and reads it; the empty file holds no data.
+- An `rtree` virtual table cannot be read, since D4's authorizer refuses the writes its module prepares. The other tables of the file read as usual.
 
 #### Owner questions, all answered yes (owner, 2026-12-25)
 

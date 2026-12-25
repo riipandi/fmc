@@ -1,6 +1,6 @@
 # Architecture: Database
 
-updated: 2026-12-25T07:27:22+07:00
+updated: 2026-12-25T09:30:00+07:00
 
 The SQLite viewer. The record format and the list of every record: `../architecture.md`. Measurements: `../research/sqlite-viewer-spike.md`.
 
@@ -33,7 +33,7 @@ Consequences:
 
 - (positive) The folder keeps its names and bytes in every tested state, with a live writer's rows read.
 - (negative) A database with a log and no `-shm` shows its last checkpoint.
-- (negative) A writer that closes between the look at the sidecar files and the open makes `readonly_shm=1` fail, and SQLite leaves an empty `-wal` behind. The job then runs again as `immutable=1`. An empty log changes no data.
+- (negative) One rare race leaves a file behind. fmc sees a `-wal` with content and a `-shm`, then the writing program closes and removes both before fmc opens the database. SQLite then creates an empty `-wal`. fmc notices that the files changed, opens the database again as `immutable=1`, and reads it. The empty file holds no data, and the next program that opens the database uses or removes it.
 
 Alternatives considered:
 
@@ -77,16 +77,49 @@ Alternatives considered:
 
 Context: a sorted `OFFSET` page took 27.7 s on five million rows, and a page after a known rowid 0.4 ms (research, section 5).
 
-Decision: a block next to a known one starts from its rowid, the last block is read in descending order, and only a far jump uses `OFFSET`. The rowid is read as `rowid`, `_rowid_`, or `oid`, whichever no column hides; a view, a virtual table, a `WITHOUT ROWID` table, and a table that hides all three are read by position. A block reads a value whole up to 1 KiB, else its first 256 characters, type, and size, and never reads a blob (plan-00034, D6 and D9).
+Decision: a block next to a known one starts from its rowid, the last block is read in descending order, and only a far jump uses `OFFSET`. The grid keeps 16 blocks and 64 MiB at most, dropping the oldest ones off screen (`reader::database::Cache`). A page has one read in flight, and the next one is for the place that shows when it ends. The rowid is read as `rowid`, `_rowid_`, or `oid`, whichever no column hides; a view, a virtual table, a `WITHOUT ROWID` table, and a table that hides all three are read by position. A block reads a value whole up to 1 KiB, else its first 256 characters, type, and size, and never reads a blob (plan-00034, D6 and D9).
 
 Consequences:
 
 - (positive) A page costs the same at any depth, and a large value costs nothing until asked for.
+- (positive) A held key or a dragged bar never queues a worker a step.
 - (negative) A far jump counts the rows before it (171 ms at row 4,900,000).
+- (negative) `G` before the table's count is in waits for it (141 ms on five million rows, warm).
+- (negative) The blocks on screen are kept even when they alone pass 64 MiB, which a table of hundreds of columns of long text can do.
 
 Alternatives considered:
 
 - `LIMIT … OFFSET` for each page — rejected: slower with depth, and rows shift when the table changes.
+
+## Decision: a source that cannot be paged is held, up to 10,000 rows
+
+Context: a view, a virtual table, a `WITHOUT ROWID` table, and a table whose columns hide every rowid name have no key to page by, and a view can be any query.
+
+Decision: such a source is read once, at most 10,000 rows or 64 MiB (`Database::held`), and the page pages through what is held. A `first 10,000 rows` pill shows when there are more. The list of tables says which tables are paged (`Table::keyed`).
+
+Consequences:
+
+- (positive) Every source opens in the same grid and row page.
+- (negative) The rows past the cap cannot be browsed; filter and sort will run over the source.
+
+Alternatives considered:
+
+- `OFFSET` pages over a view — rejected: each page runs the view again, and its order is not promised.
+
+## Decision: a value past 1 MiB is shown in part and never copied in part
+
+Context: a value can hold 64 MiB, and a copy that looks whole but is not misleads.
+
+Decision: the grid reads a value whole up to 1 KiB, and the row page, `y`, and `Y` up to 1 MiB. The row page says how much of a longer value it shows. A copy of it is refused with its size, and a blob is never read: a row's JSON names its size (`{"blob_bytes": n}`) (plan-00034, D9).
+
+Consequences:
+
+- (positive) A copied value or row is the stored one.
+- (negative) A value past 1 MiB cannot be taken out through fmc.
+
+Alternatives considered:
+
+- Copying the first 1 MiB with a note — rejected: the note is lost where the text is pasted.
 
 ## Decision: a database is found by its first bytes, not by its name
 
@@ -107,7 +140,7 @@ Alternatives considered:
 
 Context: 80 columns leave no room for a third pane, and a phone shows one.
 
-Decision: the list of tables and a table's schema are pages of one shown file (`app/database.rs`, `Shown::Database`), with a breadcrumb in the header. Backspace and `‹` go up one page, and from the list back to the file list. The cursor's table is kept per database for the session (plan-00034, D11).
+Decision: the list of tables, a table's grid, one row, and a table's schema are pages of one shown file (`app/database.rs`, `Shown::Database`), with a breadcrumb in the header. Backspace and `‹` go up one page, and from the list back to the file list. The cursor's table, and the cell in each table opened, are kept per database for the session (plan-00034, D11).
 
 Consequences:
 
@@ -123,7 +156,7 @@ Alternatives considered:
 
 Context: a count reads a whole table, and a preview passes over many files.
 
-Decision: a preview lists the tables and counts nothing. When the reader takes the focus, one worker counts the tables in order, each on its own connection and for at most 2 s, and stops when the focus or the file is left. A view is never counted, since a view can be any query (plan-00034, D10).
+Decision: a preview lists the tables and counts nothing. When the reader takes the focus on the list, one worker counts the tables in order, each on its own connection and for at most 2 s, and stops when the list, the focus, or the file is left. A view is never counted, since a view can be any query. An open table is counted with no time limit, and the count stops when its page is left (plan-00034, D10).
 
 Consequences:
 

@@ -159,6 +159,11 @@ pub fn run(
                 settings::event(cx.app(), &mut m, &mut u, event);
                 paint(cx.app(), &mut m, &mut u);
             }
+            // A database's copy is read on a worker, and reaches the clipboard here.
+            if database::deliver(cx.app(), &mut model.borrow_mut()) {
+                clear_message_later(cx.app(), &mut model.borrow_mut(), &model, &ui);
+                paint(cx.app(), &mut model.borrow_mut(), &mut ui.borrow_mut());
+            }
             // A failed launch stays in the footer, so the reason can be read; a launch that worked clears like a copy does.
             if matches!(event, Event::Launched { result: Ok(()), .. }) {
                 clear_message_later(cx.app(), &mut model.borrow_mut(), &model, &ui);
@@ -311,8 +316,8 @@ fn paint(app: &App, m: &mut Model, ui: &mut Ui) {
         (None, None) if m.compact() && m.shown.folder().is_some() => Vec::new(),
         (None, None) => {
             let mut badges = reader::badges(&m.shown, m.wrap, m.settings.values.max_text_size);
-            // A compact schema page keeps the columns for its breadcrumb; a warning pill stays.
-            if m.compact() && m.shown.database().is_some_and(database::Database::on_schema) {
+            // A compact page under the list keeps the columns for its breadcrumb; a warning pill stays.
+            if m.compact() && m.shown.database().is_some_and(|database| database.trail().is_some()) {
                 badges.retain(|badge| badge.kind == BadgeKind::Pill);
             }
             badges
@@ -518,7 +523,7 @@ fn paint(app: &App, m: &mut Model, ui: &mut Ui) {
         selection: app.selected_text().is_some(),
         sidebar_hidden: !layout::shown(m, columns),
         table: m.table_focus(),
-        database: m.shown.database().filter(|_| m.focus == Focus::Reader).map(|database| database.on_schema()),
+        database: m.shown.database().filter(|_| m.focus == Focus::Reader).map(database::Database::shown_page),
         page: m.pages.top(),
         editing,
         // The marks are the tree's: the finder and the changes screen show none.

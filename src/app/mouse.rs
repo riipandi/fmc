@@ -222,18 +222,21 @@ pub fn wire_mouse(model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) {
             paint(cx.app(), &mut m, &mut ui.borrow_mut());
         }
     });
-    // The database view is no scroll box either: the wheel moves its rows.
+    // The database view is no scroll box either: the wheel moves its rows. A press selects, and a second one opens.
     let database_view = ui.borrow().database.widget();
     database_view.on_mouse({
-        let (model, ui) = (model.clone(), ui.clone());
+        let (model, ui, view) = (model.clone(), ui.clone(), database_view.clone());
         move |cx, event| {
-            let rows = match event.kind {
-                MouseEventKind::ScrollUp => -1,
-                MouseEventKind::ScrollDown => 1,
-                _ => return,
-            };
             let mut m = model.borrow_mut();
-            database::scroll(&mut m, rows);
+            let x = usize::from(event.x.saturating_sub(view.rect().screen_x.max(0.0) as u16));
+            let line = usize::from(event.y.saturating_sub(LIST_TOP));
+            match event.kind {
+                MouseEventKind::ScrollUp => database::scroll(&mut m, -1),
+                MouseEventKind::ScrollDown => database::scroll(&mut m, 1),
+                MouseEventKind::Down(MouseButton::Left) => database::click(&mut m, x, line, None),
+                MouseEventKind::Down(MouseButton::Right) => database::click(&mut m, x, line, Some((event.x, event.y))),
+                _ => return,
+            }
             paint(cx.app(), &mut m, &mut ui.borrow_mut());
         }
     });
