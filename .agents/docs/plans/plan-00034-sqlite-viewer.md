@@ -1,0 +1,237 @@
+---
+status: in-progress
+created: 2026-12-25T07:08:23+07:00
+updated: 2026-12-25T07:16:56+07:00
+phases:
+    - id: 1
+      title: The read-only database service
+      status: pending
+      note: —
+    - id: 2
+      title: Overview, schema, and the database keys
+      status: pending
+      note: —
+    - id: 3
+      title: The grid and the row page
+      status: pending
+      note: —
+    - id: 4
+      title: Filter and sort
+      status: pending
+      note: —
+    - id: 5
+      title: File events
+      status: pending
+      note: —
+    - id: 6
+      title: The SQL page
+      status: pending
+      note: O3 approved
+    - id: 7
+      title: Docs sync, ledger close, handover
+      status: pending
+      note: —
+    - id: 8
+      title: Final validation
+      status: pending
+      note: —
+---
+
+## Open SQLite databases in the reader: tables, rows, and one query, without writing a byte
+
+### Objective
+
+The owner opened the SQLite half of RI-5 (`roadmap-00002-database-viewer.md`) on 2026-12-25 and asked for the best developer and user experience. After this plan, a SQLite file opens in the reader pane as a list of its tables, then as a grid that stays quick on millions of rows, with a page for one row, the schema, a filter, a sort, and a read-only query. fmc never changes the database and never leaves a file beside it.
+
+Ships in 0.21.0: every new item ends its doc comment with `Since v0.21.0.`.
+
+### Current state (verified in the tree, 2026-12-25)
+
+- **A database shows the binary notice.** `src/services/fs.rs:118` `read` decodes the capped bytes, and a NUL gives `Refusal::Binary` (`src/reader/document.rs:65-68`), so the reader shows size, `o`, `X`, and `t` (`src/app/reader.rs:249` `show_binary`).
+- **The open result and the shown state are two enums.** `Opened` (`src/services/fs.rs:24`) is matched in `src/app/tree.rs:282-287` and `src/app/preview.rs`; `Shown` (`src/app/reader.rs:24`) holds what the pane draws.
+- **Two views already draw their own rows.** The hex view keeps a block cache and a `Stop` flag that cancels its search when dropped (`src/app/hex.rs:23,272`); the folder table has columns, a details block, a filter line, and a context menu (`src/app/folder.rs`, `src/ui/folder.rs:319`).
+- **Workers answer with events.** `services::spawn` and `services::stream` (`src/services/mod.rs:223,234`) send an `Event`; an answer for an older request is dropped by its counter.
+- **File events re-read a text document only.** `src/app/watch.rs:105` `changed` compares paths with `poll::open_document` (`src/app/poll.rs:97`).
+- **A defect: `keymap.json` cannot name `table`.** `Context::from_name` (`src/keys/bindings.rs:42-45`) leaves `Table` out of its list, so a user binding for the folder table is rejected. Phase 2 fixes it, since it adds a context to the same list.
+- **SQL highlighting exists.** The `sql` grammar is registered (`src/ui/syntax/mod.rs:100`), and `src/ui/editor.rs` is a multi-line editor whose `Ctrl+s` accepts.
+- **Research.** `research/sqlite-viewer-spike.md` holds the measurements this plan cites; `research/sqltui-study.md` section 11 holds the feature reference (ideas only, GPL-3.0).
+
+### What the user sees
+
+The overview, on Enter or as a preview. The counts arrive one by one:
+
+```text
+│ library.db                                  SQLite · read-only │
+│────────────────────────────────────────────────────────────────│
+│  Name                 Kind     Columns        Rows             │
+│▎ books                table          6   5,000,000             │
+│  loans                table          4      12,408             │
+│  search               virtual        2           …             │
+│  overdue              view           3           –             │
+│                                                                │
+│  4 tables and views · 892 MB        Enter rows   m schema      │
+```
+
+The grid. The header stays, the cell under the cursor is marked, and the details line shows its whole type and size:
+
+```text
+│ library.db › books                          SQLite · read-only │
+│────────────────────────────────────────────────────────────────│
+│       # │ id  │ title                   │ house      │  score   │
+│     119 │ 119 │ Advanced Potion-Making  │ Slytherin  │    9.5   │
+│ ▎   120 │ 120 │ Magical Theory          │ Ravenclaw  │ [  8.0 ] │
+│     121 │ 121 │ Hogwarts: A History     │ NULL       │    7.25  │
+│────────────────────────────────────────────────────────────────│
+│ score  REAL  8 bytes   8.0                                     │
+│ row 120 of 5,000,000                f filter   , sort   Q SQL  │
+```
+
+One row, on Enter. This is the answer for wide tables and for a phone, where a grid shows two columns:
+
+```text
+│ library.db › books › 120                    SQLite · read-only │
+│────────────────────────────────────────────────────────────────│
+│ id      INTEGER   120                                          │
+│▎title   TEXT      Magical Theory                               │
+│ house   TEXT      Ravenclaw                                    │
+│ cover   BLOB      <blob 1.2 MB>                                │
+│                                                                │
+│ [ ] previous, next row      y copy value      Y copy as JSON   │
+```
+
+### Decisions
+
+D1 to D12 are accepted, and O1 to O3 are answered as recommended (owner, 2026-12-25: run every phase in order).
+
+- **D1: `rusqlite` =0.44.0, `default-features = false`, with `bundled`, `hooks`, and `limits`.** SQLite itself reads the file, so every valid file opens, on every machine. Cost: about 1.9 MB on an 83 MiB binary, a C compile of about 20 s on a clean build, and seven new packages at most. Rejected: `turso` — a pre-1.0 rewrite. Rejected: `sqlx` — async, and heavy for local reads. Rejected: the `sqlite3` command — missing on some machines, and its output has to be parsed.
+
+- **D2: a database is found by its content.** The first 16 bytes are `SQLite format 3\0`, whatever the extension, so `.db`, `.sqlite`, `.gpkg`, and a file without an extension all open. An empty or encrypted file keeps today's result. `X` and `t` still open the bytes. Rejected: an extension list — `.db` is used by other formats, and many databases have other names.
+
+- **D3: the way to open is chosen for each job, from the header and the sidecar files.** This is the rule that keeps the folder untouched (spike, section 3):
+
+  | State | Open with |
+  | --- | --- |
+  | Rollback journal (header bytes 18 and 19 are not 2) | `mode=ro` |
+  | WAL, `-wal` missing or empty | `immutable=1` |
+  | WAL, `-wal` and `-shm` present | `mode=ro&readonly_shm=1` |
+  | WAL, `-wal` with content, no `-shm` | `immutable=1`, and a `WAL not read` pill |
+  | Hot journal, locked, or damaged | No data: a notice with SQLite's reason, and `r` tries again |
+
+  When an open or a read fails because the sidecar files changed in between, the job classifies once more, then reports the error. The path is percent-encoded byte by byte, because the open is by URI. Cost: a database with a leftover WAL and no `-shm` shows its last checkpoint, and says so. Rejected: `mode=ro` for all — it leaves `-shm` and `-wal` beside the file. Rejected: `immutable=1` for all — it misses a live writer's rows. Rejected: copying the database first — slow and large.
+
+- **D4: a read-only connection is not trusted to be read-only.** `VACUUM INTO` writes a file on one (spike, section 4). Each connection turns on `DEFENSIVE`, turns off `TRUSTED_SCHEMA`, sets `temp_store=MEMORY` so a sort leaves no temporary file, limits a value and a statement's length, and then installs an authorizer that allows only `Select`, `Read`, `Function` (except `load_extension`), `Recursive`, and a named list of schema pragmas. Cost: a query with another pragma is refused with a message.
+
+- **D5: one short connection per worker job.** Opening costs about 0.1 ms, so nothing is held between jobs: no lock stays on the user's database, and no thread waits. Each job carries a generation and a `Stop` flag that a progress handler reads, so leaving a page cancels its work. Rejected: one connection for the open file, as the study suggests — in WAL mode an open snapshot blocks checkpoints, and it would need a thread that owns it.
+
+- **D6: rows are read in blocks of 256, by key.** A block next to a known one starts after its last rowid; the end is read in descending order; only a far jump (`120G`, a drag of the scrollbar) uses `OFFSET`, which took 171 ms at row 4,900,000. The cache keeps 16 blocks. While a block is on its way the grid keeps its place and draws dim dots; keys never wait. Rejected: `LIMIT … OFFSET` for each page — slower with depth, and rows shift when the table changes.
+
+- **D7: a sort or a filter first builds a list of rowids, then reads rows by rowid.** On five million rows the list took 1.2 to 4.3 s once, and each page then 1 to 2 ms, where a sorted `OFFSET` took 27.7 s for one page. The first hits of a filter show while the list grows. The list stops at 1,000,000 rows (8 MB, and a 56 MB peak while sorting), and the footer says `first 1,000,000`. Rejected: sorting only the rows on screen — it looks like a sorted table and is not one.
+
+- **D8: a source without a usable rowid is held in memory, up to 10,000 rows or 64 MiB.** This covers views, `WITHOUT ROWID` tables, virtual tables, tables whose columns hide all three rowid names, and query results. A pill says `first 10,000 rows`. Filter and sort run in SQL over the source, so they cover all rows and hold the first 10,000 of the answer.
+
+- **D9: a large value costs nothing until it is asked for.** The grid reads a value whole only up to 1 KiB, else its first characters, its type, and its size. The row page and `y` read up to 1 MiB; past that, the page says how much it shows, and `y` refuses with the size rather than copying a cut value. Text goes through `display_text` (`src/text.rs:6`), so a stored escape sequence cannot reach the terminal.
+
+- **D10: counting is lazy.** A preview of a database lists the tables and counts nothing. When the reader takes the focus, one worker counts the tables in order, at most 2 s each; a table past that shows `–`. Views are never counted, since a view can be any query. Opening a table counts it without that limit, cancelled on leaving, and until then the footer says `row 120`.
+
+- **D11: the pages live in the reader pane.** Overview, grid, row, schema, and SQL are pages of one shown file, with a breadcrumb in the header; the tree stays where it is, and one pane works on a phone. Backspace goes up one page, and so does `‹` in the compact tier; from the overview it goes back to the list. The table, the cell, the filter, and the sort of each database are kept for the session. Rejected: a table list as a third pane — no room at 80 columns. Rejected: tables as rows of the file tree — the tree's file operations would then apply to rows that are not files.
+
+- **D12: a changed database refreshes in place.** An event for the file or its `-wal` re-reads the visible blocks and keeps the cursor on its rowid; `-shm` and `-journal` are ignored. One refresh runs at a time and at most one waits. The count is repeated at most every 5 s. A built sort or filter list is not rebuilt: a `changed` pill shows, and `r` rebuilds it. Rejected: rebuilding on each event — a busy writer would keep a core at work.
+
+#### Limits the plan accepts
+
+- In rollback-journal mode a read holds a shared lock, so a long count, sort, or query can delay another program's commit. Jobs are short, cancelled on leaving, and never idle on a lock; the limit goes in `docs/usage.md`.
+- With `immutable=1`, a program that starts writing during a job can make that one read wrong or fail. The file event that follows reads again.
+- Locks on a network share were not tested.
+
+#### Owner questions, all answered yes (owner, 2026-12-25)
+
+- **O1: approve `rusqlite` =0.44.0 (D1)?** Recommended: yes. Without it there is no viewer.
+- **O2: approve the `database` context and its keys (below)?** Recommended: yes. Users learn them, so a later change is expensive.
+- **O3: include the SQL page (phase 6)?** Recommended: yes. It answers what a filter cannot (joins, groups), and it is a phase of its own, so leaving it out changes nothing else.
+
+### Keys
+
+The context `database` is tried before the reader's keys, as `table` is. New actions are named in `keymap.json` style.
+
+| Key | Page | Does | Action |
+| --- | --- | --- | --- |
+| `j` `k` `J` `K` `g` `G` `120G`, page and half-page keys | All | Move, as in the folder table | existing |
+| `h` `l` `←` `→` | Grid | One column left or right | `column_previous`, `column_next` |
+| `H` `L` | Grid | Five columns | `column_previous_five`, `column_next_five` |
+| `Enter` | Overview, grid | Open the table, then the row | `toggle` |
+| `Backspace` `-` | All | Up one page | `database_back` |
+| `[` `]` | Row | Previous and next row | `jump_previous`, `jump_next` |
+| `f` `/` | Overview, grid | Filter: a name in the overview, any column in the grid; `Esc` clears it | `filter_table` |
+| `, s` `, S` | Grid | Sort by this column, up or down | `sort_column`, `sort_column_desc` |
+| `, n` | Grid | Back to the table's own order | `sort_none` |
+| `y` | All | Copy the value, or the name in the overview | `copy` |
+| `Y` | Grid, row | Copy the row as JSON | `copy_row` |
+| `m` | All | Schema: columns, keys, indexes, and the `CREATE` text; `m` again returns | `toggle_markdown` |
+| `r` | All | Read again | `reload` |
+| `Q` | All | The SQL page | `open_query` |
+| `Space` | All | The context menu with the actions of the page | `context_menu` |
+
+`o`, `e`, `E`, `O`, `X`, `t`, `q`, `Tab`, and `Esc` keep what they do. In the grid a click selects a cell, a second click opens the row, a click on a header sorts, and a drag of the scrollbar jumps. The footer and `?` list the keys of the page that shows.
+
+A JSON row keeps numbers as numbers and `NULL` as `null`; a blob becomes `{"blob_bytes": 1234}`, and the copy's notice says so.
+
+### Shape and enforcement points
+
+| What | Where | The record |
+| --- | --- | --- |
+| Pure rules: header test, open mode from the sidecar state, identifier quoting, page and filter SQL, cell formatting, column widths, row as JSON | `src/reader/database.rs`, `src/reader/database_tests.rs` | No I/O and no `rusqlite` type |
+| Connection, guards, jobs | `src/services/database.rs`, `src/services/database_tests.rs` | The only module that names `rusqlite` |
+| State, pages, keys, refresh | `src/app/database.rs`, `src/app/database_tests.rs` | One `Event::Database { path, generation, answer }` |
+| Drawing | `src/ui/database.rs`, `src/ui/database_tests.rs` | Only visible rows are painted |
+| No write and no sidecar file | `rules.md`, "Writes" | D3 and D4: a change to the open rule needs the folder test |
+| The approved crate | `rules.md`, "Dependencies" | O1 |
+| Traps: rowid aliases, `VACUUM INTO`, `readonly_shm`, URI encoding | `rust.md` | One bullet each |
+| The reasoning | `architecture/database.md`, titles in `architecture.md` | D1, D3 to D8, D11, D12 |
+| A live-run database | `scripts/demo-database.sh` | Hogwarts and Langdon data; one million rows on request |
+
+Test databases are built in temporary folders by `rusqlite`; none is committed.
+
+### Execution rules
+
+- **Atomic commit per phase** is authorized by the owner's go-ahead for that phase, with the message named there. The last phase's go-ahead covers the closing commit. Nothing is pushed unless asked.
+- **The owner's go-ahead covers all phases, in order** (2026-12-25). An executor stops only for a choice this plan does not settle.
+- **The dependency upgrade lands first** (branch `chore/update-dependencies`), so `Cargo.lock` is resolved once.
+- **No other dependency, no settings key, and no write** is added by this plan.
+- **Each phase updates the docs of what it adds** in the same commit; phase 7 is the sweep.
+- **Per-phase validation runs before each commit.** A phase that draws or takes keys also gets a live run in a Rex tab with a scratch `XDG_CONFIG_HOME`.
+- **`security-review` runs on phases 1 and 6**, since they read untrusted files and run a user's text as SQL. `painter` reviews phase 3 on screenshots at 40, 80, and 140 columns.
+
+### Phases
+
+1. **The read-only database service** — the dependency, `src/reader/database.rs`, and `src/services/database.rs`: header test, open rule (D3), guards (D4), schema, blocks by key, far jump, end, count, value read, cancel. Validation: `cargo test database`; for each state in D3 a test compares the folder's names, sizes, and bytes before and after, with the WAL writer in a separate process; `VACUUM INTO`, `ATTACH`, `load_extension`, and a write are each refused; `cargo deny check`; the Linux type check from `AGENTS.md`; the release binary's size before and after, recorded here. Undo: remove the two modules and the dependency; nothing calls them yet. _Commit: `feat(database): read SQLite files without writing beside them`._
+2. **Overview, schema, and the database keys** — `Opened::Database`, `Shown::Database`, both callers in `tree.rs` and `preview.rs`, the overview with lazy counts, the schema page, the `database` context, and `Context::from_name` for `database` and `table`. Validation: `cargo test database keys`; a test that every `Context` survives `from_name(name())`; a test that a preview sends no count job and that leaving cancels one; a live run at 80x24 and 40x24. _Commit: `feat(database): list a database's tables and show their schema`._
+3. **The grid and the row page** — cells, cursor, sticky header, column widths from the first block (4 to 40 columns), details, row page, copy, mouse, and context menu. Validation: `cargo test database`; tests for `NULL`, blob, multi-line text, wide characters, an escape sequence in a value, an empty table, a table with 200 columns, and a table whose columns hide the rowid; a live run on five million rows in which `G`, `g`, and `2500000G` land on the right row; `painter`'s review. _Commit: `feat(database): browse rows in a grid and one row on its own page`._
+4. **Filter and sort** — the rowid list, its streaming, its cap, and the held sources of D8. Validation: `cargo test database`; `%`, `_`, `\`, and `'` in a filter match themselves; a sort with equal values and `NULL` keeps a stable order; the cap shows its pill; a key press during a five-million-row sort moves the cursor on the next frame, live. _Commit: `feat(database): filter and sort a table`._
+5. **File events** — D12 in `watch.rs` and `poll.rs`. Validation: `cargo test database watch poll`; a writer process inserts 100 times a second for 5 s: one refresh runs at a time, the cursor stays on its rowid, and the folder holds no file fmc made; a dropped table goes back to the overview with a notice. _Commit: `feat(database): refresh an open database when it changes`._
+6. **The SQL page** (O3) — the existing editor above the grid, `Ctrl+s` runs one statement, `Esc` leaves the editor and then the page, and the text is kept for the session. A second `Esc`, or leaving the page, cancels a running query; SQLite's own message shows for an error. Validation: `cargo test database`; each write statement, two statements in one text, and an endless recursive query are covered (refused, refused, cancelled); `security-review`. _Commit: `feat(database): run a read-only query`._
+7. **Docs sync, ledger close, handover** — `docs/usage.md`, `docs/keymaps.md` (also the `table` context), `README.md`, `DESIGN.md`, `PRODUCT.md` if its scope names file kinds, `CHANGELOG.md`, `shape.md`, `rules.md`, `rust.md`, `architecture/database.md`; RI-5 records the SQLite half as landed and keeps DuckDB parked; this plan moves to `archive/`; the handover is written. Validation: each documented key pressed once in a live run; `rumdl fmt --check .`; the index rows match the tree. _Commit: `docs: document the SQLite viewer and close plan-00034`._
+8. **Final validation** — the matrix below on the tree as it stands. _Commit: none when green._
+
+### Test matrix
+
+| What | How | Green |
+| --- | --- | --- |
+| Gates | `just verify` | Exit 0 |
+| Linux build | `cargo zigbuild --tests --target x86_64-unknown-linux-gnu.2.17` | No `error[E…]` |
+| Nothing written | The folder comparison for each state in D3 | Same names, sizes, and bytes |
+| Guards | Tests for `VACUUM INTO`, `ATTACH`, `load_extension`, and writes | All refused |
+| Speed, 5,000,000 rows, warm | A timing test marked `ignored` | First rows under 50 ms, next block under 20 ms, a far jump under 500 ms |
+| Cancel | Leaving during a count, a sort, and an endless query | The worker ends within 100 ms |
+| Damaged files | Truncated file, random bytes after the header, a wrong page size | A notice, no panic |
+| Live | A Rex tab at 140x40, 80x24, and 40x24, dark and light | The three pages above, no cut footer |
+| Phone and real terminal | The owner | Taps select, open, and go back |
+| E2E | n/a: the repository has no such harness; the live runs cover it | — |
+
+### Out of scope
+
+- **DuckDB** — it stays parked in RI-5: its C++ build was not measured, and it needs its own decision.
+- **Any write**: editing a cell, `INSERT`, `VACUUM`. The owner opens writes phase by phase.
+- **Export to a file** — a write too. Copying a value or a row covers the small case.
+- **Autocomplete and several statements in one run** — both are in the study; they wait until the SQL page is used enough to ask for them.
+- **Encrypted databases (SQLCipher)** — another crate and a password prompt.
+- **A search inside a cell's text** — the filter finds the row, and the row page shows the value.
