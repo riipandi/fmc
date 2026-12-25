@@ -180,16 +180,17 @@ fn database_hints(keymap: &Keymap, ctx: &[Context], page: DatabasePage, shown: S
             let [copy, row] = value;
             vec![
                 moved("field"),
-                key("[", "previous row", &[Action::Jump(-1)]),
-                key("]", "next row", &[Action::Jump(1)]),
+                key("[", "previous", &[Action::Jump(-1)]),
+                key("]", "next", &[Action::Jump(1)]),
                 back,
                 copy,
                 row,
                 schema,
             ]
         }
-        DatabasePage::Schema { .. } => {
-            vec![moved("scroll"), back, key("m", "back", &[Action::ToggleMarkdown])]
+        DatabasePage::Schema { rows } => {
+            let under = if rows { "rows" } else { "tables" };
+            vec![moved("scroll"), back, key("m", under, &[Action::ToggleMarkdown])]
         }
     };
     hints.extend([switch_hint(keymap, shown), key("r", "reload", &[Action::Reload])]);

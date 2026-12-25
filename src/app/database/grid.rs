@@ -5,6 +5,7 @@
 use std::collections::BTreeSet;
 use std::time::Instant;
 
+use fmc::explorer::folder::{INSET, RIGHT};
 use fmc::keys::Action;
 use fmc::reader::database::{At, BLOCK_ROWS, Block, COLUMN_MAX, Cache, Cell, LIST_ROWS, Query, widths};
 use fmc::reader::motion::{HALF_PAGE, PAGE};
@@ -71,6 +72,8 @@ pub struct Grid {
     list: Option<List>,
     pub columns: Vec<String>,
     widths: Vec<usize>,
+    /// Whether each column holds numbers, decided by the first value of it that shows.
+    numeric: Vec<Option<bool>>,
     /// The blocks whose values the widths cover.
     measured: BTreeSet<u64>,
     /// The table's last row, until its rowid has sized the column that holds it.
@@ -110,6 +113,7 @@ impl Grid {
             list: None,
             columns: Vec::new(),
             widths: Vec::new(),
+            numeric: Vec::new(),
             measured: BTreeSet::new(),
             last: None,
             total,
@@ -135,9 +139,10 @@ impl Grid {
         let top = self.top;
         // The widths stay: the table is still open, and a column that narrowed would move the grid.
         let (columns, widths) = (std::mem::take(&mut self.columns), std::mem::take(&mut self.widths));
+        let numeric = std::mem::take(&mut self.numeric);
         let query = std::mem::take(&mut self.query);
         let grid = Grid::new(std::mem::take(&mut self.table), self.keyed, id, None, place);
-        *self = Grid { row, top, columns, widths, query, ..grid };
+        *self = Grid { row, top, columns, widths, numeric, query, ..grid };
     }
 
     /// Reads the rows again under `query`, from the first one. The table's count stays. Since v0.21.0.
@@ -566,9 +571,9 @@ impl Grid {
         view::number_width(self.end().unwrap_or(0).max(self.top + self.viewport as u64))
     }
 
-    /// `row 120 of 5,000,000`, without the count until it is known, then what a filter or a sort adds: that it still
-    /// runs or was cut, and the filter's text.
-    fn summary(&self) -> String {
+    /// `row 120 of 5,000,000 · column 2 of 6`, without the count until it is known, then what a filter or a sort adds:
+    /// that it still runs or was cut, and the filter's text. A line longer than `room` cells leaves out the column.
+    fn summary(&self, room: usize, measure: Measure<'_>) -> String {
         let number = |row: u64| grouped(usize::try_from(row).unwrap_or(usize::MAX));
         let mut text = match self.end() {
             Some(0) => "0 rows".into(),
@@ -576,16 +581,23 @@ impl Grid {
             None if self.to_end && self.list.is_none() => format!("row {} · counting…", number(self.cursor + 1)),
             None => format!("row {}", number(self.cursor + 1)),
         };
+        let mut rest = String::new();
         if self.listing() {
-            text.push_str(if self.query.filters() { " · searching…" } else { " · sorting…" });
+            rest.push_str(if self.query.filters() { " · searching…" } else { " · sorting…" });
         }
         if self.list.as_ref().is_some_and(|list| list.capped) {
-            text.push_str(&format!(" · first {}", grouped(LIST_ROWS)));
+            rest.push_str(&format!(" · first {}", grouped(LIST_ROWS)));
         }
         if self.query.filters() {
-            text.push_str(&format!(" · filter {}", display_label(&self.query.filter)));
+            rest.push_str(&format!(" · filter {}", display_label(&self.query.filter)));
         }
-        text
+        if !self.columns.is_empty() && self.end() != Some(0) {
+            let column = format!(" · column {} of {}", grouped(self.column + 1), grouped(self.columns.len()));
+            if measure(&text) + measure(&column) + measure(&rest) <= room {
+                text.push_str(&column);
+            }
+        }
+        text + &rest
     }
 
     /// The sorted column's place among the columns, and whether it goes down. Since v0.21.0.
@@ -632,6 +644,7 @@ impl Grid {
         let page = view::GridPage {
             columns: &self.columns,
             widths: &self.widths,
+            numeric: &self.numeric,
             sort: self.sorted(),
             left: self.left,
             rows: &rows,
@@ -639,7 +652,7 @@ impl Grid {
             number,
             note,
             detail,
-            summary: self.summary(),
+            summary: self.summary(width.saturating_sub(INSET + RIGHT), measure),
             width,
         };
         let lines = view::grid(&page, p, measure);
@@ -652,6 +665,7 @@ impl Grid {
     fn fit_widths(&mut self, measure: Measure<'_>) {
         if self.widths.len() != self.columns.len() {
             self.widths = widths(&self.columns, &[], measure);
+            self.numeric = vec![None; self.columns.len()];
             self.measured.clear();
         }
         let grow = |held: &mut [usize], found: Vec<usize>| {
@@ -669,6 +683,10 @@ impl Grid {
             };
             let Some(rows) = rows else { continue };
             grow(&mut self.widths, widths(&self.columns, rows, measure));
+            for (column, numeric) in self.numeric.iter_mut().enumerate().filter(|(_, numeric)| numeric.is_none()) {
+                let first = rows.iter().filter_map(|row| row.get(column)).find(|cell| **cell != Cell::Null);
+                *numeric = first.map(|cell| matches!(cell, Cell::Integer(_) | Cell::Real(_)));
+            }
             self.measured.insert(number);
         }
         if self.columns.is_empty() {

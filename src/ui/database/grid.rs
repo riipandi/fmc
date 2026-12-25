@@ -74,6 +74,8 @@ pub fn scroll_left(widths: &[usize], left: usize, cursor: usize, number: usize, 
 pub struct GridPage<'a> {
     pub columns: &'a [String],
     pub widths: &'a [usize],
+    /// Whether each column holds numbers, once its first value has shown.
+    pub numeric: &'a [Option<bool>],
     /// The sorted column, and whether it goes down.
     pub sort: Option<(usize, bool)>,
     pub left: usize,
@@ -110,7 +112,10 @@ pub fn grid(page: &GridPage<'_>, p: &Palette, measure: Measure<'_>) -> Vec<Vec<P
         let mut name =
             fit_start(&display_label(&page.columns[column]), cells - arrow.map_or(0, |_| 2).min(cells), measure);
         name.push_str(arrow.unwrap_or_default());
-        header.push(Piece::new(at + 2, name, p.dim));
+        let fg = if column == page.cursor.1 { p.text } else { p.dim };
+        // A column of numbers has its name over their ends.
+        let flush = page.numeric.get(column) == Some(&Some(true));
+        header.push(if flush { right(at + 2, cells, name, fg) } else { Piece::new(at + 2, name, fg) });
     }
     let mut lines = vec![header, rule()];
 
@@ -128,6 +133,9 @@ pub fn grid(page: &GridPage<'_>, p: &Palette, measure: Measure<'_>) -> Vec<Vec<P
                 Some(None) => continue,
                 Some(Some(cell)) => {
                     let fg = match cell {
+                        // The cursor's surfaces take more of the dim colour's contrast than the value can spare.
+                        _ if on_cursor => p.text,
+                        Cell::Null if selected => p.muted,
                         Cell::Null => p.dim,
                         Cell::Blob { .. } => p.muted,
                         _ => p.text,
@@ -179,12 +187,19 @@ fn detail(name: &str, cell: &Cell, width: usize, p: &Palette, measure: Measure<'
             at += cells + gap;
         }
     };
+    let (value, kind, size) = (cell.shown(), cell.type_name(), cell.bytes().map(format_size));
+    // A value that does not fit takes the room of its size first, then of its type.
+    let room = end.saturating_sub(INSET + measure(&name) + 2 + measure(&value));
+    let with_type = measure(kind) + 2;
+    let with_size = size.as_ref().map_or(0, |size| measure(size) + 3);
     push(name, p.accent_soft, true, 2);
-    push(cell.type_name().into(), p.muted, false, 2);
-    if let Some(bytes) = cell.bytes() {
-        push(format_size(bytes), p.muted, false, 3);
+    if with_type <= room {
+        push(kind.into(), p.muted, false, 2);
+        if let Some(size) = size.filter(|_| with_type + with_size <= room) {
+            push(size, p.muted, false, 3);
+        }
     }
-    push(cell.shown(), p.text, false, 0);
+    push(value, p.text, false, 0);
     line
 }
 
@@ -226,6 +241,10 @@ pub fn row_lines(columns: &[String], cells: &[Cell], width: usize, measure: Meas
         if stacked {
             let label = label.take();
             lines.push(RowLine { field, label, type_at, tone: Tone::Text, at: value_at, text: String::new() });
+            // The type on the line above already says `NULL`.
+            if matches!(cell, Cell::Null) {
+                continue;
+            }
         }
         for line in value_lines(cell, value_at, width, measure) {
             let Line { tone, at, text } = line;
@@ -240,7 +259,7 @@ fn value_lines(cell: &Cell, at: usize, width: usize, measure: Measure<'_>) -> Ve
     let mut lines = Vec::new();
     let mut push = |tone, text: &str| wrap(&mut lines, Line { tone, at, text: text.into() }, width, measure);
     match cell {
-        Cell::Null => push(Tone::Dim, "NULL"),
+        Cell::Null => push(Tone::Muted, "NULL"),
         Cell::Text { text, bytes, cut } => {
             for line in display_text(text).split('\n') {
                 push(Tone::Text, &line.replace('\t', "  "));
@@ -270,7 +289,6 @@ pub fn row_window(lines: &[RowLine], selected: usize, width: usize, p: &Palette)
                 pieces.push(Piece::new(line.type_at, *type_name, p.muted));
             }
             let fg = match line.tone {
-                Tone::Dim => p.dim,
                 Tone::Muted => p.muted,
                 _ => p.text,
             };

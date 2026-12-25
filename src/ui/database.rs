@@ -120,8 +120,6 @@ pub enum Tone {
     Heading,
     Text,
     Muted,
-    /// A value that is not there, `NULL`.
-    Dim,
 }
 
 /// One line of the schema page, with no colour yet, so it holds across a theme change. Since v0.21.0.
@@ -233,7 +231,6 @@ pub fn window(lines: &[Line], p: &Palette) -> Vec<Vec<Piece>> {
                 Tone::Heading => (p.accent_soft, true),
                 Tone::Text => (p.text, false),
                 Tone::Muted => (p.muted, false),
-                Tone::Dim => (p.dim, false),
             };
             vec![Piece { bold, ..Piece::new(line.at, line.text.clone(), fg) }]
         })

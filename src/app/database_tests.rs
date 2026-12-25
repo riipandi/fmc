@@ -433,7 +433,7 @@ fn the_filter_narrows_the_rows_as_it_is_typed_and_esc_twice_clears_it() {
     b.press(&["f", "1", "1", "1"]);
     b.await_screen("filter 111▏");
     b.press(&["return"]);
-    b.await_screen("row 1 of 11 · filter 111");
+    b.await_screen("row 1 of 11 · column 1 of 3 · filter 111");
     b.press(&["n", "shift+n"]);
     assert!(b.model.borrow().search.is_none(), "there is no text search to step through");
     b.press(&["shift+g"]);
@@ -473,14 +473,14 @@ fn a_sort_shows_its_direction_and_is_kept_with_the_filter_for_the_session() {
     b.await_screen("Volume 999");
 
     choose(&mut b.model.borrow_mut(), Choice::FilterByValue);
-    b.await_screen("row 1 of 1 · filter Volume 999");
+    b.await_screen("row 1 of 1 · column 2 of 3 · filter Volume 999");
     b.press(&["backspace", "return"]);
-    b.await_screen("row 1 of 1 · filter Volume 999");
+    b.await_screen("row 1 of 1 · column 2 of 3 · filter Volume 999");
     b.await_screen("title ↓");
     b.press(&["q", "return"]);
     b.await_screen("overdue");
     b.press(&["return"]);
-    b.await_screen("row 1 of 1 · filter Volume 999");
+    b.await_screen("row 1 of 1 · column 2 of 3 · filter Volume 999");
     b.press(&["space"]);
     for row in ["Filter by this value", "Clear filter", "Sort ascending", "Table's own order"] {
         assert!(b.screen().contains(row), "the menu lacks {row:?}:\n{}", b.screen());
@@ -510,6 +510,19 @@ fn the_list_of_tables_filters_by_name() {
 }
 
 #[test]
+fn a_narrow_pane_leaves_the_column_out_of_the_count_line() {
+    let b = browsing(40);
+    b.press(&["k", "return"]);
+    b.await_screen("overdue");
+    b.press(&["return"]);
+    b.await_screen("Volume 1");
+    b.await_screen("row 1 of 1,200 · column 1 of 3");
+    b.press(&["f", "1", "1", "1", "return"]);
+    b.await_screen("row 1 of 11 · filter 111");
+    assert!(!b.screen().contains("column"), "{}", b.screen());
+}
+
+#[test]
 fn a_view_is_filtered_and_sorted_over_all_its_rows() {
     let more = "CREATE VIEW everyone AS WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<12000)
                 SELECT i AS seat FROM n;";
@@ -518,7 +531,7 @@ fn a_view_is_filtered_and_sorted_over_all_its_rows() {
     b.press(&[",", "shift+s"]);
     b.await_screen("[ 12000]");
     b.press(&["f", "1", "1", "9", "9", "9", "return"]);
-    b.await_screen("row 1 of 1 · filter 11999");
+    b.await_screen("row 1 of 1 · column 1 of 1 · filter 11999");
 }
 
 #[test]
@@ -528,6 +541,6 @@ fn a_list_past_its_cap_says_so() {
     let b = opened(100, more, 2);
     b.await_screen("row 1 of 1,000,001");
     b.press(&[",", "shift+s"]);
-    b.await_screen("row 1 of 1,000,000 · first 1,000,000");
+    b.await_screen("row 1 of 1,000,000 · column 1 of 1 · first 1,000,000");
     b.await_screen("1000001");
 }

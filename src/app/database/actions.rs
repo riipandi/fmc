@@ -162,8 +162,9 @@ pub(super) fn open_menu(m: &mut Model, cell: (u16, u16)) {
             schema,
             reload,
         ],
-        DatabasePage::Schema { .. } => {
-            vec![row(Action::ToggleMarkdown, "Back", "m"), row(Action::Copy, "Copy table name", "y"), reload]
+        DatabasePage::Schema { rows } => {
+            let under = if rows { "Rows" } else { "Tables" };
+            vec![row(Action::ToggleMarkdown, under, "m"), row(Action::Copy, "Copy table name", "y"), reload]
         }
     };
     // A rule parts the groups: the filter, the sort, and what acts on the page as a whole.

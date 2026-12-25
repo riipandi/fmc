@@ -85,6 +85,7 @@ fn drawn(width: usize, left: usize, rows: &[(u64, Option<&[Cell]>)]) -> Vec<Stri
     let page = GridPage {
         columns: &columns,
         widths: &widths,
+        numeric: &[Some(true), Some(false), Some(false), None],
         sort: None,
         left,
         rows,
@@ -121,6 +122,14 @@ fn a_grid_shows_null_blob_newlines_wide_text_and_no_escape() {
     assert!(lines[6].contains("title") && lines[6].contains("TEXT") && lines[6].contains("19 B"), "{lines:?}");
     assert_eq!(lines[7], "  row 1 of 2");
     assert!(lines.iter().all(|line| !line.contains('\u{1b}')), "{lines:?}");
+    // `id` holds numbers, so its name ends where they end.
+    let end = |line: &str| line.split('│').nth(1).map(|cell| cell.trim_end().chars().count());
+    assert_eq!(end(&lines[0]), end(&lines[3]), "{lines:?}");
+    // A value too long for the details line takes the size's room, then the type's.
+    let detail = |width| drawn(width, 0, &[(0, Some(&first))])[4].clone();
+    assert!(detail(46).contains("TEXT") && detail(46).contains("19 B"), "{}", detail(46));
+    assert!(detail(36).contains("TEXT") && !detail(36).contains("19 B"), "{}", detail(36));
+    assert!(!detail(30).contains("TEXT") && detail(30).contains("Magical"), "{}", detail(30));
 }
 
 #[test]
@@ -157,4 +166,5 @@ fn a_row_page_wraps_every_line_of_a_value_and_says_when_it_is_cut() {
     let (lines, starts) = row_lines(&columns, &cells, 24, &wide);
     assert!(lines.iter().all(|line| line.at + wide(&line.text) <= 24), "{lines:?}");
     assert!(lines[starts[0]].text.is_empty() && lines[starts[0] + 1].text == "120", "{lines:?}");
+    assert_eq!(starts[3] - starts[2], 1, "a `NULL` has no value line under its type: {lines:?}");
 }
