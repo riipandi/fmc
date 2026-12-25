@@ -34,7 +34,7 @@ Consequences:
 - (positive) The folder keeps its names and bytes in every tested state, with a live writer's rows read.
 - (negative) A database with a log and no `-shm` shows its last checkpoint.
 - (negative) One rare race leaves a file behind. fmc sees a `-wal` with content and a `-shm`, then the writing program closes and removes both before fmc opens the database. SQLite then creates an empty `-wal`. fmc notices that the files changed, opens the database again as `immutable=1`, and reads it. The empty file holds no data, and the next program that opens the database uses or removes it.
-- (negative) The URI is chosen from what was read before the open. A file swapped in and back between those two looks, or a program that switches the same file to WAL between the header read and SQLite's first read, is opened as `mode=ro`, which may create `-shm` and `-wal` beside it. Closing this needs SQLite to say what it opened.
+- (negative) The URI is chosen from what was read before the open. A file swapped in and back between those two looks, or a program that switches the same file to WAL between the header read and SQLite's first read, is opened as `mode=ro`, which may create `-shm` and `-wal` beside it. Closing this needs SQLite to say what it opened. The limit awaits the owner's word (2026-12-25).
 
 Alternatives considered:
 
