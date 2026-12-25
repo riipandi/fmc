@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use fmc::keys::{Keymap, Parser, keymap};
+use fmc::keys::{Action, Focus, Keymap, Parser, Screen, State, Step, keymap};
 use opentui::testing::TestApp;
 
 use super::*;
@@ -14,6 +14,41 @@ fn a_tap_on_enter_presses_return() {
     let presses = hint_presses("Enter").expect("Enter has a tap");
     assert_eq!(presses.len(), 1);
     assert_eq!(presses[0].name, "return");
+}
+
+/// A tap must run what its hint names, as the key does: the parser sees a terminal's `Y` as `y` with Shift.
+#[test]
+fn a_tap_on_a_hint_runs_the_hints_action() {
+    let reader = State {
+        screen: Screen::Browse,
+        focus: Focus::Reader,
+        reader_ready: true,
+        previewing: false,
+        typing: false,
+        table: false,
+        database: false,
+    };
+    let database = State { database: true, ..reader };
+    let table = State { table: true, ..reader };
+    for (hint, state, action) in [
+        ("y", database, Action::Copy),
+        ("Y", database, Action::CopyRow),
+        ("Q", database, Action::OpenQuery),
+        ("V", table, Action::Visual),
+        ("G", database, Action::Bottom),
+        ("?", database, Action::Help),
+        ("[", database, Action::Jump(-1)),
+    ] {
+        let mut parser = Parser::new(Keymap::defaults());
+        let tap = &hint_presses(hint).expect("the hint has a tap")[0];
+        assert_eq!(parser.feed(tap.key(), state), Step::Done(action), "a tap on `{hint}`");
+    }
+    // A tap is the press a terminal sends for the same character.
+    for character in ['Y', 'Q', 'V', 'y', '/', ':'] {
+        let real = name(&KeyEvent::new(KeyCode::Char(character), Modifiers::from_bits(0))).expect("a press");
+        let tap = &hint_presses(&character.to_string()).expect("a tap")[0];
+        assert_eq!((&tap.name, &tap.text, tap.shift), (&real.name, &real.text, real.shift), "{character}");
+    }
 }
 
 #[test]

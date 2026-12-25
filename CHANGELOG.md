@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `keymap.json` can bind keys in the folder table's context, `table`; it rejected the name before.
+- A tap on a footer hint whose key is a capital letter, such as `V` in the folder table, did nothing.
 
 ### Changed
 

@@ -147,6 +147,7 @@ The box's renderer counts its fence with `count_code` first, as the code rendere
 - **`Connection::prepare` checks the tail of a text too.** A second statement gives `MultipleStatement`, and a second one the guards refuse gives its own error instead; a text of comments alone gives `Error::Empty`. SQLite stops reading at a NUL, so `Database::query` refuses one first.
 - **`hard_heap_limit` is the whole process's.** It bounds every connection's memory together, and a query past it fails with `out of memory`.
 - **One row can name a large value in every column.** `SELECT x, x, x` of a megabyte copies it each time, so a row's values share a byte bound (`services/database.rs` `bounded`).
+- **A terminal's `Y` is the name `y` with Shift.** `app/keys.rs` `name` lowercases it and the binding `Y` asks for Shift, so a press built by hand (`hint_presses`) does the same.
 - **A lock error is not an answer about the schema.** `Database::tables` passes it on: swallowed, a busy table read as one that lost its rowid, and the refresh closed its page.
 - **A bare `count(*)` cannot be interrupted by a progress handler.** It walks the table inside one step. `count(*) … WHERE 1` can.
 - **Closing any descriptor of a file drops this process's POSIX locks on it.** fmc reads a database's header with its own descriptor while another job's connection may hold a lock on the file. The connections never write, so the worst case is one torn read in a rollback database that another program writes (`shortcut:` in `services/database.rs` `probe`).
