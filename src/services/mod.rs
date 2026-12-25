@@ -2,6 +2,9 @@
 
 pub mod bulk;
 pub mod changes;
+// Nothing opens a database yet.
+#[allow(dead_code)]
+pub mod database;
 pub mod find;
 pub mod fs;
 pub mod git;

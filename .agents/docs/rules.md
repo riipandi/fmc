@@ -1,6 +1,6 @@
 # Rules
 
-updated: 2026-12-25T07:05:43+07:00
+updated: 2026-12-25T07:27:22+07:00
 
 The cross-area rules behind `AGENTS.md`. Rust code contracts: `rust.md`. Reasoning and decisions: `architecture.md`, which lists the records in `architecture/`. Read the section a change touches before touching it.
 
@@ -26,6 +26,7 @@ The file-manager operations (plan-00012) are fmc's only writes to the user's fil
 - **fmc's schema file is written at start, when it differs, and the `$schema` insert is the only other start write.** `meta/config.schema.json` in the config folder is fmc's own. At each start that opens the UI, `services/settings.rs` `ensure_schema` writes it through `save_atomic` when it is missing, unreadable, or differs from `settings::schema()`, and a failed write is a footer notice. A hand edit is overwritten (plan-00016, D1, D5, O2 (a)).
 - **Copy, move, duplicate, and Trash run on a worker, one item at a time.** A paste or a duplicate runs off the frame, and the footer says `copying` or `moving` while it runs, with `copying 2 of 5…` for several entries. The first error stops a run, and the marks clear only when every item landed (plan-00014, D7 and D13). Create and rename run inline, as one call each (D8). A Trash is a run too, since each one waits for Finder (plan-00014, D12). A duplicate checks its name first, so a taken name keeps its dialog open.
 - **fmc replaces its own executable only for a standalone install, in `fmc update stable` and `fmc update canary`.** The archive's SHA-256 must match the release's `.sha256`, the new build's `--version` must name the version asked for, and the new file is renamed over the running one (`services/update/install.rs`; `architecture.md`, "Decision: an update writes one file, the running executable, and only for a standalone install"). A package, Nix, Homebrew, or source install is never written: fmc prints the command for it.
+- **A database is read, never written, and no file appears beside it.** `services/database.rs` is the only module that opens one. The URI follows the header and the sidecar files (`reader/database.rs` `open_mode`), and every connection turns on the guards and the authorizer before its first query, since a read-only connection still writes a file with `VACUUM INTO`. A change to the open rule or to a guard needs the folder comparison in `services/database_tests.rs`: the same names, sizes, and bytes before and after, for every state (`architecture.md`, "a database is opened from its header and sidecar files").
 
 ## Launches
 
@@ -222,6 +223,14 @@ Decision D9 of `plan-00029-self-update-more-grammars.md`: the seven parked gramm
 | `tree-sitter-r` | `=1.3.0` | default | R (`queries/r/`); MIT |
 | `tree-sitter-powershell` | `=0.26.6` | default | PowerShell and `.psd1` (`queries/powershell/`); MIT |
 | `dekobon-tree-sitter-groovy` | `=0.9.0` | default | Groovy, `.gradle`, and `Jenkinsfile` (`queries/groovy/`); Apache-2.0 OR MIT |
+
+### Approved for plan-00034 phase 1 (owner, 2026-12-25)
+
+Decision O1 of `plan-00034-sqlite-viewer.md`. The lock gains six packages (`rusqlite`, `libsqlite3-sys` 0.41.0, `fallible-iterator` 0.3.0, `fallible-streaming-iterator`, and the build crates `pkg-config` and `vcpkg`; `cc` is locked already), and no version changes. `bundled` compiles SQLite 3.55.0, which is in the public domain.
+
+| Crate | Version | Features | For |
+| --- | --- | --- | --- |
+| `rusqlite` | `=0.44.0` | `default-features = false`, `bundled`, `hooks`, `limits` | Read-only SQLite access (`src/services/database.rs`); MIT |
 
 ### Approved for later (owner, 2026-11-26)
 

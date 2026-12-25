@@ -1,12 +1,12 @@
 ---
 status: in-progress
 created: 2026-12-25T07:08:23+07:00
-updated: 2026-12-25T07:16:56+07:00
+updated: 2026-12-25T07:27:22+07:00
 phases:
     - id: 1
       title: The read-only database service
-      status: pending
-      note: —
+      status: done
+      note: "A leftover -wal beside a rollback database takes immutable=1, a state D3's table had no row for. rtree virtual tables are refused by D4's authorizer. Release binary 91,463,040 bytes before; unchanged until phase 2 calls the service, which records the size then."
     - id: 2
       title: Overview, schema, and the database keys
       status: pending

@@ -1,6 +1,6 @@
 # Rust
 
-updated: 2026-12-25T07:05:43+07:00
+updated: 2026-12-25T07:27:22+07:00
 
 Rust contracts and traps for the `fmc` crate. Gates and commands: `shape.md`. Cross-area rules: `rules.md`.
 
@@ -137,3 +137,10 @@ The box's renderer counts its fence with `count_code` first, as the code rendere
 - **A bulk rename records each move, and an error undoes the record in reverse.** `services/bulk.rs` `rename` keeps `(from, to)` for every move, the temporary-name pass first and the final-name pass second, and on an error renames each `to` back to its `from`, last move first. The undo ignores its own errors, so a failed undo leaves the batch partly applied and the footer names the step that failed.
 - **A root's marks merge as a change set, not as values.** `fmc::state::Changes` holds each bookmark set on or off and each visit set or removed, and `state::merge` applies it to the file's marks under the save's lock; `Changes::between` gives the set from the last saved marks. A save that replaced the whole list would drop the other instance's bookmarks (plan-00031, D8).
 - **The bulk editor's lines are pure, and its keys are routed by `Overlay::key`.** `lines.rs` `Lines` keeps the text and the caret (in characters, not bytes), and `bulk.rs` `Editor::key` returns `Outcome::Save` and `Outcome::Confirm`, which `app/overlay.rs` `apply` hands to `app/bulk.rs`. The box is `ui/editor.rs` `paint`, a function of the editor and the frame, so its layout runs in a unit test.
+- **A read-only SQLite connection still writes.** `VACUUM INTO` creates a file on a `mode=ro` connection, so `services/database.rs` installs an authorizer, after its own pragmas, which the authorizer would refuse. `mode=ro` also creates `-shm` and `-wal` beside a WAL database, and `-shm` beside a rollback database with a leftover `-wal`; `readonly_shm=1` with no `-shm` creates `-wal`.
+- **A database path is resolved and percent-encoded before the open.** The open is by URI, where `%`, `?`, and `#` have meanings, and SQLite looks for `-wal` and `-shm` beside the target of a link, not beside the link.
+- **A rowid has three names, and a column hides each.** `rowid`, `_rowid_`, and `oid` (`reader/database.rs` `rowid_alias`). A view, a virtual table, and a `WITHOUT ROWID` table have none. `pragma_table_list` gives the kind and the `wr` flag.
+- **SQLite reads a double-quoted name it does not know as a string.** A column is named with its table (`"t"."c"`), so a dropped column is an error and not its own name as a value.
+- **rusqlite waits 5 s on a locked database unless told not to.** It sets a busy timeout on every open; `services/database.rs` sets zero.
+- **A bare `count(*)` cannot be interrupted by a progress handler.** It walks the table inside one step. `count(*) … WHERE 1` can.
+- **Closing any descriptor of a file drops this process's POSIX locks on it.** fmc reads a database's header with its own descriptor while another job's connection may hold a lock on the file. The connections never write, so the worst case is one torn read in a rollback database that another program writes (`shortcut:` in `services/database.rs` `probe`).
