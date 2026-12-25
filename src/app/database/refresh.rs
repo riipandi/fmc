@@ -1,10 +1,11 @@
 //! A database that changes on disk is read again in place. One refresh runs at a time and at most one more waits; it
-//! reads nothing when the file and its `-wal` are as they were, so fmc's own reads cannot start another.
+//! reads nothing when the file and its `-wal` are as they were, so fmc's own reads cannot start another. A read of a
+//! rollback database blocks another program's commit, so such a database is read at most once a second.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use fmc::reader::database::Kind;
+use fmc::reader::database::{Kind, OpenMode};
 use fmc::text::display_label;
 
 use super::super::Model;
@@ -15,8 +16,8 @@ use crate::ui::footer::Message;
 
 /// The least time between two counts of a database that keeps changing.
 pub(super) const RECOUNT: Duration = Duration::from_secs(5);
-/// The wait before reading again after another program held the database.
-const RETRY: Duration = Duration::from_secs(1);
+/// The least time between two reads of a rollback database, and the wait after another program held a database.
+const PACE: Duration = Duration::from_secs(1);
 
 /// Where a showing's refresh stands. Since v0.21.0.
 #[derive(Debug, Default)]
@@ -28,6 +29,11 @@ pub(super) struct Refresh {
     waiting: Option<bool>,
     /// A later refresh is scheduled, for a count that was not due.
     later: bool,
+    /// When the refresh that runs, or ran last, was sent.
+    started: Option<Instant>,
+    /// No read before this; a check asked for earlier waits, and `held` says its tick is scheduled.
+    pub hold: Option<Instant>,
+    held: bool,
     #[cfg(test)]
     pub sent: usize,
     #[cfg(test)]
@@ -62,7 +68,15 @@ pub fn check(m: &mut Model, force: bool) {
         shown.refresh.waiting = Some(force || shown.refresh.waiting.unwrap_or(false));
         return;
     }
-    shown.refresh.running = true;
+    if let Some(left) = shown.refresh.hold.and_then(|at| at.checked_duration_since(Instant::now())) {
+        shown.refresh.waiting = Some(force || shown.refresh.waiting.unwrap_or(false));
+        if !std::mem::replace(&mut shown.refresh.held, true) {
+            let chain = Chain::Held(shown.serial);
+            m.ticks.push(Tick { chain, delay: left });
+        }
+        return;
+    }
+    (shown.refresh.running, shown.refresh.started) = (true, Some(Instant::now()));
     #[cfg(test)]
     {
         shown.refresh.sent += 1;
@@ -85,6 +99,13 @@ pub(super) fn resume(m: &mut Model) {
     if let Some(force) = waiting {
         check(m, force);
     }
+}
+
+/// The tick of a check that was held back. Since v0.21.0.
+pub fn held(m: &mut Model, serial: u64) {
+    let Some(shown) = covered_mut(m).filter(|shown| shown.serial == serial) else { return };
+    shown.refresh.held = false;
+    resume(m);
 }
 
 /// The tick of a count that was not due when the database changed. Since v0.21.0.
@@ -158,8 +179,16 @@ pub(super) fn answered(
             shown.refresh.waiting.get_or_insert(false);
         }
         // What shows stays. Another program's commit holds the file for a moment.
-        Err(reason) if database::locked(reason) => delay = Some(RETRY),
+        Err(reason) if database::locked(reason) => {
+            shown.refresh.waiting.get_or_insert(false);
+            shown.refresh.hold = Some(Instant::now() + PACE);
+        }
         Err(reason) => notice = Some(format!("Could not read the database again: {}", display_label(reason))),
+    }
+    // A rollback journal's read holds a lock the writer's commit needs.
+    if shown.mode == Some(OpenMode::ReadOnly) && !matches!(result, Ok(None)) {
+        let next = shown.refresh.started.map(|started| started + PACE);
+        shown.refresh.hold = shown.refresh.hold.max(next);
     }
     let waiting = shown.refresh.waiting.take();
     if let Some(text) = notice {

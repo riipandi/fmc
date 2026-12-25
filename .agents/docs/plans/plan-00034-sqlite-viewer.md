@@ -1,7 +1,7 @@
 ---
 status: in-progress
 created: 2026-12-25T07:08:23+07:00
-updated: 2026-12-25T08:55:00+07:00
+updated: 2026-12-25T09:20:00+07:00
 phases:
     - id: 1
       title: The read-only database service
@@ -22,7 +22,7 @@ phases:
     - id: 5
       title: File events
       status: done
-      note: "A -journal event also asks for the check, against D12's text: macOS reports no write to a database another program keeps open. The check compares the stamps of the database and its -wal, so nothing is read unless one changed. Writer test, 500 commits at 100 a second with no busy timeout: WAL 0 locked, rollback journal 14 locked."
+      note: "A -journal event also asks for the check, against D12's text: macOS reports no write to a database another program keeps open. The check compares the stamps of the database and its -wal, so nothing is read unless one changed. Writer test, 500 commits at 100 a second with no busy timeout: WAL 0 locked, rollback journal 0 to 2 locked once it is read at most once a second."
     - id: 6
       title: The SQL page
       status: pending
@@ -144,6 +144,7 @@ D1 to D12 are accepted, and O1 to O3 are answered as recommended (owner, 2026-12
 #### Limits the plan accepts
 
 - In rollback-journal mode a read holds a shared lock, so a long count, sort, or query can delay another program's commit. Jobs are short, cancelled on leaving, and never idle on a lock; the limit goes in `docs/usage.md`.
+- While an open rollback database is written, it is read again at most once a second. With a writer that waits for no lock, 0, 0, and 2 of 500 commits failed on a table of 1,700 rows (9 to 10 reads in 5 s; 0, 1, and 3 with no pace, and up to 14 on a busier machine). On 5,000,000 rows the count, at most every 5 s and about 0.3 s long, fails about 1 commit in 20 (29 and 23 of 500; none with fmc closed).
 - With `immutable=1`, a program that starts writing during a job can make that one read wrong or fail. The file event that follows reads again.
 - Locks on a network share were not tested.
 - One rare race leaves a file behind: the writing program closes, and removes its `-wal` and `-shm`, after fmc has seen them and before fmc opens the database. SQLite then creates an empty `-wal`. fmc opens the database again and reads it; the empty file holds no data.

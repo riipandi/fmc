@@ -37,7 +37,7 @@ use actions::{anchor, copy, copy_row, open_menu};
 use query::{clear_filter, open_filter, sort};
 pub use query::{filter_key, filtering};
 use refresh::Refresh;
-pub use refresh::{changed, check, recount};
+pub use refresh::{changed, check, held, recount};
 
 /// How long one table's count on the list may take before it shows `–`.
 const COUNT_LIMIT: Duration = Duration::from_secs(2);

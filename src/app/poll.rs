@@ -31,6 +31,8 @@ pub enum Chain {
     Diff(u64),
     /// A shown database's count that was not due yet, by its showing.
     Recount(u64),
+    /// A shown database's check that was held back, by its showing.
+    Held(u64),
 }
 
 /// The next tick the model asks for; `schedule` runs it once, after `delay`.
@@ -53,7 +55,7 @@ pub fn schedule(app: &App, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) {
             Chain::Browse => m.browse_timer = Some(timer),
             Chain::Diff(_) => m.diff_timer = Some(timer),
             // Never cancelled: a tick for a showing that is gone does nothing.
-            Chain::Recount(_) => {}
+            Chain::Recount(_) | Chain::Held(_) => {}
         }
     }
 }
@@ -83,6 +85,7 @@ fn fire(app: &App, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>, chain: Chai
             Chain::Browse => browse_tick(&mut m),
             Chain::Diff(session) => diff_tick(&mut m, session),
             Chain::Recount(serial) => database::recount(&mut m, serial),
+            Chain::Held(serial) => database::held(&mut m, serial),
         }
     }
     schedule(app, model, ui);

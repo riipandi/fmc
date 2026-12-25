@@ -92,7 +92,7 @@ A table with a rowid is read as you go, so millions of rows stay quick. A view, 
 
 While another program writes the database, the list and the grid follow it, and the cursor stays on its row. Row counts are taken again at most every 5 seconds. A filtered or sorted grid and a view keep their rows and take a `changed` label; `r` builds them again.
 
-fmc never changes a database and leaves no file beside it. A database in WAL mode whose `-wal` file cannot be read without writing shows the rows of its last checkpoint, with a `WAL not read` label. While fmc reads a database that uses a rollback journal, another program's commit can wait until the read ends.
+fmc never changes a database and leaves no file beside it. A database in WAL mode whose `-wal` file cannot be read without writing shows the rows of its last checkpoint, with a `WAL not read` label. While fmc reads a database that uses a rollback journal, another program's commit can wait until the read ends, or fail if that program does not wait for locks. Such a database is read again at most once a second while it is written; counting a very large table takes longest.
 
 ## Markdown
 

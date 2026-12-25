@@ -582,7 +582,9 @@ impl Browsing {
         self.database(|database| (database.refresh.sent, database.refresh.applied))
     }
 
+    /// Checks now, as an event would once the pace of a rollback database allows it.
     fn check(&self) {
+        self.database(|database| database.refresh.hold = None);
         super::check(&mut self.model.borrow_mut(), false);
     }
 
@@ -743,4 +745,23 @@ fn the_row_page_and_the_schema_page_show_what_changed() {
     create(&b.library, "CREATE INDEX books_house ON books(house)");
     b.check();
     b.await_screen("books_house");
+}
+
+#[test]
+fn a_rollback_database_is_read_at_most_once_a_second_and_a_wal_one_is_not_held() {
+    for (journal, paced) in [("delete", true), ("wal", false)] {
+        let b = opened(100, &format!("PRAGMA journal_mode={journal}"), 0);
+        b.await_screen("row 1 of 1,200");
+        let change = |title: &str| {
+            create(&b.library, &format!("UPDATE books SET title='{title}' WHERE id=1"));
+            super::check(&mut b.model.borrow_mut(), false);
+            poll::schedule(b.app.app(), &b.model, &b.ui);
+            b.pump(title, || b.screen().contains(title));
+        };
+        change("Inferno");
+        let read = Instant::now();
+        // The last change of a burst: it shows once the second has passed, with no other event.
+        change("Origin");
+        assert_eq!(read.elapsed() > Duration::from_millis(500), paced, "{journal}: {:?}", read.elapsed());
+    }
 }
