@@ -207,3 +207,16 @@ fn a_rollback_database_is_read_at_most_once_a_second_and_a_wal_one_is_not_held()
         assert_eq!(read.elapsed() > Duration::from_millis(500), paced, "{journal}: {:?}", read.elapsed());
     }
 }
+
+#[test]
+fn a_database_that_comes_back_takes_its_read_error_with_it() {
+    let b = opened(100, "PRAGMA journal_mode=delete", 0);
+    b.await_screen("row 1 of 1,200");
+    let away = b.library.with_extension("away");
+    std::fs::rename(&b.library, &away).expect("moved away");
+    b.check();
+    b.pump("the read error", || b.message().starts_with("Could not read the database again"));
+    std::fs::rename(&away, &b.library).expect("moved back");
+    b.check();
+    b.pump("the error gone", || b.message().is_empty());
+}

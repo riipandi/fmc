@@ -17,6 +17,8 @@ use crate::ui::footer::Message;
 /// The least time between two reads of a rollback database, and the wait after another program held a database.
 const PACE: Duration = Duration::from_secs(1);
 
+const FAILED: &str = "Could not read the database again: ";
+
 /// Where a showing's refresh stands. Since v0.21.0.
 #[derive(Debug, Default)]
 pub(super) struct Refresh {
@@ -194,7 +196,7 @@ pub(super) fn answered(
             shown.refresh.waiting.get_or_insert(false);
             shown.refresh.hold = Some(Instant::now() + PACE);
         }
-        Err(reason) => notice = Some(format!("Could not read the database again: {}", display_label(reason))),
+        Err(reason) => notice = Some(format!("{FAILED}{}", display_label(reason))),
     }
     // A rollback journal's read holds a lock the writer's commit needs.
     if shown.mode == Some(OpenMode::ReadOnly) && !matches!(result, Ok(None)) {
@@ -202,6 +204,10 @@ pub(super) fn answered(
         shown.refresh.hold = shown.refresh.hold.max(next);
     }
     let waiting = shown.refresh.waiting.take();
+    // A read that works again takes its own error back.
+    if result.is_ok() && m.message.as_ref().is_some_and(|message| message.text.starts_with(FAILED)) {
+        m.message = None;
+    }
     if let Some(text) = notice {
         m.message = Some(Message { text, error: true });
     }
