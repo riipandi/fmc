@@ -45,7 +45,7 @@ Alternatives considered:
 
 Context: `VACUUM INTO` writes a new file on a `mode=ro` connection, and the file's schema is not trusted.
 
-Decision: each connection turns on `DEFENSIVE`, turns off `TRUSTED_SCHEMA`, keeps temporary data in memory, limits a value to 64 MiB and a statement to 1 MiB, and then installs an authorizer that allows `Select`, `Read`, `Recursive`, `Function` (except `load_extension`), and six pragmas that describe the schema, `data_version` among them because FTS5 runs it (plan-00034, D4).
+Decision: each connection turns on `DEFENSIVE`, turns off `TRUSTED_SCHEMA`, keeps temporary data in memory, limits a value to 64 MiB and a statement to 1 MiB, and then installs an authorizer that allows `Select`, `Read`, `Recursive`, `Function` (except `load_extension`), and six pragmas that describe the schema, `data_version` among them because FTS5 runs it (plan-00034, D4). The schema is read with `PRAGMA main.…` statements, never the `pragma_…` tables, since a table of the file with that name stands in for one. A lock is told by SQLite's code, never by an error's words, which can quote any name. A table or column name that is not UTF-8 is listed lossily and its table is not read; rusqlite panics on such a name in the authorizer callback, catches it, and refuses the column, which is answered as the same notice.
 
 Consequences:
 

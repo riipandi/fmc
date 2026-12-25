@@ -2,6 +2,7 @@ use fmc::reader::database::{Cell, Column, Index};
 use fmc::theme::DARK;
 
 use super::*;
+use crate::ui::styled::fit_start;
 
 fn measure(text: &str) -> usize {
     text.chars().count()
@@ -167,4 +168,37 @@ fn a_row_page_wraps_every_line_of_a_value_and_says_when_it_is_cut() {
     assert!(lines.iter().all(|line| line.at + wide(&line.text) <= 24), "{lines:?}");
     assert!(lines[starts[0]].text.is_empty() && lines[starts[0] + 1].text == "120", "{lines:?}");
     assert_eq!(starts[3] - starts[2], 1, "a `NULL` has no value line under its type: {lines:?}");
+}
+
+#[test]
+fn a_row_of_newlines_is_cut_at_a_bound_of_lines_and_says_so() {
+    let columns: Vec<String> = (0..60).map(|i| format!("c{i}")).collect();
+    let cells: Vec<Cell> = (0..60).map(|_| Cell::text("\n".repeat(1 << 20).as_bytes(), None, 1 << 20)).collect();
+    let (lines, starts) = row_lines(&columns, &cells, 100, &measure);
+    assert_eq!(starts.len(), 60, "every field is there");
+    assert!(lines.len() <= 10_000 + 60 * 2, "{}", lines.len());
+    let said = |text: &str| lines.iter().any(|line| line.text == text);
+    assert!(said("… shows 1,000 lines of 1.0 MB") && said("… shows the first line of 1.0 MB"));
+}
+
+#[test]
+fn a_name_of_a_megabyte_is_cut_without_measuring_it_over_and_over() {
+    let measured = std::cell::Cell::new(0);
+    let counting = |text: &str| {
+        measured.set(measured.get() + text.len());
+        text.chars().count()
+    };
+    let name = "n".repeat(1 << 20);
+    assert_eq!(fit_start(&name, 10, &counting), format!("{}…", "n".repeat(9)));
+    assert!(measured.get() < 10_000, "{}", measured.get());
+}
+
+#[test]
+fn a_schema_of_very_long_defaults_is_cut_and_says_so() {
+    let default = Some("x".repeat(1 << 20));
+    let column = Column { name: "scroll".into(), declared: "TEXT".into(), not_null: false, default, key: 0 };
+    let held = Schema { columns: vec![column; 4], indexes: Vec::new(), foreign_keys: Vec::new(), sql: None };
+    let lines = schema("scrolls", Kind::Table, &held, 100, &measure);
+    assert!(lines.len() <= 10_001, "{}", lines.len());
+    assert_eq!(lines.last().unwrap().text, "… more than the page holds");
 }

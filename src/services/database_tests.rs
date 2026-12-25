@@ -712,5 +712,7 @@ fn a_refresh_reads_nothing_until_the_files_change() {
     drop(writer);
 }
 
+#[path = "database_hostile_tests.rs"]
+mod hostile;
 #[path = "database_query_tests.rs"]
 mod query;

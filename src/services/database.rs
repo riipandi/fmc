@@ -19,7 +19,7 @@ use rusqlite::config::DbConfig;
 use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use rusqlite::limits::Limit;
 use rusqlite::types::{Value, ValueRef};
-use rusqlite::{Connection, OpenFlags, params_from_iter};
+use rusqlite::{Connection, ErrorCode, OpenFlags, params_from_iter};
 
 /// How long a list waits before it reports the rowids found since its last report.
 const LIST_WAIT: Duration = Duration::from_millis(100);
@@ -33,6 +33,10 @@ pub const MAX_SQL: i32 = 1 << 20;
 const MAX_HEAP: i64 = 256 << 20;
 /// What a statement that would do more than read is answered with.
 const READ_ONLY: &str = "Only a query that reads can run here.";
+/// What another program's lock is answered with, told by SQLite's code and not by the words of an error, which can
+/// quote any name.
+const LOCKED: &str = "database is locked";
+const NOT_UTF8: &str = "A name here is not UTF-8, so this cannot be read.";
 /// The pragmas that only describe the schema, and `data_version`, which FTS5 runs inside its queries.
 const PRAGMAS: [&str; 6] =
     ["table_list", "table_xinfo", "index_list", "index_info", "foreign_key_list", "data_version"];
@@ -300,7 +304,7 @@ fn authorize(context: AuthContext<'_>) -> Authorization {
 
 /// Whether `reason` is another program's lock.
 pub fn locked(reason: &str) -> bool {
-    reason.contains("locked") || reason.contains("busy")
+    reason == LOCKED
 }
 
 /// The filter's pattern, and the filter as a number when it is one.
@@ -365,7 +369,22 @@ fn refusal(error: rusqlite::Error) -> String {
 
 /// SQLite's own words for an error.
 fn message(error: rusqlite::Error) -> String {
+    let code = match &error {
+        rusqlite::Error::SqliteFailure(failure, _) => Some(failure.code),
+        rusqlite::Error::SqlInputError { error, .. } => Some(error.code),
+        _ => None,
+    };
+    if let Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked) = code {
+        return LOCKED.into();
+    }
     match error {
+        // rusqlite panics on a name that is not UTF-8 before the authorizer runs, and catches it, which refuses the
+        // column. The authorizer itself refuses no read.
+        rusqlite::Error::SqliteFailure(_, Some(text)) | rusqlite::Error::SqlInputError { msg: text, .. }
+            if text.starts_with("access to ") && text.ends_with(" is prohibited") =>
+        {
+            NOT_UTF8.into()
+        }
         rusqlite::Error::SqliteFailure(_, Some(text)) => text,
         rusqlite::Error::SqlInputError { msg, .. } => msg,
         error => error.to_string(),
@@ -406,66 +425,89 @@ impl Database {
     }
 
     /// The tables, then the views, each by name, with their column counts. SQLite's own tables and the tables behind a
-    /// virtual table are left out. Since v0.21.0.
+    /// virtual table are left out. A name that is not UTF-8 is shown as near as it can be, its table without columns.
+    /// Since v0.21.0.
     pub fn tables(&self) -> Result<Vec<Table>, String> {
-        let sql = "SELECT name, type, wr FROM pragma_table_list WHERE schema='main' AND type<>'shadow' \
-                   AND name NOT LIKE 'sqlite!_%' ESCAPE '!' ORDER BY type='view', name";
-        let mut tables = self.rows(sql, [], |row| {
-            let kind = match row.get::<_, String>(1)?.as_str() {
-                "view" => Kind::View,
-                "virtual" => Kind::Virtual,
-                _ => Kind::Table,
-            };
-            let keyed = kind == Kind::Table && !row.get::<_, bool>(2)?;
-            Ok(Table { name: row.get(0)?, kind, columns: None, keyed })
+        // The `PRAGMA` statements, never the `pragma_…` tables: a table of the file with that name stands in for one.
+        let listed = self.rows("PRAGMA main.table_list", [], |row| {
+            Ok((text(row, 1)?, row.get::<_, String>(2)?, row.get::<_, bool>(4)?))
         })?;
+        let mut tables: Vec<Table> = listed
+            .into_iter()
+            .filter(|(name, kind, _)| kind != "shadow" && !name.to_ascii_lowercase().starts_with("sqlite_"))
+            .map(|(name, kind, without_rowid)| {
+                let kind = match kind.as_str() {
+                    "view" => Kind::View,
+                    "virtual" => Kind::Virtual,
+                    _ => Kind::Table,
+                };
+                Table { name, kind, columns: None, keyed: kind == Kind::Table && !without_rowid }
+            })
+            .collect();
+        tables.sort_by(|a, b| (a.kind == Kind::View, &a.name).cmp(&(b.kind == Kind::View, &b.name)));
         // One query a table: a view SQLite cannot read would fail the whole list.
         for table in &mut tables {
             match self.columns(&table.name) {
-                Ok((names, shown)) => {
+                Ok((names, shown)) if !shown.is_empty() => {
                     table.columns = Some(shown.len());
                     table.keyed &= rules::rowid_alias(&names).is_some();
                 }
                 // A lock passes: it says nothing about the table.
                 Err(reason) if locked(&reason) => return Err(reason),
-                Err(_) => table.keyed = false,
+                _ => table.keyed = false,
             }
         }
         Ok(tables)
     }
 
-    /// Every column name of a table, and the names of those a `SELECT *` shows.
+    /// Every column name of a table, and the names of those a `SELECT *` shows. A name that is not UTF-8 cannot be put
+    /// in a statement, so its table is not read.
     fn columns(&self, table: &str) -> Result<(Vec<String>, Vec<String>), String> {
-        let sql = "SELECT name, hidden FROM pragma_table_xinfo(?1)";
-        let all = self.rows(sql, [table], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)))?;
+        let sql = format!("PRAGMA main.table_xinfo({})", rules::quoted(table));
+        let all = self.rows(&sql, [], |row| Ok((row.get::<_, String>(1), row.get::<_, i64>(6)?)))?;
+        let all: Vec<(String, i64)> = all
+            .into_iter()
+            .map(|(name, hidden)| Ok((name.map_err(|_| NOT_UTF8)?, hidden)))
+            .collect::<Result<_, &str>>()?;
         let names = all.iter().map(|(name, _)| name.clone()).collect();
         Ok((names, all.into_iter().filter(|(_, hidden)| *hidden != 1).map(|(name, _)| name).collect()))
     }
 
     /// The columns, keys, indexes, and `CREATE` text of a table or a view. Since v0.21.0.
     pub fn schema(&self, table: &str) -> Result<Schema, String> {
-        let sql = "SELECT name, type, \"notnull\", dflt_value, pk FROM pragma_table_xinfo(?1) WHERE hidden<>1";
-        let columns = self.rows(sql, [table], |row| {
-            Ok(Column {
-                name: row.get(0)?,
-                declared: row.get(1)?,
-                not_null: row.get(2)?,
-                default: row.get(3)?,
-                key: row.get(4)?,
-            })
+        let pragma = |name: &str, of: &str| format!("PRAGMA main.{name}({})", rules::quoted(of));
+        // `cid, name, type, notnull, dflt_value, pk, hidden`
+        let columns = self.rows(&pragma("table_xinfo", table), [], |row| {
+            let column = Column {
+                name: text(row, 1)?,
+                declared: text(row, 2)?,
+                not_null: row.get(3)?,
+                default: optional(row, 4)?,
+                key: row.get(5)?,
+            };
+            Ok((column, row.get::<_, i64>(6)?))
         })?;
-        let mut indexes = self.rows("SELECT name, \"unique\" FROM pragma_index_list(?1)", [table], |row| {
-            Ok(Index { name: row.get(0)?, unique: row.get(1)?, columns: Vec::new() })
+        let columns = columns.into_iter().filter(|(_, hidden)| *hidden != 1).map(|(column, _)| column).collect();
+        // `seq, name, unique, origin, partial`
+        let mut indexes = self.rows(&pragma("index_list", table), [], |row| {
+            Ok(Index { name: text(row, 1)?, unique: row.get(2)?, columns: Vec::new() })
         })?;
         for index in &mut indexes {
-            let sql = "SELECT name FROM pragma_index_info(?1) ORDER BY seqno";
-            index.columns = self.rows(sql, [&index.name], |row| row.get(0))?;
+            // `seqno, cid, name`
+            let mut found = self
+                .rows(&pragma("index_info", &index.name), [], |row| Ok((row.get::<_, i64>(0)?, optional(row, 2)?)))?;
+            found.sort_by_key(|(at, _)| *at);
+            index.columns = found.into_iter().map(|(_, name)| name).collect();
         }
-        let sql = "SELECT \"from\", \"table\", \"to\" FROM pragma_foreign_key_list(?1) ORDER BY id, seq";
-        let foreign_keys =
-            self.rows(sql, [table], |row| Ok(ForeignKey { from: row.get(0)?, table: row.get(1)?, to: row.get(2)? }))?;
+        // `id, seq, table, from, to`
+        let mut keys = self.rows(&pragma("foreign_key_list", table), [], |row| {
+            let key = ForeignKey { from: text(row, 3)?, table: text(row, 2)?, to: optional(row, 4)? };
+            Ok(((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?), key))
+        })?;
+        keys.sort_by_key(|(at, _)| *at);
+        let foreign_keys = keys.into_iter().map(|(_, key)| key).collect();
         let sql = "SELECT sql FROM sqlite_schema WHERE name=?1 AND type IN ('table','view')";
-        let sql = self.rows(sql, [table], |row| row.get::<_, Option<String>>(0))?.pop().flatten();
+        let sql = self.rows(sql, [table], |row| optional(row, 0))?.pop().flatten();
         Ok(Schema { columns, indexes, foreign_keys, sql })
     }
 
@@ -481,10 +523,14 @@ impl Database {
     fn source(&self, table: &str) -> Result<(Vec<String>, Option<&'static str>), String> {
         let (names, shown) = self.columns(table)?;
         if names.is_empty() {
-            return Err(format!("no such table: {table}"));
+            // A name shown in another shape than the file holds it is not one that is gone.
+            let shown_as = table.contains(char::REPLACEMENT_CHARACTER);
+            return Err(if shown_as { NOT_UTF8.into() } else { format!("no such table: {table}") });
         }
-        let sql = "SELECT type='table' AND NOT wr FROM pragma_table_list WHERE schema='main' AND name=?1";
-        let has_rowid = self.rows(sql, [table], |row| row.get::<_, bool>(0))?.contains(&true);
+        let listed = self.rows(&format!("PRAGMA main.table_list({})", rules::quoted(table)), [], |row| {
+            Ok((text(row, 1)?, row.get::<_, String>(2)?, row.get::<_, bool>(4)?))
+        })?;
+        let has_rowid = listed.iter().any(|(name, kind, wr)| name == table && kind == "table" && !wr);
         let key = has_rowid.then(|| rules::rowid_alias(&names)).flatten();
         Ok((shown, key))
     }
@@ -658,6 +704,20 @@ impl Database {
         }
         Ok(Block { columns, rowids, rows })
     }
+}
+
+/// A name or a text of the schema, as near as UTF-8 takes it.
+fn text(row: &rusqlite::Row<'_>, column: usize) -> rusqlite::Result<String> {
+    Ok(optional(row, column)?.unwrap_or_default())
+}
+
+/// `text`, or `None` for `NULL`.
+fn optional(row: &rusqlite::Row<'_>, column: usize) -> rusqlite::Result<Option<String>> {
+    Ok(match row.get_ref(column)? {
+        ValueRef::Null => None,
+        ValueRef::Text(read) => Some(String::from_utf8_lossy(read).into_owned()),
+        _ => row.get::<_, Option<String>>(column)?,
+    })
 }
 
 /// The `count` values of a result row, from its column `first` (`rules::block_sql`).

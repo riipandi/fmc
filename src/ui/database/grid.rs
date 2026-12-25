@@ -20,6 +20,10 @@ const FIELD_PAD: usize = 16;
 const TYPE_CELLS: usize = 7;
 /// The cells of a long column that are enough to keep it where it is rather than scroll to it.
 const ENOUGH: usize = 24;
+/// The most lines one value takes on the row page.
+const VALUE_LINES: usize = 1_000;
+/// The lines a row's values take together, past which each takes one.
+const ROW_LINES: usize = 10_000;
 /// The narrowest the row page's values get beside their names before they go below them.
 const VALUE_MIN: usize = 20;
 
@@ -246,7 +250,8 @@ pub fn row_lines(columns: &[String], cells: &[Cell], width: usize, measure: Meas
                 continue;
             }
         }
-        for line in value_lines(cell, value_at, width, measure) {
+        let most = if lines.len() < ROW_LINES { VALUE_LINES } else { 1 };
+        for line in value_lines(cell, value_at, width, measure, most) {
             let Line { tone, at, text } = line;
             lines.push(RowLine { field, label: label.take(), type_at, tone, at, text });
         }
@@ -254,23 +259,38 @@ pub fn row_lines(columns: &[String], cells: &[Cell], width: usize, measure: Meas
     (lines, starts)
 }
 
-/// A value's lines from the cell `at`, each newline its own and each long line wrapped.
-fn value_lines(cell: &Cell, at: usize, width: usize, measure: Measure<'_>) -> Vec<Line> {
+/// A value's lines from the cell `at`, each newline its own and each long line wrapped, `most` of them at most and then
+/// how much that is of.
+fn value_lines(cell: &Cell, at: usize, width: usize, measure: Measure<'_>, most: usize) -> Vec<Line> {
     let mut lines = Vec::new();
-    let mut push = |tone, text: &str| wrap(&mut lines, Line { tone, at, text: text.into() }, width, measure);
+    let mut push =
+        |tone, text: &str, most| wrap(&mut lines, Line { tone, at, text: text.into() }, width, measure, most);
     match cell {
-        Cell::Null => push(Tone::Muted, "NULL"),
+        Cell::Null => {
+            push(Tone::Muted, "NULL", most);
+        }
         Cell::Text { text, bytes, cut } => {
-            for line in display_text(text).split('\n') {
-                push(Tone::Text, &line.replace('\t', "  "));
-            }
-            if *cut {
-                let shown = format_size(text.len() as u64);
-                push(Tone::Muted, &format!("… shows {shown} of {}", format_size(*bytes)));
+            // Line by line, so what is past the bound is neither copied nor wrapped.
+            let whole = text.split('\n').all(|line| {
+                let line = display_text(line.strip_suffix('\r').unwrap_or(line)).replace('\t', "  ");
+                line.split('\n').all(|part| push(Tone::Text, part, most))
+            });
+            let note = if !whole {
+                let shown = if most == 1 { "the first line".into() } else { format!("{} lines", grouped(most)) };
+                Some(format!("… shows {shown} of {}", format_size(*bytes)))
+            } else {
+                cut.then(|| format!("… shows {} of {}", format_size(text.len() as u64), format_size(*bytes)))
+            };
+            if let Some(note) = note {
+                push(Tone::Muted, &note, usize::MAX);
             }
         }
-        Cell::Blob { .. } => push(Tone::Muted, &cell.shown()),
-        Cell::Integer(_) | Cell::Real(_) => push(Tone::Text, &cell.shown()),
+        Cell::Blob { .. } => {
+            push(Tone::Muted, &cell.shown(), most);
+        }
+        Cell::Integer(_) | Cell::Real(_) => {
+            push(Tone::Text, &cell.shown(), most);
+        }
     }
     lines
 }

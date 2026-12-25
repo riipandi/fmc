@@ -58,9 +58,13 @@ pub fn editor(
     drawn
 }
 
+/// The most lines a message in the grid's place takes.
+const SAID_LINES: usize = 100;
+
 /// `text` wrapped to the pane, in place of the grid: what to press, or why the query failed. Since v0.21.0.
 pub fn said(text: &str, fg: Hex, width: usize, measure: Measure<'_>) -> Vec<Vec<Piece>> {
     let mut lines = Vec::new();
-    wrap(&mut lines, Line { tone: Tone::Text, at: INSET, text: display_label(text) }, width, measure);
+    // An error quotes the names it is about, which can be as long as the file likes.
+    wrap(&mut lines, Line { tone: Tone::Text, at: INSET, text: display_label(text) }, width, measure, SAID_LINES);
     lines.into_iter().map(|line| vec![Piece::new(line.at, line.text, fg)]).collect()
 }

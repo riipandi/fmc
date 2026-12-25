@@ -26,6 +26,8 @@ const NARROW: usize = 7;
 /// The widest a schema pads a column's name and its type.
 const NAME_PAD: usize = 24;
 const TYPE_PAD: usize = 16;
+/// The most lines the schema page takes.
+const SCHEMA_LINES: usize = 10_000;
 /// How much of a `CREATE` text the schema page shows.
 const SQL_BYTES: usize = 64 * 1024;
 
@@ -136,8 +138,10 @@ pub struct Line {
 /// keys, and the `CREATE` text. A line too long for the pane wraps, so a phone loses nothing. Since v0.21.0.
 pub fn schema(name: &str, kind: Kind, schema: &Schema, width: usize, measure: Measure<'_>) -> Vec<Line> {
     let mut lines = Vec::new();
-    let mut push =
-        |tone: Tone, at: usize, text: &str| wrap(&mut lines, Line { tone, at, text: text.into() }, width, measure);
+    let mut cut = false;
+    let mut push = |tone: Tone, at: usize, text: &str| {
+        cut |= !wrap(&mut lines, Line { tone, at, text: text.into() }, width, measure, SCHEMA_LINES);
+    };
     let heading = |push: &mut dyn FnMut(Tone, usize, &str), title: &str| {
         push(Tone::Muted, 0, "");
         push(Tone::Heading, INSET, title);
@@ -199,11 +203,18 @@ pub fn schema(name: &str, kind: Kind, schema: &Schema, width: usize, measure: Me
             push(Tone::Muted, INSET * 2, "…");
         }
     }
+    if cut {
+        lines.push(Line { tone: Tone::Muted, at: INSET, text: "… more than the page holds".into() });
+    }
     lines
 }
 
-/// Adds `line` to `lines`, cut into as many as the pane needs, at a space where the line has one.
-fn wrap(lines: &mut Vec<Line>, line: Line, width: usize, measure: Measure<'_>) {
+/// Adds `line` to `lines`, cut into as many as the pane needs, at a space where the line has one, while `lines` holds
+/// fewer than `most`. `false` when that left some of it out.
+fn wrap(lines: &mut Vec<Line>, line: Line, width: usize, measure: Measure<'_>, most: usize) -> bool {
+    if lines.len() >= most {
+        return false;
+    }
     let room = width.saturating_sub(line.at + RIGHT).max(1);
     let mut text = String::new();
     let mut cells = 0;
@@ -215,12 +226,16 @@ fn wrap(lines: &mut Vec<Line>, line: Line, width: usize, measure: Measure<'_>) {
             let cut = text.rfind(' ').filter(|&at| !text[..at].trim().is_empty()).map_or(text.len(), |at| at + 1);
             let rest = text.split_off(cut);
             lines.push(Line { text: std::mem::replace(&mut text, rest), ..line.clone() });
+            if lines.len() >= most {
+                return false;
+            }
             cells = measure(&text);
         }
         text.push(character);
         cells += wide;
     }
     lines.push(Line { text, ..line });
+    true
 }
 
 /// The lines in view as pieces, in the palette's colours. Since v0.21.0.
