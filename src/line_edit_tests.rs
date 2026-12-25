@@ -1,5 +1,5 @@
 //! The line editor: each edit at both ends and in the middle, Unicode text, and the word boundaries. The word cases
-//! are OpenTUI's own: `tests/edit-buffer_test.zig` (`word boundary and line end walks`) at the 0.9.9 tag, with the
+//! are OpenTUI's own: `tests/edit-buffer_test.zig` (`word boundary and line end walks`) at the 0.9.19 tag, with the
 //! CJK positions counted in characters rather than cells.
 
 use super::*;

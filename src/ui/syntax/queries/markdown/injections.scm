@@ -1,6 +1,6 @@
 ; fmc: Core's injections (the origin project's markdown source) use #set-lang-from-info-string! and #offset!, which the
 ; binding does not evaluate, and inline text needs its punctuation kept. This is the binding's own MARKDOWN_INJECTIONS
-; (opentui-0.9.9, src/syntax/highlight.rs), which it applies to the same grammar.
+; (opentui-0.9.19, src/syntax/highlight.rs), which it applies to the same grammar.
 
 (fenced_code_block
   (info_string (language) @injection.language)

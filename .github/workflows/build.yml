@@ -29,7 +29,7 @@ env:
   CARGO_TERM_COLOR: always
   ZIG_VERSION: 0.17.1
   # Keep in step with .cargo/config.toml, scripts/opentui-native.sh, and ci.yml.
-  OPENTUI_VERSION: 0.9.9
+  OPENTUI_VERSION: 0.9.19
 
 jobs:
   # Builds the OpenTUI native library for all four targets once, on one macOS runner (as upstream does), and passes it

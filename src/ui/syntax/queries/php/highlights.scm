@@ -1,4 +1,4 @@
-; From tree-sitter-php 0.25.2 (MIT, LICENSE beside this file), the query its crate ships, with one change: module and
+; From tree-sitter-php 0.26.0 (MIT, LICENSE beside this file), the query its crate ships, with one change: module and
 ; module.builtin are namespace, the name the palette styles.
 
 [

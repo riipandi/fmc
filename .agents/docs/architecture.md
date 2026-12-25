@@ -1,6 +1,6 @@
 # Architecture
 
-updated: 2026-12-25T01:00:05+07:00
+updated: 2026-12-25T07:05:43+07:00
 
 The architecture and the reasoning behind it. The layout lives in `shape.md`; the binding rules derived from these decisions live in `rules.md` and `rust.md`. The records keep the why, so a settled decision is not re-litigated.
 
@@ -37,7 +37,7 @@ A record without a date was decided by the owner on 2026-11-26, in the planning 
 
 Engine, platforms, build, licences, packaging, and the reference.
 
-- The UI engine is the official OpenTUI Rust binding, `opentui` and `opentui-sys` pinned at =0.9.9 with the `tree-sitter` feature
+- The UI engine is the official OpenTUI Rust binding, `opentui` and `opentui-sys` pinned at =0.9.19 with the `tree-sitter` feature
 - The native library is built from source without video, one path for dev and release
 - fmc is licensed `MIT OR Apache-2.0`
 - Platforms: macOS and Linux, on four targets

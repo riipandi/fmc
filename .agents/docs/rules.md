@@ -1,6 +1,6 @@
 # Rules
 
-updated: 2026-12-25T01:00:05+07:00
+updated: 2026-12-25T07:05:43+07:00
 
 The cross-area rules behind `AGENTS.md`. Rust code contracts: `rust.md`. Reasoning and decisions: `architecture.md`, which lists the records in `architecture/`. Read the section a change touches before touching it.
 
@@ -61,15 +61,15 @@ fmc hands a file or folder to the platform's launcher through `services/launch.r
 
 ### Approved for phase 1 (owner, 2026-11-26)
 
-Versions are the crates.io snapshot of 2026-11-26 (`research/dependency-survey.md`); each lands in the plan phase that first uses it, and the phase confirms the version still resolves. Anything not listed needs a new approval.
+The tables below show the versions `Cargo.toml` declares, last raised on 2026-12-25 (owner). The first approval used the crates.io snapshot of 2026-11-26 (`research/dependency-survey.md`); each lands in the plan phase that first uses it, and the phase confirms the version still resolves. Anything not listed needs a new approval.
 
 | Crate | Version | Features | For |
 | --- | --- | --- | --- |
-| `opentui`, `opentui-sys` | `=0.9.9` | default (`static`), `tree-sitter` | UI engine and native library binding |
+| `opentui`, `opentui-sys` | `=0.9.19` | default (`static`), `tree-sitter` | UI engine and native library binding |
 | `clap` | `4.6` | `default-features = false`, `std`, `derive`, `help`, `usage` | Command line |
 | `anyhow` | `1.0` | default | Error plumbing |
 | `imagesize` | `0.15` | default | Image width, height, and format from the header |
-| `icu_collator` | `2.4` | default (`compiled_data`) | Tree sort order (the order of `Intl.Collator`) |
+| `icu_collator` | `2.4.1` | default (`compiled_data`) | Tree sort order (the order of `Intl.Collator`) |
 | `tree-sitter-json` `=0.24.8`, `tree-sitter-css` `=0.25.0`, `tree-sitter-html` `=0.23.2`, `tree-sitter-go` `=0.25.0`, `tree-sitter-python` `=0.25.0`, `tree-sitter-bash` `=0.25.1`, `tree-sitter-yaml` `=0.7.2`, `tree-sitter-toml-ng` `=0.7.0`, `tree-sitter-c` `=0.24.2`, `tree-sitter-java` `=0.23.5` | exact | default | The grammars the origin project vendors beyond OpenTUI's bundled set |
 | `tree-sitter-javascript` `=0.25.0`, `tree-sitter-typescript` `=0.23.2`, `tree-sitter-md` `=0.5.4`, `tree-sitter-zig` `=1.1.2` | exact (the versions `opentui` already links) | default | Language handles to register Core's highlight queries for JS, TS, TSX, JSX, Markdown, and Zig (owner, 2026-11-26) |
 | dev: `insta` `1.49`, `assert_cmd` `2.2`, `tempfile` `3.27` | | default | Snapshots, CLI tests, fixture repositories |
@@ -120,7 +120,7 @@ Decision D4 of `plan-00012-write-operations.md`: deleted entries go to the macOS
 
 | Crate | Version | Features | For |
 | --- | --- | --- | --- |
-| `trash` | `=5.4.0` | default | Move to the Trash (`src/services/write.rs`); MIT |
+| `trash` | `=5.4.2` | default | Move to the Trash (`src/services/write.rs`); MIT |
 
 ### Approved for plan-00018 phase 1 (owner, 2026-11-28)
 
@@ -128,8 +128,8 @@ Decision O1 of `plan-00018-remaining-grammars.md`: two grammar crates that load 
 
 | Crate | Version | Features | For |
 | --- | --- | --- | --- |
-| `tree-sitter-tsquery` | `=0.8.0` | default | Tree-sitter query files (`.scm`, filetype `query`); Apache-2.0; its build script uses `cc` 1.11.3, already in the lock |
-| `tree-sitter-json5-orchard` | `=0.1.1` | default | JSON5 (`.json5`); MIT; a fork of the grammar Neovim uses; its build script uses `cc` 1.11.3 |
+| `tree-sitter-tsquery` | `=0.8.0` | default | Tree-sitter query files (`.scm`, filetype `query`); Apache-2.0; its build script uses `cc`, already in the lock |
+| `tree-sitter-json5-orchard` | `=0.1.1` | default | JSON5 (`.json5`); MIT; a fork of the grammar Neovim uses; its build script uses `cc` |
 
 ### Approved for plan-00018 phase 2 (owner, 2026-11-28)
 
@@ -137,7 +137,7 @@ Decision O2 of `plan-00018-remaining-grammars.md`: a build dependency that compi
 
 | Crate | Version | Features | For |
 | --- | --- | --- | --- |
-| `cc` (build dependency) | `=1.11.3` | default | Compiles `vendor/grammars/<name>/src/parser.c` (and `scanner.c` where present) for `build.rs`; MIT OR Apache-2.0 |
+| `cc` (build dependency) | `=1.15.0` | default | Compiles `vendor/grammars/<name>/src/parser.c` (and `scanner.c` where present) for `build.rs`; MIT OR Apache-2.0 |
 
 ### Approved for plan-00024 phase 1 (owner, 2026-11-28)
 
@@ -162,10 +162,10 @@ Decision O3 (b) of `plan-00024-common-grammars.md` ("avoid vendoring"): the only
 
 | Crate | Version | Features | For |
 | --- | --- | --- | --- |
-| `konomanoasa-tree-sitter-gitignore` | `=0.7.3` | default | `.gitignore` and the ignore files that copy its syntax (`gitignore`); MIT |
-| `konomanoasa-tree-sitter-gitattributes` | `=0.8.2` | default | `.gitattributes` (`gitattributes`); MIT |
-| `konomanoasa-tree-sitter-gitconfig` | `=0.7.3` | default | `.gitconfig`, `.gitmodules` (`gitconfig`); MIT |
-| `konomanoasa-tree-sitter-editorconfig` | `=0.9.2` | default | `.editorconfig` (`editorconfig`); MIT |
+| `konomanoasa-tree-sitter-gitignore` | `=0.10.1` | default | `.gitignore` and the ignore files that copy its syntax (`gitignore`); MIT |
+| `konomanoasa-tree-sitter-gitattributes` | `=0.11.1` | default | `.gitattributes` (`gitattributes`); MIT |
+| `konomanoasa-tree-sitter-gitconfig` | `=0.10.1` | default | `.gitconfig`, `.gitmodules` (`gitconfig`); MIT |
+| `konomanoasa-tree-sitter-editorconfig` | `=0.12.1` | default | `.editorconfig` (`editorconfig`); MIT |
 
 ### Approved for plan-00024 phase 3 (owner, 2026-11-28)
 
@@ -174,9 +174,9 @@ Decisions O1 (a) and O2 of `plan-00024-common-grammars.md`: the wave-2 language 
 | Crate | Version | Features | For |
 | --- | --- | --- | --- |
 | `tree-sitter-cpp` | `=0.23.4` | default | C++ (`cpp`); MIT; its query colours little, so fmc's is nvim-treesitter's |
-| `tree-sitter-c-sharp` | `=0.24.0` | default | C# (`csharp`); MIT |
+| `tree-sitter-c-sharp` | `=0.25.1` | default | C# (`csharp`); MIT |
 | `tree-sitter-ruby` | `=0.23.1` | default | Ruby (`ruby`); MIT |
-| `tree-sitter-php` | `=0.25.2` | default | PHP (`php`), with its HTML; MIT |
+| `tree-sitter-php` | `=0.26.0` | default | PHP (`php`), with its HTML; MIT |
 | `tree-sitter-kotlin-sg` | `=0.4.1` | default | Kotlin (`kotlin`); MIT; ast-grep's fork of the grammar Neovim uses, the only Kotlin crate whose query compiles |
 | `tree-sitter-swift` | `=0.7.4` | default | Swift (`swift`); MIT |
 | `tree-sitter-dart` | `=0.3.0` | default | Dart (`dart`); MIT |
@@ -187,15 +187,15 @@ Decision D6 of `plan-00028-folder-view-file-events.md`: `libc` becomes a direct 
 
 | Crate | Version | Features | For |
 | --- | --- | --- | --- |
-| `libc` | `0.2.191` | default | Owner and group names (`getpwuid_r`, `getgrgid_r`) and the local time offset of a modification time (`localtime_r`), in `src/services/users.rs`; MIT OR Apache-2.0 |
+| `libc` | `0.2.192` | default | Owner and group names (`getpwuid_r`, `getgrgid_r`) and the local time offset of a modification time (`localtime_r`), in `src/services/users.rs`; MIT OR Apache-2.0 |
 
 ### Approved for plan-00028 phase 3 (owner, 2026-11-29)
 
-Decisions D8 and D10 of `plan-00028-folder-view-file-events.md`: file events replace the browse poll (RI-8). `notify` is the platform's watcher (inotify on Linux, FSEvents on macOS, the default features); `notify-debouncer-mini` batches its events for 200 ms. The lock gains fifteen packages (`notify`, `notify-debouncer-mini`, `notify-types`, `inotify`, `inotify-sys`, `kqueue`, `kqueue-sys`, `mio`, `same-file`, `walkdir`, `wasi`, `winapi-util`, `objc2-core-foundation`, `objc2-core-services`, `xxhash-rust`), and no package changes version. `notify` 9.0.0 needs Rust 1.91, which the pinned toolchain meets.
+Decisions D8 and D10 of `plan-00028-folder-view-file-events.md`: file events replace the browse poll (RI-8). `notify` is the platform's watcher (inotify on Linux, FSEvents on macOS, the default features); `notify-debouncer-mini` batches its events for 200 ms. The lock gains fifteen packages (`notify`, `notify-debouncer-mini`, `notify-types`, `inotify`, `inotify-sys`, `kqueue`, `kqueue-sys`, `mio`, `same-file`, `walkdir`, `wasi`, `winapi-util`, `objc2-core-foundation`, `objc2-core-services`, `xxhash-rust`), and no package changes version. `notify` 9 needs Rust 1.91, which the pinned toolchain meets.
 
 | Crate | Version | Features | For |
 | --- | --- | --- | --- |
-| `notify` | `9.0.0` | default | The platform's file watcher (`src/services/watch.rs`); CC0-1.0, with a crate-scoped licence exception (`Licenses`) |
+| `notify` | `9.0.1` | default | The platform's file watcher (`src/services/watch.rs`); CC0-1.0, with a crate-scoped licence exception (`Licenses`) |
 | `notify-debouncer-mini` | `0.8.0` | default | The 200 ms debounce of the watcher's events; MIT OR Apache-2.0 |
 
 `notify` brings `xxhash-rust` 0.8.21, which is BSL-1.0 and takes the second crate-scoped exception.
@@ -206,22 +206,22 @@ Decision D4 of `plan-00029-self-update-more-grammars.md`: `fmc update` reads Git
 
 | Crate | Version | Features | For |
 | --- | --- | --- | --- |
-| `ureq` | `3.5.2` | `default-features = false`, `rustls-no-provider`, `platform-verifier` | The GitHub client (`src/services/update/http.rs`); MIT OR Apache-2.0 |
-| `rustls` | `0.23.46` | `default-features = false`, `ring`, `std`, `tls12`, `logging` | The TLS provider ureq uses, passed in explicitly; Apache-2.0 OR ISC OR MIT (`ring` is Apache-2.0 AND ISC, which the gate allows) |
+| `ureq` | `3.6.0` | `default-features = false`, `rustls-no-provider`, `platform-verifier` | The GitHub client (`src/services/update/http.rs`); MIT OR Apache-2.0 |
+| `rustls` | `0.23.49` | `default-features = false`, `ring`, `std`, `tls12`, `logging` | The TLS provider ureq uses, passed in explicitly; Apache-2.0 OR ISC OR MIT (`ring` is Apache-2.0 AND ISC, which the gate allows) |
 
 ### Approved for plan-00029 phase 4 (owner, 2026-11-29)
 
-Decision D9 of `plan-00029-self-update-more-grammars.md`: the seven parked grammars (RI-21) take the crates below, each pinned exactly and linked into the binary. Groovy is `0.6.0`, half the size of `0.7.0` under the same licence. The lock gains their packages and no existing version changes.
+Decision D9 of `plan-00029-self-update-more-grammars.md`: the seven parked grammars (RI-21) take the crates below, each pinned exactly and linked into the binary. Groovy started at `0.6.0` for its size (a 1.4 MB parser object); `0.9.0` is 3.3 MB, which the smaller C# parser of the same upgrade offsets (owner, 2026-12-25). The lock gains their packages and no existing version changes.
 
 | Crate | Version | Features | For |
 | --- | --- | --- | --- |
-| `tree-sitter-scala` | `=0.26.14` | default | Scala and `.sbt` (`queries/scala/`); MIT |
+| `tree-sitter-scala` | `=0.26.15` | default | Scala and `.sbt` (`queries/scala/`); MIT |
 | `tree-sitter-haskell` | `=0.24.1` | default | Haskell (`queries/haskell/`); MIT |
 | `tree-sitter-ocaml` | `=0.26.0` | default | OCaml, its `LANGUAGE_OCAML` only (`queries/ocaml/`); MIT |
 | `tree-sitter-objc` | `=3.0.2` | default | Objective-C and `.m`, `.mm` (`queries/objc/`); MIT |
 | `tree-sitter-r` | `=1.3.0` | default | R (`queries/r/`); MIT |
 | `tree-sitter-powershell` | `=0.26.6` | default | PowerShell and `.psd1` (`queries/powershell/`); MIT |
-| `dekobon-tree-sitter-groovy` | `=0.6.0` | default | Groovy, `.gradle`, and `Jenkinsfile` (`queries/groovy/`); Apache-2.0 OR MIT |
+| `dekobon-tree-sitter-groovy` | `=0.9.0` | default | Groovy, `.gradle`, and `Jenkinsfile` (`queries/groovy/`); Apache-2.0 OR MIT |
 
 ### Approved for later (owner, 2026-11-26)
 
