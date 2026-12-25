@@ -305,16 +305,11 @@ pub fn start(app: &App, m: &mut Model, ui: &Ui, act: Act) {
         }
         Act::Rename => {
             let Some(entry) = entry else { return };
-            // The field types the name as text: a name that is not UTF-8 has no text, and a control character would
-            // reach the terminal from the field, which does not filter it when it is set.
-            let Some(name) = entry.path.file_name().and_then(|name| name.to_str()) else {
-                return refuse(m, "This name is not UTF-8, so fmc cannot rename it.");
-            };
-            if display_text(name) != name {
-                return refuse(m, "This name has a control character, so fmc cannot rename it.");
+            if let Some(reason) = rename_refusal(&entry.path) {
+                return refuse(m, reason);
             }
             let dialog = Dialog::new("Rename", "Give it a new name.", true, &["Cancel", "OK"], 1);
-            let name = name.to_owned();
+            let name = entry.path.file_name().unwrap_or_default().to_string_lossy().into_owned();
             ask(m, ui, Task::Rename { path: entry.path }, dialog, &name);
             caret_before_extension(ui, &name);
         }
@@ -620,6 +615,16 @@ pub(super) fn relist_shown(m: &mut Model, folder: PathBuf) {
     folder::relist_if_shown(m, &folder);
     if m.browser.tree.is_expanded(&folder) {
         tree::list(m, folder);
+    }
+}
+
+/// Why an entry's name cannot be edited, or `None` when it can. A field holds the name as text: a name that is not UTF-8
+/// has no text, and a control character would reach the terminal from the field, which does not filter it when it is set.
+pub(super) fn rename_refusal(path: &Path) -> Option<&'static str> {
+    match path.file_name().unwrap_or_default().to_str() {
+        None => Some("This name is not UTF-8, so fmc cannot rename it."),
+        Some(name) if display_text(name) != name => Some("This name has a control character, so fmc cannot rename it."),
+        Some(_) => None,
     }
 }
 

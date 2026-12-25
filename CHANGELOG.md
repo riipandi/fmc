@@ -13,10 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A `git` or other command that hangs is stopped with every process it started, so the changes view and the git marks no longer wait past 15 seconds.
 - Bookmarks and per-folder choices of other folders are no longer erased when fmc's state file grows past 1 MiB or cannot be read for a moment.
 - fmc shows the repository of the folder it opened, even when it starts from a git hook or a shell that sets `GIT_DIR`.
+- A rename that changes only the case of letters, such as `hedwig.txt` to `Hedwig.txt`, works on macOS.
+- `Alt+r` renames a folder and entries inside it together, and refuses a name that is not UTF-8 or has a control character instead of rewriting it.
 
 ### Security
 
 - Browsing a repository no longer runs its `post-index-change` hook, and other users of a shared temporary folder can no longer read fmc's copy of the git index.
+- A copy of a private file or folder is private while it is made, not only once it is done.
 
 ## [0.21.0] - 2026-12-25
 

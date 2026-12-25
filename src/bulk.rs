@@ -125,6 +125,25 @@ pub fn rename_plan(paths: &[PathBuf], lines: &[String]) -> Result<Vec<Change>, S
     Ok(changes)
 }
 
+/// Where each entry of `changes` is once the whole batch is made: under its new name, in a folder that the batch may have
+/// renamed too.
+pub fn paths_after(changes: &[Change]) -> Vec<PathBuf> {
+    let named: HashMap<&Path, &str> =
+        changes.iter().map(|change| (change.path.as_path(), change.to.as_str())).collect();
+    let after = |path: &Path| {
+        let (mut before, mut after) = (PathBuf::new(), PathBuf::new());
+        for part in path.components() {
+            before.push(part);
+            match named.get(before.as_path()) {
+                Some(name) => after.push(name),
+                None => after.push(part),
+            }
+        }
+        after
+    };
+    changes.iter().map(|change| after(&change.path)).collect()
+}
+
 /// The plan of a create save: one entry for each line that names one, or the reason the whole batch is refused. A blank
 /// line is skipped; a trailing `/` makes a folder. Two lines that name one entry are refused. Since v0.19.0.
 pub fn create_plan(lines: &[String]) -> Result<Vec<New>, String> {

@@ -1,6 +1,6 @@
 # Architecture: Files
 
-updated: 2026-12-25T16:45:48+07:00
+updated: 2026-12-25T16:49:05+07:00
 
 File operations, menus, the Trash, and other apps. The record format and the list of every record: `../architecture.md`.
 
@@ -234,8 +234,8 @@ Context: the owner asked (2026-11-30, plan-00031 D5 to D7) for renaming and crea
 Decision (owner, 2026-11-30; plan-00031 D5 to D7):
 
 - One editor serves both: `Alt+r` on the sidebar or the table opens it with the marked entries' names, one per line in path order (the row's name when nothing is marked); `Alt+a` opens it empty. Ctrl+s saves, Esc cancels, and the caret keys, typing, Enter (a new line), and Backspace and Delete edit the lines. The lines and their caret are pure (`lines.rs`); the box is drawn from pieces with line numbers and a caret glyph (`ui/editor.rs`), and it is an overlay like the menu and the dialog, so it takes every key.
-- A rename save plans the lines (`bulk.rs` `rename_plan`) and refuses the whole batch with the reason when the line count differs from the names, a line is empty, a line is not one name (`.`, `..`, a `/`, or a NUL), or two lines name one entry in one folder. Entries in different folders may share a name. A plan with no change says `No name changed.`. A valid plan shows its review: `old → new` for each changed line, and Enter runs it, Esc goes back to the lines.
-- A taken name is refused on the worker, before the first move (`services/bulk.rs` `rename`): a new name held by an entry the batch does not move stops the batch, and nothing moves. The batch moves each changing entry to a temporary name in its folder first, then to its new name, so a swap or a cycle never needs a name another entry still holds. An error part way through undoes the moves made, in reverse. Renames stay in their folders: a `/` is refused, as a single rename refuses it.
+- A rename save plans the lines (`bulk.rs` `rename_plan`) and refuses the whole batch with the reason when the line count differs from the names, a line is empty, a line is not one name (`.`, `..`, a `/`, or a NUL), or two lines name one entry in one folder. Entries in different folders may share a name. A name that is not UTF-8 or has a control character refuses the editor, since its line cannot hold it. A plan with no change says `No name changed.`. A valid plan shows its review: `old → new` for each changed line, and Enter runs it, Esc goes back to the lines.
+- A taken name is refused on the worker, before the first move (`services/bulk.rs` `rename`): a new name held by an entry the batch does not move stops the batch, and nothing moves. The batch moves each changing entry to a temporary name in its folder first, then to its new name, so a swap or a cycle never needs a name another entry still holds. The deepest entries go first, so a folder and entries inside it can be in one batch (audit-00003, F-07). An error part way through undoes the moves made, in reverse. Renames stay in their folders: a `/` is refused, as a single rename refuses it.
 - The marks follow a rename: the old names are unmarked and the new names marked, when the batch succeeded.
 - A create save plans the lines (`create_plan`): a blank line is skipped, a trailing `/` makes a folder, and two lines that name one entry are refused. The entries are created on a worker in the folder a new file would go to; a name that is taken is skipped and listed in the footer, and nothing is overwritten. A create has no review: its names are the lines, and a skip is reported, not refused.
 - The editor's keys are `Alt+r` and `Alt+a` on the sidebar and the table, in the same contexts as the file actions. `Alt+r` and `Alt+a` were free in the key map (`keys/bindings.rs`).
