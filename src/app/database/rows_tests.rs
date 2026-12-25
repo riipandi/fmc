@@ -2,6 +2,7 @@
 
 use super::super::actions::anchor;
 use super::*;
+use crate::services::database::Answer;
 
 /// A view of three seats, each scroll long enough for the grid to cut it, so it is read again for the row page and a
 /// copy. Harry's is past what a copy takes, so a copy that reads his row in another's place says so.
@@ -85,4 +86,23 @@ fn a_failed_sort_keeps_its_reason_when_the_database_is_read_again() {
     b.check();
     b.await_screen("changed");
     assert!(b.screen().contains("locked") && !b.screen().contains("No row"), "{}", b.screen());
+}
+
+#[test]
+fn a_copy_that_answers_late_or_was_stopped_says_nothing() {
+    let b = opened(100, "", 0);
+    b.await_screen("row 1 of 1,200");
+    let answer = |number: u64, result: Result<&str, &str>| {
+        let mut model = b.model.borrow_mut();
+        model.message = None;
+        let generation = model.shown.database().unwrap().serial;
+        let result = result.map(|text| (text.to_string(), "Copied it.".to_string())).map_err(str::to_string);
+        super::super::answer(&mut model, &b.library, generation, &Answer::Copy { number, result });
+        model.database_copy.take()
+    };
+    b.press(&["y", "y"]);
+    let newest = b.model.borrow().copies;
+    assert_eq!(answer(newest - 1, Ok("old")), None, "a later copy was asked for");
+    assert_eq!(answer(newest, Err("interrupted")), None, "leaving the page stopped it");
+    assert!(answer(newest, Ok("new")).is_some());
 }

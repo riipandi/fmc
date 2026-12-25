@@ -37,6 +37,7 @@ const READ_ONLY: &str = "Only a query that reads can run here.";
 /// quote any name.
 const LOCKED: &str = "database is locked";
 const NOT_UTF8: &str = "A name here is not UTF-8, so this cannot be read.";
+const OUT_OF_MEMORY: &str = "The query needs more than 256 MiB of memory.";
 /// The pragmas that only describe the schema, and `data_version`, which FTS5 runs inside its queries.
 const PRAGMAS: [&str; 6] =
     ["table_list", "table_xinfo", "index_list", "index_info", "foreign_key_list", "data_version"];
@@ -85,8 +86,11 @@ pub enum Answer {
         last: Option<Block>,
         took: Duration,
     },
-    /// The text a copy takes with its notice, or why there is none.
-    Copy(Result<(String, String), String>),
+    /// The text copy `number` takes with its notice, or why there is none.
+    Copy {
+        number: u64,
+        result: Result<(String, String), String>,
+    },
     /// What a refresh of the showing read again: `None` when the files are as they were. `page` is the table's page
     /// that asked, with its cursor then.
     Refresh {
@@ -328,14 +332,14 @@ fn hold(
         let cells = read(row)?;
         weight += cells.iter().map(Cell::weight).sum::<usize>();
         rows.push(cells);
-        if weight > rules::HELD_BYTES {
+        // One row past the cap says there are more, and nothing past it is read.
+        if weight > rules::HELD_BYTES || rows.len() > rules::HELD_ROWS {
             over = true;
             break;
         }
     }
-    let more = over || rows.len() > rules::HELD_ROWS;
     rows.truncate(rules::HELD_ROWS);
-    Ok((rows, more))
+    Ok((rows, over))
 }
 
 /// `names` with a number after each that came before, as SQLite renames them in a subquery.
@@ -361,7 +365,6 @@ fn refusal(error: rusqlite::Error) -> String {
         rusqlite::Error::Empty => "Nothing to run.".into(),
         error => match message(error) {
             reason if reason.contains("not authorized") || reason.contains("readonly database") => READ_ONLY.into(),
-            reason if reason == "out of memory" => "The query needs more than 256 MiB of memory.".into(),
             reason => reason,
         },
     }
@@ -374,8 +377,11 @@ fn message(error: rusqlite::Error) -> String {
         rusqlite::Error::SqlInputError { error, .. } => Some(error.code),
         _ => None,
     };
-    if let Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked) = code {
-        return LOCKED.into();
+    match code {
+        Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked) => return LOCKED.into(),
+        // A sort of a table meets the heap's cap as a query does.
+        Some(ErrorCode::OutOfMemory) => return OUT_OF_MEMORY.into(),
+        _ => {}
     }
     match error {
         // rusqlite panics on a name that is not UTF-8 before the authorizer runs, and catches it, which refuses the

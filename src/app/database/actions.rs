@@ -34,7 +34,7 @@ fn copied_row(columns: &[String], cells: &[Cell]) -> Result<(String, String), St
 }
 
 /// Reads the row under the cursor whole on a worker, for a copy of it or of one of its values.
-fn copy_whole(database: &Database, proxy: &AppProxy, column: Option<usize>) {
+fn copy_whole(database: &Database, proxy: &AppProxy, column: Option<usize>, number: u64) {
     let Some(grid) = &database.grid else { return };
     let Some(place) = grid.cursor_row() else { return };
     let (table, query, stop) = (grid.table.clone(), grid.query.clone(), grid.stop.0.clone());
@@ -56,7 +56,7 @@ fn copy_whole(database: &Database, proxy: &AppProxy, column: Option<usize>) {
                 None => copied_row(&block.columns, &cells),
             }
         });
-        Answer::Copy(result.map(|(text, _)| text))
+        Answer::Copy { number, result: result.map(|(text, _)| text) }
     });
 }
 
@@ -71,6 +71,9 @@ fn no_row(database: &Database) -> Option<&'static str> {
 pub(super) fn copy(m: &mut Model) {
     let proxy = m.proxy.clone();
     let name = name_text(m);
+    // Asking is enough to make the copies before this one old, whether or not this one has anything to take.
+    m.copies += 1;
+    let number = m.copies;
     let Some(database) = shown_mut(m) else { return };
     // A query that has not run, or failed, has no value.
     if database.sql.is_some() && database.grid.as_ref().is_none_or(|grid| !grid.has_rows()) {
@@ -90,7 +93,7 @@ pub(super) fn copy(m: &mut Model) {
         Some(grid) => match grid.cell() {
             // A result holds its values as whole as they are copied.
             Some(Cell::Text { cut: true, .. }) if grid.sql.is_none() => {
-                return copy_whole(database, &proxy, Some(grid.column));
+                return copy_whole(database, &proxy, Some(grid.column), number);
             }
             cell => cell.map(copied),
         },
@@ -101,6 +104,8 @@ pub(super) fn copy(m: &mut Model) {
 /// `Y`: the row under the cursor as JSON. Since v0.21.0.
 pub(super) fn copy_row(m: &mut Model) {
     let proxy = m.proxy.clone();
+    m.copies += 1;
+    let number = m.copies;
     let Some(database) = shown_mut(m) else { return };
     let Some(grid) = database.grid.as_ref().filter(|_| database.page.is_none()) else { return };
     if let Some(reason) = no_row(database) {
@@ -109,7 +114,7 @@ pub(super) fn copy_row(m: &mut Model) {
     }
     match grid.record().or_else(|| grid.held_row().filter(|_| grid.sql.is_some())) {
         Some(cells) => m.database_copy = Some(copied_row(&grid.columns, cells)),
-        None if grid.sql.is_none() => copy_whole(database, &proxy, None),
+        None if grid.sql.is_none() => copy_whole(database, &proxy, None, number),
         None => m.database_copy = Some(Err("Nothing to copy yet.".into())),
     }
 }
@@ -119,7 +124,7 @@ pub(super) fn copy_row(m: &mut Model) {
 pub fn deliver(app: &App, m: &mut Model) -> bool {
     let Some(copy) = m.database_copy.take() else { return false };
     let (text, error) = match copy {
-        Ok((text, notice)) if app.copy_to_clipboard(&text) => (notice, false),
+        Ok((text, notice)) if m.copy_text(app, &text) => (notice, false),
         Ok(_) => (crate::app::scroll::COPY_FAILED.into(), true),
         Err(reason) => (reason, true),
     };

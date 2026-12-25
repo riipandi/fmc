@@ -397,7 +397,7 @@ fn copy_paths(app: &App, m: &mut Model, relative_to_root: bool) {
         return refuse(m, "Nothing to copy: no row is selected.");
     };
     let summary = if count == 1 { "Copied path.".to_owned() } else { format!("Copied {count} paths.") };
-    m.message = Some(if app.copy_to_clipboard(&text) {
+    m.message = Some(if m.copy_text(app, &text) {
         Message { text: summary, error: false }
     } else {
         Message { text: super::scroll::COPY_FAILED.into(), error: true }

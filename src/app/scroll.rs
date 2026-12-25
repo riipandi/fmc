@@ -88,7 +88,7 @@ pub fn yank(m: &mut Model, app: &App) -> bool {
     if selected.is_some() {
         app.clear_selection();
     }
-    let ok = app.copy_to_clipboard(&text);
+    let ok = m.copy_text(app, &text);
     m.message = Some(if ok {
         Message { text: summary, error: false }
     } else {

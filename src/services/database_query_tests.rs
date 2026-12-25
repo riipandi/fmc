@@ -127,6 +127,18 @@ fn an_endless_query_stops_at_the_cap_at_the_flag_and_at_the_memory_limit() {
     let sorting = format!("{ENDLESS} SELECT i, randomblob(100000) AS b FROM n ORDER BY b");
     let refused = asked(&path, &sorting, &Query::default()).unwrap_err();
     assert_eq!(refused, "The query needs more than 256 MiB of memory.");
+
+    // A table's sort meets the same cap. It is here, not in a test of its own: the cap is the process's, and two tests
+    // that fill it at once would fail each other's neighbours.
+    create(
+        &path,
+        "CREATE TABLE letters(id INTEGER PRIMARY KEY,
+            body TEXT GENERATED ALWAYS AS (printf('%.*c', 1000000, 'x') || id) VIRTUAL);
+        WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<400) INSERT INTO letters SELECT i FROM n;",
+    );
+    let query = Query { filter: String::new(), sort: Some(Sorted { column: "body".into(), desc: false }) };
+    let listed = run(&path, &flag(), |database| database.list("letters", &query, |_| {})).map(|_| ());
+    assert_eq!(listed, Err(refused));
 }
 
 #[test]

@@ -30,7 +30,7 @@ fn prompt_takes(key: fmc::keys::Key<'_>) -> bool {
 
 /// Copies a row's name and says so in the footer.
 fn copy_name(cx: &mut Cx<'_>, m: &mut Model, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>, name: &str) {
-    let ok = cx.app().copy_to_clipboard(name);
+    let ok = m.copy_text(cx.app(), name);
     let text = if ok { fmc::text::copied_summary(name) } else { scroll::COPY_FAILED.into() };
     m.message = Some(Message { text, error: !ok });
     clear_message_later(cx.app(), m, model, ui);

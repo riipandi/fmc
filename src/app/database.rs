@@ -360,12 +360,19 @@ pub fn answer(m: &mut Model, path: &Path, generation: u64, answer: &Answer) {
         }
         return;
     }
+    // A copy is the user's, whatever shows by now. One asked for since makes this one old, and one that its page
+    // stopped has nothing to say.
+    if let Answer::Copy { number, result } = answer {
+        if *number == m.copies && !matches!(result, Err(reason) if reason == "interrupted") {
+            m.database_copy = Some(result.clone());
+        }
+        return;
+    }
     let kept = m.database_places.get(path).and_then(|places| places.table.clone());
     let proxy = m.proxy.clone();
     let Some(shown) = covered_mut(m).filter(|shown| shown.path == path && shown.serial == generation) else { return };
     let mut notice = None;
     let mut gone = false;
-    let mut copy = None;
     match answer {
         Answer::Tables(Ok(listed)) => {
             notice = refresh::listed(shown, listed, kept);
@@ -422,8 +429,7 @@ pub fn answer(m: &mut Model, path: &Path, generation: u64, answer: &Answer) {
                 }
             }
         }
-        Answer::Copy(result) => copy = Some(result.clone()),
-        Answer::Refresh { .. } => {}
+        Answer::Copy { .. } | Answer::Refresh { .. } => {}
         Answer::List { page, from, rowids, done } => {
             if let Some(grid) = shown.grid.as_mut().filter(|grid| grid.id == *page) {
                 grid.listed(*from, rowids, done.as_ref());
@@ -432,9 +438,6 @@ pub fn answer(m: &mut Model, path: &Path, generation: u64, answer: &Answer) {
     }
     if let Some(text) = notice {
         m.message = Some(Message { text, error: true });
-    }
-    if copy.is_some() {
-        m.database_copy = copy;
     }
     if gone {
         reload(m);

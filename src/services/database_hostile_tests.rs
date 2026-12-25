@@ -73,3 +73,15 @@ fn a_name_that_is_not_utf8_leaves_the_other_tables_listed() {
     let asked = run(&path, &flag(), |database| database.query("SELECT * FROM owls", &Query::default()));
     assert!(asked.clone().is_err_and(|reason| reason.contains("not UTF-8")), "{:?}", asked.map(|_| ()));
 }
+
+#[test]
+fn a_query_stops_at_the_row_cap() {
+    let (_folder, path) = folder();
+    create(&path, SPELLS);
+    // The row after the one that says there are more fails when it is read, so reading on would show.
+    let sql = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n)
+        SELECT CASE WHEN i>10001 THEN abs(-9223372036854775808) ELSE i END FROM n";
+    let plain = Query::default();
+    let (block, more) = run(&path, &flag(), |database| database.query(sql, &plain)).unwrap().0;
+    assert_eq!((block.rows.len(), more), (10_000, true));
+}

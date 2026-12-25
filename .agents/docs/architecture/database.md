@@ -155,7 +155,7 @@ Alternatives considered:
 
 Context: a value can hold 64 MiB, and a copy that looks whole but is not misleads.
 
-Decision: the grid reads a value whole up to 1 KiB, and the row page, `y`, and `Y` up to 1 MiB. The row page says how much of a longer value it shows. A copy of it is refused with its size, and a blob is never read: a row's JSON names its size (`{"blob_bytes": n}`) (plan-00034, D9).
+Decision: the grid reads a value whole up to 1 KiB, and the row page, `y`, and `Y` up to 1 MiB. The row page says how much of a longer value it shows. A copy of it is refused with its size, and a blob is never read: a row's JSON names its size (`{"blob_bytes": n}`) (plan-00034, D9). Every clipboard write is counted, so a worker's answer to an earlier copy is dropped, as is one its page stopped.
 
 Consequences:
 
@@ -236,7 +236,7 @@ Alternatives considered:
 
 Context: the SQL page runs text the user writes against a file fmc must not change. A query can be endless or very large, and a statement kept from before, or a pasted one, must not run by itself.
 
-Decision: `Q` opens the page and only `Ctrl+s` and `r` run it; opening a database, a paste, and a file change run nothing. The text runs through the same connection guards as every read (`services/database.rs` `Database::query`): one statement, with text after it or a NUL refused, and `readonly()` asked beside the authorizer. Its rows are held as a source without a key, with each value whole up to 1 MiB and a row's values to 64 MiB together. A filter or a sort runs the statement again inside a `WITH` clause whose columns are named by their places, so repeated names do not clash. SQLite's heap is capped at 256 MiB. The job stops through the progress handler when the page is left, the view is closed, or the query runs again (plan-00034, D4, D8, O3). An error belongs to the text that ran: an edit takes it away, as does an answer that arrives for a text already changed, and a page without rows offers no row action.
+Decision: `Q` opens the page and only `Ctrl+s` and `r` run it; opening a database, a paste, and a file change run nothing. The text runs through the same connection guards as every read (`services/database.rs` `Database::query`): one statement, with text after it or a NUL refused, and `readonly()` asked beside the authorizer. Its rows are held as a source without a key, with each value whole up to 1 MiB and a row's values to 64 MiB together. A filter or a sort runs the statement again inside a `WITH` clause whose columns are named by their places, so repeated names do not clash. SQLite's heap is capped at 256 MiB, and a table's sort that meets it says the same as a query does. A query's rows are read one past the cap and no further. The job stops through the progress handler when the page is left, the view is closed, or the query runs again (plan-00034, D4, D8, O3). An error belongs to the text that ran: an edit takes it away, as does an answer that arrives for a text already changed, and a page without rows offers no row action.
 
 Consequences:
 
