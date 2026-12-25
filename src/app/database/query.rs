@@ -56,7 +56,11 @@ impl Database {
     pub(super) fn page_filter(&self) -> Option<&str> {
         match &self.grid {
             _ if self.page.is_some() => None,
-            Some(grid) => grid.row.is_none().then_some(grid.query.filter.as_str()),
+            Some(grid) => {
+                // A query with no answer offers no filter; one that failed stays, to be changed or cleared.
+                let none = grid.sql.is_some() && !grid.has_rows() && grid.query.filter.is_empty();
+                (grid.row.is_none() && !none).then_some(grid.query.filter.as_str())
+            }
             None => self.sql.is_none().then_some(&self.filter),
         }
     }

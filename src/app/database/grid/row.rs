@@ -77,7 +77,7 @@ impl Grid {
     /// `Enter` on the grid: the page of the cursor's row, at the field of its column, once there is a row to show.
     /// Since v0.21.0.
     pub fn open_row(&mut self) {
-        if self.row.is_none() && !self.columns.is_empty() && self.end() != Some(0) {
+        if self.row.is_none() && self.has_rows() && self.end() != Some(0) {
             self.row = Some(RowPage { field: self.column, follow: true, ..RowPage::default() });
         }
     }

@@ -57,7 +57,7 @@ pub(super) fn copy(m: &mut Model) {
     let name = name_text(m);
     let Some(database) = shown_mut(m) else { return };
     // A query that has not run, or failed, has no value.
-    if database.sql.is_some() && database.grid.as_ref().is_none_or(|grid| grid.error().is_some()) {
+    if database.sql.is_some() && database.grid.as_ref().is_none_or(|grid| !grid.has_rows()) {
         m.database_copy = Some(Err("Nothing to copy.".into()));
         return;
     }
@@ -179,7 +179,8 @@ pub(super) fn open_menu(m: &mut Model, cell: (u16, u16)) {
             let under = if rows { "Rows" } else { "Tables" };
             vec![row(Action::ToggleMarkdown, under, "m"), row(Action::Copy, "Copy table name", "y"), write, reload]
         }
-        DatabasePage::Editor => vec![row(Action::Reload, "Run", "Ctrl+s")],
+        DatabasePage::Editor { .. } => vec![row(Action::Reload, "Run", "Ctrl+s")],
+        DatabasePage::NoResult => [edit, again].into_iter().chain(clear).collect(),
     };
     // A rule parts the groups: the filter, the sort, and what acts on the page as a whole.
     let parts = |choice| {
@@ -196,12 +197,13 @@ pub(super) fn open_menu(m: &mut Model, cell: (u16, u16)) {
     };
     let items: Vec<_> = rows
         .iter()
-        .map(|&(choice, label, hint, enabled)| fmc::overlay::Item {
+        .enumerate()
+        .map(|(index, &(choice, label, hint, enabled))| fmc::overlay::Item {
             label: label.into(),
             enabled,
             hint,
             danger: false,
-            rule: parts(choice),
+            rule: index > 0 && parts(choice),
         })
         .collect();
     write::show_items(m, cell, items, write::Task::Database(rows.iter().map(|&(choice, ..)| choice).collect()));
@@ -228,6 +230,8 @@ pub fn click(m: &mut Model, x: usize, line: usize, menu: Option<(u16, u16)>) {
     if database.page.is_none() && !editor {
         match &mut database.grid {
             Some(grid) if grid.row.is_some() => grid.press_field(line),
+            // A failed or unfinished query has no rows and no header to press.
+            Some(grid) if grid.sql.is_some() && !grid.has_rows() => {}
             Some(grid) if line == 0 => {
                 if let Some(column) = grid.column_at(x, width) {
                     sort_by_header(m, column);

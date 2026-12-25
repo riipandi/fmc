@@ -81,7 +81,9 @@ fn every_footer_key_taps_except_the_named_few() {
                                             Some(DatabasePage::Grid),
                                             Some(DatabasePage::Row),
                                             Some(DatabasePage::Schema { rows: false }),
-                                            Some(DatabasePage::Editor),
+                                            Some(DatabasePage::Editor { result: false }),
+                                            Some(DatabasePage::Editor { result: true }),
+                                            Some(DatabasePage::NoResult),
                                             Some(DatabasePage::Results { row: false }),
                                             Some(DatabasePage::Results { row: true }),
                                         ] {

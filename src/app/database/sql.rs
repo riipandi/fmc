@@ -141,18 +141,36 @@ pub fn paste(m: &mut Model, text: &str) -> bool {
 fn edit(m: &mut Model, change: impl FnOnce(&mut Sql)) {
     let Some(database) = shown_mut_in(&mut m.shown) else { return };
     let Some(sql) = &mut database.sql else { return };
+    let before = sql.lines.text();
     change(sql);
-    m.database_places.entry(database.path.clone()).or_default().sql = sql.lines.text();
+    let text = sql.lines.text();
+    if text != before {
+        m.database_places.entry(database.path.clone()).or_default().sql = text;
+        database.drop_stale_error();
+    }
+}
+
+/// The lines above the result on the SQL page, which the result's scrollbar starts under. Since v0.21.0.
+pub fn above(m: &Model) -> usize {
+    m.shown.database().map_or(0, Database::above)
 }
 
 impl Database {
+    /// An error belongs to the text that ran: once the editor holds another, it goes.
+    pub(super) fn drop_stale_error(&mut self) {
+        let Some(text) = self.sql.as_ref().map(|sql| sql.lines.text()) else { return };
+        if self.grid.as_ref().is_some_and(|grid| grid.error().is_some() && grid.sql.as_ref() != Some(&text)) {
+            self.grid = None;
+        }
+    }
+
     /// The lines of the SQL page above its grid: the editor's and the rule.
     pub(super) fn above(&self) -> usize {
         self.sql.as_ref().filter(|sql| sql.height > 0).map_or(0, |sql| sql.height + 1)
     }
 
     /// Draws the SQL page: the editor, then the result's grid, its failure, or what to press. A row of the result
-    /// takes the whole pane. Returns the page's rows and its top one.
+    /// takes the whole pane. Returns the result's rows and its top one, without the editor's lines.
     pub(super) fn draw_sql(
         &mut self,
         ui: &Ui,
@@ -174,8 +192,7 @@ impl Database {
                 lines = view::editor(&sql.lines, sql.top, sql.height, sql.editing, width, p, measure);
             }
         }
-        let above = lines.len();
-        let rest = viewport.saturating_sub(above);
+        let rest = viewport.saturating_sub(lines.len());
         self.viewport = rest;
         let (mut total, mut top) = (0, 0);
         match &mut self.grid {
@@ -201,6 +218,6 @@ impl Database {
         }
         ui.database.show(lines);
         self.read_rows(proxy);
-        (above.saturating_add(total), top)
+        (total, top)
     }
 }

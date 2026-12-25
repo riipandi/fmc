@@ -136,6 +136,11 @@ impl Grid {
         self.error.as_deref()
     }
 
+    /// Whether the page has an answer to act on: none before the first read ends, nor after one failed. Since v0.21.0.
+    pub fn has_rows(&self) -> bool {
+        self.error.is_none() && !self.columns.is_empty()
+    }
+
     /// The values of the row under the cursor, as the grid holds them. Since v0.21.0.
     pub fn held_row(&self) -> Option<&[Cell]> {
         self.values(self.cursor)
@@ -427,7 +432,7 @@ impl Grid {
             Some(reason) => Some((display_label(reason), p.error)),
             None if self.end() == Some(0) && self.query.filters() => Some(("No row matches.".to_string(), p.muted)),
             None if self.end() == Some(0) => Some(("No rows.".to_string(), p.muted)),
-            None if !known && self.sql.is_some() => Some(("running… leaving the page stops it.".to_string(), p.muted)),
+            None if !known && self.sql.is_some() => Some(("running… leaving stops it.".to_string(), p.muted)),
             None if !known => Some(("reading…".to_string(), p.muted)),
             None => None,
         };

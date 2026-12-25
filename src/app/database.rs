@@ -39,7 +39,7 @@ pub use query::{filter_key, filtering};
 use refresh::Refresh;
 pub use refresh::{changed, check, held, recount};
 use sql::Sql;
-pub use sql::{key as sql_key, paste, takes as sql_takes};
+pub use sql::{above, key as sql_key, paste, takes as sql_takes};
 
 /// How long one table's count on the list may take before it shows `–`.
 const COUNT_LIMIT: Duration = Duration::from_secs(2);
@@ -202,8 +202,12 @@ impl Database {
     /// Which page shows, for the footer's keys. Since v0.21.0.
     pub fn shown_page(&self) -> DatabasePage {
         if let Some(sql) = &self.sql {
-            let row = self.grid.as_ref().is_some_and(|grid| grid.row.is_some());
-            return if sql.editing { DatabasePage::Editor } else { DatabasePage::Results { row } };
+            let rows = self.grid.as_ref().filter(|grid| grid.has_rows());
+            return match rows {
+                _ if sql.editing => DatabasePage::Editor { result: rows.is_some() },
+                Some(grid) => DatabasePage::Results { row: grid.row.is_some() },
+                None => DatabasePage::NoResult,
+            };
         }
         match (&self.page, &self.grid) {
             (Some(_), grid) => DatabasePage::Schema { rows: grid.is_some() },
@@ -381,6 +385,10 @@ pub fn answer(m: &mut Model, path: &Path, generation: u64, answer: &Answer) {
                     shown.grid = None;
                 } else {
                     notice = grid.accept(*read, result.clone());
+                    // The text may have changed while its first run was still read.
+                    if grid.columns.is_empty() {
+                        shown.drop_stale_error();
+                    }
                 }
             }
         }

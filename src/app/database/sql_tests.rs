@@ -83,7 +83,7 @@ fn leaving_the_page_or_running_again_stops_an_endless_query() {
     assert_eq!(b.editor(), ENDLESS);
     assert!(b.result().is_none(), "a paste runs nothing");
     b.press(&["ctrl+s"]);
-    b.await_screen("running…");
+    b.await_screen("running… leaving stops it.");
     let (first, stop) = b.result().unwrap();
     b.press(&["ctrl+s"]);
     let (second, again) = b.result().unwrap();
@@ -115,8 +115,87 @@ fn a_refused_statement_says_why_under_the_editor() {
         b.await_screen(reason);
         assert!(b.database(|database| database.grid.is_some()), "{text} closed the result");
     }
-    b.press(&["escape", "f", "escape"]);
-    assert!(b.screen().contains("no such table: owls"));
+    // A failed query has no rows: no row keys in the footer, and `f` opens no filter.
+    b.press(&["escape"]);
+    let screen = b.screen();
+    assert!(screen.contains("Q edit") && !screen.contains("Enter row") && !screen.contains("h l column"), "{screen}");
+    b.press(&["f", "y"]);
+    assert!(b.database(|database| database.filter_line.is_none()));
+    assert_eq!(b.message(), "Nothing to copy.");
+    let edit = Choice::Press(Action::OpenQuery);
+    assert_eq!(menu(&b), [edit, Choice::Press(Action::Reload)]);
+}
+
+/// The rows of the context menu of the page that shows, which it then closes. None of them has a rule above it first.
+fn menu(b: &Browsing) -> Vec<Choice> {
+    b.press(&["space"]);
+    let found = match &b.model.borrow().overlay {
+        Some(fmc::overlay::Overlay::Menu(menu)) => {
+            assert!(!menu.items()[0].rule, "a rule above the first row");
+            menu.items().len()
+        }
+        _ => 0,
+    };
+    let choices = match &b.model.borrow().overlay_task {
+        Some(crate::app::write::Task::Database(choices)) => choices.clone(),
+        _ => Vec::new(),
+    };
+    assert_eq!(choices.len(), found);
+    b.press(&["escape"]);
+    choices
+}
+
+#[test]
+fn an_edit_takes_the_error_of_the_old_text_away() {
+    let b = browsing(100);
+    b.sql();
+    assert!(b.screen().contains("Esc done"), "there are no results to go to");
+    b.type_text("selec");
+    b.press(&["ctrl+s"]);
+    b.await_screen("syntax error");
+    b.press(&["left"]);
+    assert!(b.screen().contains("syntax error"), "a move of the caret edits nothing");
+    b.press(&["t"]);
+    let screen = b.screen();
+    assert!(!screen.contains("syntax error") && screen.contains("Ctrl+s runs the query."), "{screen}");
+    // Typed while the first run is still read: its error does not land under the new text.
+    b.press(&["ctrl+s", "x"]);
+    b.await_screen("Ctrl+s runs the query.");
+
+    b.database(|database| database.sql.as_mut().unwrap().lines = Lines::new(vec!["SELECT 1".into()]));
+    b.press(&["ctrl+s"]);
+    b.await_screen("row 1 of 1");
+    assert!(b.screen().contains("Esc results"));
+}
+
+#[test]
+fn a_right_press_on_the_editor_opens_a_menu_with_no_rule_first() {
+    let b = browsing(100);
+    b.sql();
+    click(&mut b.model.borrow_mut(), 8, 0, Some((40, 4)));
+    let Some(fmc::overlay::Overlay::Menu(menu)) = &b.model.borrow().overlay else { panic!("a menu opens") };
+    assert!(menu.items().len() == 1 && !menu.items()[0].rule);
+}
+
+#[test]
+fn the_results_bar_starts_under_the_editor() {
+    let b = browsing(100);
+    b.sql();
+    b.app.paste("SELECT title FROM books");
+    b.press(&["ctrl+s"]);
+    b.await_screen("Volume 1");
+    b.screen();
+    let thumb = |line: &str| line.contains(['▐', '▝', '▗']);
+    let screen = b.screen();
+    let rows: Vec<&str> = screen.lines().collect();
+    let rule = 2 + b.database(|database| database.above());
+    assert!(!rows[..rule].iter().any(|line| thumb(line)), "{screen}");
+    assert!(rows[rule..].iter().any(|line| thumb(line)), "{screen}");
+    // The next page's bar starts at the top of the pane again.
+    b.press(&["escape", "escape", "return"]);
+    b.await_screen("Volume 1");
+    b.screen();
+    assert!(b.screen().lines().take(rule).any(thumb), "{}", b.screen());
 }
 
 #[test]

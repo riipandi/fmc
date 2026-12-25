@@ -13,7 +13,7 @@ fn bar(total: usize, top: usize) -> (TestApp, Rc<RefCell<Vec<f64>>>) {
     let bar = ScrollBar::new(app.app(), 0);
     row.add(&bar.root());
     app.app().root().add(&row);
-    bar.paint(app.app(), total, 10, top, true, &DARK);
+    bar.paint(app.app(), total, 0..10, top, true, &DARK);
     let values = Rc::new(RefCell::new(Vec::new()));
     let log = values.clone();
     bar.track().on_change(move |_, value| log.borrow_mut().push(value));
@@ -62,7 +62,7 @@ fn the_blank_columns_before_a_thumb_are_not_the_track() {
     let bar = ScrollBar::new(app.app(), 2);
     row.add(&bar.root());
     app.app().root().add(&row);
-    bar.paint(app.app(), 30, 10, 0, true, &DARK);
+    bar.paint(app.app(), 30, 0..10, 0, true, &DARK);
     let values = Rc::new(RefCell::new(Vec::new()));
     let log = values.clone();
     bar.track().on_change(move |_, value| log.borrow_mut().push(value));
@@ -82,10 +82,10 @@ fn the_thumb_reaches_the_bottom_after_the_bar_gets_shorter() {
     let bar = ScrollBar::new(app.app(), 0);
     row.add(&bar.root());
     app.app().root().add(&row);
-    bar.paint(app.app(), 60, 20, 40, true, &DARK);
+    bar.paint(app.app(), 60, 0..20, 40, true, &DARK);
     app.render();
     row.height(10);
-    bar.paint(app.app(), 30, 10, 20, true, &DARK);
+    bar.paint(app.app(), 30, 0..10, 20, true, &DARK);
     app.render();
     let text = app.text();
     let rows: Vec<&str> = text.lines().collect();

@@ -454,8 +454,14 @@ fn paint(app: &App, m: &mut Model, ui: &mut Ui) {
     // The rendered view's bar takes one column: the blank before the thumb is wrapped
     // text's and a picture's, not the rendered view's.
     let gapped = fill && !previewing && !own_view;
-    ui.bar.paint(app, total, viewport, top, gapped, p);
-    ui.narrow_bar.paint(app, total, viewport, top, !gapped, p);
+    // The SQL page's bar is its result's, which starts under the editor.
+    let above = match database_rows {
+        Some(_) if !body && preview_lines.is_none() => database::above(m),
+        _ => 0,
+    };
+    let beside = viewport.saturating_sub(above);
+    ui.bar.paint(app, total, above..viewport, top, gapped, p);
+    ui.narrow_bar.paint(app, total, above..viewport, top, !gapped, p);
     let has_blocks = m.changes.as_ref().is_some_and(|changes| !changes.files.is_empty());
     let (document, position) = if on_settings {
         (None, None)
@@ -463,7 +469,7 @@ fn paint(app: &App, m: &mut Model, ui: &mut Ui) {
         (None, has_blocks.then(|| scroll_label(ui.diff.height(), viewport, m.top)))
     } else if let (None, Some((rows, top))) = (preview_lines, table_rows) {
         // The table has no document facts, only its position.
-        (None, Some(scroll_label(rows, viewport, top as f64)))
+        (None, Some(scroll_label(rows, beside, top as f64)))
     } else {
         match preview_lines {
             Some(_) => (None, None),

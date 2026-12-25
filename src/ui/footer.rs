@@ -234,12 +234,12 @@ impl FooterState {
             let (label, key) = match page {
                 DatabasePage::Schema { rows: true } => ("Rows", "m"),
                 DatabasePage::Schema { rows: false } => ("Tables", "m"),
-                DatabasePage::Results { .. } => ("Edit", "Q"),
+                DatabasePage::Results { .. } | DatabasePage::NoResult => ("Edit", "Q"),
                 _ => ("Schema", "m"),
             };
             segments[1] = bars::Segment { label: label.into(), key };
             // The editor takes a plain key as text, so its bar has only keys that are not.
-            if page == DatabasePage::Editor {
+            if matches!(page, DatabasePage::Editor { .. }) {
                 segments = [("Done", "Esc"), ("Run", "Ctrl+s")]
                     .map(|(label, key)| bars::Segment { label: label.into(), key })
                     .into();

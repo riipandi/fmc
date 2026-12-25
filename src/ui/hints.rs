@@ -146,8 +146,12 @@ pub enum DatabasePage {
     Schema {
         rows: bool,
     },
-    /// The SQL page while its editor takes the keys.
-    Editor,
+    /// The SQL page while its editor takes the keys; `result` when there is one to go to.
+    Editor {
+        result: bool,
+    },
+    /// The SQL page with the keys and no result: before a run, while one runs, or after one failed.
+    NoResult,
     /// The SQL page's result, and with `row` the page of one of its rows.
     Results {
         row: bool,
@@ -165,14 +169,15 @@ fn database_hints(keymap: &Keymap, ctx: &[Context], page: DatabasePage, shown: S
     let edit = key("Q", "edit", &[Action::OpenQuery]);
     let mut hints = match page {
         // The editor takes every plain key, so only these act.
-        DatabasePage::Editor => {
+        DatabasePage::Editor { result } => {
             return vec![
                 fixed("Ctrl+s", "run"),
-                fixed("Esc", "results"),
+                fixed("Esc", if result { "results" } else { "done" }),
                 switch_hint(keymap, shown),
                 key("Ctrl+q", "quit", &[Action::Quit]),
             ];
         }
+        DatabasePage::NoResult => vec![edit, key("r", "run", &[Action::Reload]), back],
         DatabasePage::Results { row: false } => {
             let [copy, row] = value;
             vec![
@@ -241,7 +246,7 @@ fn database_hints(keymap: &Keymap, ctx: &[Context], page: DatabasePage, shown: S
         }
     };
     hints.push(switch_hint(keymap, shown));
-    if !matches!(page, DatabasePage::Results { .. }) {
+    if !matches!(page, DatabasePage::Results { .. } | DatabasePage::NoResult) {
         hints.push(key("r", "reload", &[Action::Reload]));
     }
     if matches!(page, DatabasePage::Tables | DatabasePage::Schema { .. }) {
