@@ -10,7 +10,7 @@ use crate::text::display_text;
 mod query;
 mod refresh;
 pub use query::{LIST_ROWS, Query, Sorted, held_sql, list_sql};
-pub use refresh::{around, blocks};
+pub use refresh::{RECOUNT, around, blocks, count_gap};
 
 /// The first bytes of every SQLite 3 database file. Since v0.21.0.
 pub const MAGIC: &[u8; 16] = b"SQLite format 3\0";

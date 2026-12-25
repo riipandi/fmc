@@ -42,11 +42,12 @@ impl Database {
         let Some(grid) = self.grid.as_ref().filter(|grid| grid.keyed()) else { return };
         let (page, table, stop) = (grid.id, grid.table.clone(), grid.stop.0.clone());
         self.ask(proxy, move |path| {
+            let began = Instant::now();
             let found = database::run(path, &stop, |database| {
                 Ok((database.count(&table)?, database.block(&table, At::Before(None), 1)?))
             });
             let (rows, last) = found.ok().map(|((rows, last), _)| (rows, last)).unzip();
-            Answer::Total { page, rows, last }
+            Answer::Total { page, rows, last, took: began.elapsed() }
         });
     }
 

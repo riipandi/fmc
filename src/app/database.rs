@@ -45,25 +45,29 @@ pub use sql::{above, key as sql_key, paste, takes as sql_takes};
 const COUNT_LIMIT: Duration = Duration::from_secs(2);
 
 /// What is known of a table's row count. A view's is never asked: a view can be any query. A count taken before the
-/// database changed stays on screen while it is taken again. Since v0.21.0.
+/// database changed stays on screen, marked, until it is taken again. Since v0.21.0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Count {
     NotAsked,
     Pending,
     Known(u64),
+    /// Taken before the database changed, and not due again yet.
+    Aged(u64),
     Stale(u64),
     Recounting(u64),
     Unknown,
 }
 
 impl Count {
-    /// The count as the list writes it: nothing until it is asked for, `…` while it runs, `–` when there is none.
+    /// The count as the list writes it: nothing until it is asked for, `…` while it runs, `–` when there is none, and
+    /// `~` before one the database may have moved past.
     fn text(self) -> String {
         match self {
             Count::NotAsked => String::new(),
             Count::Pending => "…".into(),
-            Count::Known(rows) | Count::Stale(rows) | Count::Recounting(rows) => {
-                grouped(usize::try_from(rows).unwrap_or(usize::MAX))
+            Count::Known(rows) => grouped(usize::try_from(rows).unwrap_or(usize::MAX)),
+            Count::Aged(rows) | Count::Stale(rows) | Count::Recounting(rows) => {
+                format!("~{}", grouped(usize::try_from(rows).unwrap_or(usize::MAX)))
             }
             Count::Unknown => "–".into(),
         }
@@ -103,6 +107,8 @@ pub struct Database {
     refresh: Refresh,
     /// When the tables' counts were last asked for.
     counted_at: Option<Instant>,
+    /// How long the last pass over the tables took.
+    count_took: Duration,
     /// Which showing this is: an answer for another one is dropped.
     serial: u64,
     mode: Option<OpenMode>,
@@ -142,6 +148,7 @@ impl Database {
             file: PathBuf::new(),
             refresh: Refresh::default(),
             counted_at: None,
+            count_took: Duration::ZERO,
             serial,
             mode: None,
             tables: Vec::new(),
@@ -243,12 +250,21 @@ impl Database {
         }
     }
 
+    /// Marks the counts taken before the database changed.
+    fn age_counts(&mut self) {
+        for (_, count) in &mut self.tables {
+            if let Count::Known(rows) = *count {
+                *count = Count::Aged(rows);
+            }
+        }
+    }
+
     /// Asks every count again, the old ones staying on screen.
     fn expire_counts(&mut self) {
         self.counting = None;
         self.revert_counts();
         for (_, count) in &mut self.tables {
-            if let Count::Known(rows) = *count {
+            if let Count::Known(rows) | Count::Aged(rows) = *count {
                 *count = Count::Stale(rows);
             }
         }
@@ -368,6 +384,9 @@ pub fn answer(m: &mut Model, path: &Path, generation: u64, answer: &Answer) {
             if let Some((_, count)) = shown.tables.iter_mut().find(|(found, _)| found.name == *table) {
                 *count = rows.map_or(Count::Unknown, Count::Known);
             }
+            if !shown.tables.iter().any(|(_, count)| matches!(count, Count::Pending | Count::Recounting(_))) {
+                shown.count_took = shown.counted_at.map_or(Duration::ZERO, |began| began.elapsed());
+            }
         }
         Answer::Schema { table, result } => {
             if let Some(page) = shown.page.as_mut().filter(|page| page.table == *table) {
@@ -392,10 +411,11 @@ pub fn answer(m: &mut Model, path: &Path, generation: u64, answer: &Answer) {
                 }
             }
         }
-        Answer::Total { page, rows, last } => {
+        Answer::Total { page, rows, last, took } => {
             if let Some(grid) = shown.grid.as_mut().filter(|grid| grid.id == *page) {
                 grid.last.clone_from(last);
                 grid.counted(*rows);
+                grid.took = *took;
                 let counted = shown.tables.iter_mut().find(|(table, _)| table.name == grid.table);
                 if let (Some((_, count)), Some(rows)) = (counted, *rows) {
                     *count = Count::Known(rows);

@@ -3,7 +3,7 @@
 //! dragged bar never queues a read a step. Since v0.21.0.
 
 use std::collections::BTreeSet;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use fmc::explorer::folder::{INSET, RIGHT};
 use fmc::keys::Action;
@@ -86,6 +86,10 @@ pub struct Grid {
     pub stop: Stop,
     /// When the rows were last counted.
     pub counted_at: Option<Instant>,
+    /// How long the last count took.
+    pub took: Duration,
+    /// The database changed since `total` was counted.
+    pub old_total: bool,
     /// The database changed since the filter or sort was built, or since a held source was read.
     pub changed: bool,
     /// Some when the rows are a query's result: the statement that ran. A sort or a filter runs it again.
@@ -121,6 +125,8 @@ impl Grid {
             last_click: None,
             stop: Stop::default(),
             counted_at: None,
+            took: Duration::ZERO,
+            old_total: false,
             changed: false,
             sql: None,
         }
@@ -158,7 +164,8 @@ impl Grid {
         let sql = self.sql.take();
         // The count shows until the new one is in.
         let grid = Grid::new(std::mem::take(&mut self.table), self.keyed, id, self.total, place);
-        *self = Grid { row, top, columns, widths, numeric, query, sql, ..grid };
+        let old_total = self.old_total;
+        *self = Grid { row, top, columns, widths, numeric, query, sql, old_total, ..grid };
     }
 
     /// Reads the rows again under `query`, from the first one. The table's count stays. Since v0.21.0.
@@ -308,7 +315,7 @@ impl Grid {
     /// The table's count came in, or `None` when it cannot be counted. Since v0.21.0.
     pub fn counted(&mut self, rows: Option<u64>) {
         let Some(rows) = rows else { return };
-        (self.total, self.counted_at) = (Some(rows), Some(Instant::now()));
+        (self.total, self.counted_at, self.old_total) = (Some(rows), Some(Instant::now()), false);
         // A list has its own end.
         if self.list.is_some() {
             return;
@@ -363,16 +370,19 @@ impl Grid {
     }
 
     /// `row 120 of 5,000,000 · column 2 of 6`, without the count until it is known, then what a filter or a sort adds:
-    /// that it still runs or was cut, and the filter's text. A line longer than `room` cells leaves out the column.
+    /// that it still runs or was cut, and the filter's text. A count the database may have moved past is `~5,000,000`.
+    /// A line longer than `room` cells leaves out the column.
     fn summary(&self, room: usize, measure: Measure<'_>) -> String {
         // A result has no place until its rows are in.
         if self.sql.is_some() && self.end().is_none() {
             return String::new();
         }
         let number = |row: u64| grouped(usize::try_from(row).unwrap_or(usize::MAX));
+        // A list has its own end.
+        let about = if self.old_total && self.list.is_none() { "~" } else { "" };
         let mut text = match self.end() {
-            Some(0) => "0 rows".into(),
-            Some(end) => format!("row {} of {}", number(self.cursor + 1), number(end)),
+            Some(0) => format!("{about}0 rows"),
+            Some(end) => format!("row {} of {about}{}", number(self.cursor + 1), number(end)),
             None if self.to_end && self.list.is_none() => format!("row {} · counting…", number(self.cursor + 1)),
             None => format!("row {}", number(self.cursor + 1)),
         };

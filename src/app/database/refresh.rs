@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use fmc::reader::database::{Kind, OpenMode};
+use fmc::reader::database::{Kind, OpenMode, count_gap};
 use fmc::text::display_label;
 
 use super::super::Model;
@@ -14,8 +14,6 @@ use super::{Count, Database, covered_mut};
 use crate::services::database::{self, Again, Answer, Listed, Reread, Stamp};
 use crate::ui::footer::Message;
 
-/// The least time between two counts of a database that keeps changing.
-pub(super) const RECOUNT: Duration = Duration::from_secs(5);
 /// The least time between two reads of a rollback database, and the wait after another program held a database.
 const PACE: Duration = Duration::from_secs(1);
 
@@ -84,7 +82,7 @@ pub fn check(m: &mut Model, force: bool) {
     let seen = if force { None } else { shown.refresh.stamp };
     let schema = shown.page.as_ref().map(|page| page.table.clone());
     let (page, cursor, again, stop) = match &shown.grid {
-        Some(grid) => (Some(grid.id), grid.cursor, grid.again(), grid.stop.0.clone()),
+        Some(grid) => (Some(grid.id), grid.cursor, grid.again(count_gap(shown.mode, grid.took)), grid.stop.0.clone()),
         None => (None, 0, Again::Nothing, shown.stop.0.clone()),
     };
     shown.ask(&proxy, move |path| {
@@ -145,12 +143,16 @@ pub(super) fn answered(
             {
                 shown.refresh.applied += 1;
             }
-            if shown.counted_at.is_some_and(|at| at.elapsed() >= RECOUNT) {
+            // A forced read of unchanged files marks nothing.
+            let moved = shown.refresh.stamp != Some(reread.listed.stamp);
+            if moved {
+                shown.age_counts();
+            }
+            let due = count_gap(shown.mode, shown.count_took);
+            if shown.counted_at.is_some_and(|at| at.elapsed() >= due) {
                 shown.expire_counts();
                 shown.counted_at = None;
             }
-            // A forced read of unchanged files marks nothing.
-            let moved = shown.refresh.stamp != Some(reread.listed.stamp);
             notice = listed(shown, &reread.listed, kept);
             if let Some(schema) = shown.page.as_mut()
                 && let Some((table, found)) = &reread.schema
@@ -164,17 +166,23 @@ pub(super) fn answered(
                 match &reread.rows {
                     Some(fresh) => {
                         counted = fresh.counted;
+                        if counted {
+                            grid.took = shown.refresh.started.map_or(Duration::ZERO, |began| began.elapsed());
+                        }
+                        // A read that reaches the table's end knows its rows as well as a count does.
+                        let exact = fresh.total.is_some();
                         grid.reread(id, cursor, fresh.clone());
+                        grid.old_total = !exact && (moved || grid.old_total);
                     }
                     None if moved => grid.mark_changed(),
                     None => {}
                 }
             }
             // A count that fell due while this read ran is owed at once.
-            let left = |at: Instant| RECOUNT.saturating_sub(at.elapsed());
+            let left = |at: Instant, took| count_gap(shown.mode, took).saturating_sub(at.elapsed());
             delay = match shown.grid.as_ref().filter(|_| !counted) {
-                Some(grid) => Some(grid.counted_at.map_or(Duration::ZERO, left)),
-                None => shown.counted_at.map(left),
+                Some(grid) => Some(grid.counted_at.map_or(Duration::ZERO, |at| left(at, grid.took))),
+                None => shown.counted_at.map(|at| left(at, shown.count_took)),
             };
         }
         // Stopped with the page that asked: read again for what shows now.

@@ -141,10 +141,12 @@ D1 to D12 are accepted, and O1 to O3 are answered as recommended (owner, 2026-12
 
   **Amendment, 2026-12-25 (awaiting the owner's confirmation).** A `-journal` event also asks for a check, and the check reads nothing unless the database or its `-wal` changed. With the event ignored, a rollback database that another program keeps open never refreshed on macOS, which reports no write to it until it is closed.
 
+  **Amendment, 2026-12-25.** On a rollback database the next automatic count also waits 100 times the length of the last one, with 5 s as the floor, and a count the database may have moved past is written `~5,000,000`. `r` counts at once. A count holds off the writer's commit for as long as it runs, so this keeps about a hundredth of the time for counting.
+
 #### Limits the plan accepts
 
 - In rollback-journal mode a read holds a shared lock, so a long count, sort, or query can delay another program's commit. Jobs are short, cancelled on leaving, and never idle on a lock; the limit goes in `docs/usage.md`.
-- While an open rollback database is written, it is read again at most once a second. With a writer that waits for no lock, 0, 0, and 2 of 500 commits failed on a table of 1,700 rows (9 to 10 reads in 5 s; 0, 1, and 3 with no pace, and up to 14 on a busier machine). On 5,000,000 rows the count, at most every 5 s and about 0.3 s long, fails about 1 commit in 20 (29 and 23 of 500; none with fmc closed).
+- While an open rollback database is written, it is read again at most once a second. With a writer that waits for no lock, 0, 0, and 2 of 500 commits failed on a table of 1,700 rows (9 to 10 reads in 5 s; 0, 1, and 3 with no pace, and up to 14 on a busier machine). On 5,000,000 rows a count fails the commits made while it runs. With a count at most every 5 s, one of 0.15 to 0.45 s, the writer lost 36, 36, and 15 of 500 commits, 94 of 3,000 with the cursor on the first row, and 209 of 3,000 with it on the last. With the next count waiting 100 times the last one's length it lost 19, 7, and 13 of 500 after 90 s of quiet, 12, 8, and 8 of 500 back to back, 34 of 3,000 on the first row, and 37 of 3,000 on the last (release builds, a writer every 20 ms with no busy timeout). The count that follows a quiet spell costs what it did.
 - With `immutable=1`, a program that starts writing during a job can make that one read wrong or fail. The file event that follows reads again.
 - Locks on a network share were not tested.
 - One rare race leaves a file behind: the writing program closes, and removes its `-wal` and `-shm`, after fmc has seen them and before fmc opens the database. SQLite then creates an empty `-wal`. fmc opens the database again and reads it; the empty file holds no data.

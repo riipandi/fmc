@@ -72,11 +72,12 @@ pub enum Answer {
         rowids: Vec<i64>,
         done: Option<Result<bool, String>>,
     },
-    /// The row count of the table of page `page`, and its last row.
+    /// The row count of the table of page `page`, its last row, and how long reading them took.
     Total {
         page: u64,
         rows: Option<u64>,
         last: Option<Block>,
+        took: Duration,
     },
     /// The text a copy takes with its notice, or why there is none.
     Copy(Result<(String, String), String>),

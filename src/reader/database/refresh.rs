@@ -1,7 +1,25 @@
 //! Where the rows a refresh reads go: they are read around the cursor's row, so the positions of the others follow from
 //! it.
 
-use super::{BLOCK_ROWS, Block};
+use std::time::Duration;
+
+use super::{BLOCK_ROWS, Block, OpenMode};
+
+/// The least time between two counts of a database that keeps changing. Since v0.21.0.
+pub const RECOUNT: Duration = Duration::from_secs(5);
+
+/// The wait after a count on a rollback database, in counts of its length.
+const COUNT_SPACING: u32 = 100;
+
+/// How long after a count that took `took` the next automatic one is due. A count of a rollback database holds off
+/// another program's commit, so there the wait grows with the count, which keeps about a hundredth of the time for it.
+/// Since v0.21.0.
+pub fn count_gap(mode: Option<OpenMode>, took: Duration) -> Duration {
+    match mode {
+        Some(OpenMode::ReadOnly) => RECOUNT.max(took.saturating_mul(COUNT_SPACING)),
+        _ => RECOUNT,
+    }
+}
 
 /// How many rows to read before the cursor's row, and from it on, for a view of `viewport` lines that shows the cursor
 /// `offset` lines down: the whole blocks the view and the cursor touch. Since v0.21.0.

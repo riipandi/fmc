@@ -1,11 +1,10 @@
 //! A table's page after the database changed: what of it is read again, and where the cursor and the view go.
 
-use super::super::refresh::RECOUNT;
 use super::*;
 
 impl Grid {
-    /// What a refresh reads of this page. Since v0.21.0.
-    pub fn again(&self) -> Again {
+    /// What a refresh reads of this page, with a count when the last one is `gap` old. Since v0.21.0.
+    pub fn again(&self, gap: Duration) -> Again {
         let (table, row) = (self.table.clone(), self.row.is_some());
         if let Some(list) = &self.list {
             let blocks = self.shown_blocks().into_iter().filter_map(|block| {
@@ -24,7 +23,7 @@ impl Grid {
             rowid: cache.rowid(self.cursor).or_else(|| read.and_then(|(_, rowid, _)| *rowid)),
             offset: self.cursor.saturating_sub(self.top),
             viewport: self.viewport.max(1) as u64,
-            count: self.total.is_none() || self.counted_at.is_none_or(|at| at.elapsed() >= RECOUNT),
+            count: self.total.is_none() || self.counted_at.is_none_or(|at| at.elapsed() >= gap),
             row,
         }
     }

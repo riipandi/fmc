@@ -1,4 +1,15 @@
+use std::time::Duration;
+
 use super::*;
+
+#[test]
+fn a_slow_count_of_a_rollback_database_waits_longer() {
+    let millis = Duration::from_millis;
+    assert_eq!(count_gap(Some(OpenMode::ReadOnly), millis(10)), RECOUNT);
+    assert_eq!(count_gap(Some(OpenMode::ReadOnly), millis(300)), Duration::from_secs(30));
+    assert_eq!(count_gap(Some(OpenMode::SharedWal), millis(300)), RECOUNT, "a log's reader holds no writer off");
+    assert_eq!(count_gap(None, millis(300)), RECOUNT);
+}
 
 #[test]
 fn a_database_is_found_by_its_first_bytes() {
