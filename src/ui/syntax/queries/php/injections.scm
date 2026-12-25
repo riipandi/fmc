@@ -1,4 +1,4 @@
-; Adapted from tree-sitter-php 0.25.2, queries/injections.scm and queries/injections-text.scm (MIT; the LICENSE beside
+; Adapted from tree-sitter-php 0.26.0, queries/injections.scm and queries/injections-text.scm (MIT; the LICENSE beside
 ; this file). Changes: the text outside `<?php` is HTML, the crate's injections-text rule, written here; the phpdoc rule
 ; is left out, because phpdoc is not registered. A heredoc's body takes the language its closing label names
 ; (`<<<SQL` … `SQL`).

@@ -41,11 +41,15 @@ impl Http {
     /// Since v0.17.0.
     pub fn from_env() -> Self {
         let token = std::env::var("GITHUB_TOKEN").ok().filter(|token| !token.is_empty());
+        // rustls prefers aws-lc-rs over ring for its post-quantum key exchange, which would add a C library to the build;
+        // GitHub's hosts accept ring's groups.
+        #[expect(deprecated)]
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
         let tls = TlsConfig::builder()
             .provider(TlsProvider::Rustls)
             .root_certs(RootCerts::PlatformVerifier)
             // ureq ships without a crypto provider here, so the ring provider this crate enables is passed in.
-            .unversioned_rustls_crypto_provider(Arc::new(rustls::crypto::ring::default_provider()))
+            .unversioned_rustls_crypto_provider(provider)
             .build();
         let config = ureq::Agent::config_builder()
             .tls_config(tls)

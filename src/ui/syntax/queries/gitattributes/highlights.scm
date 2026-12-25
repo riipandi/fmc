@@ -1,4 +1,4 @@
-; From konomanoasa-tree-sitter-gitattributes 0.8.2 (MIT, LICENSE beside this file), the query its crate ships, with one change: the
+; From konomanoasa-tree-sitter-gitattributes 0.11.1 (MIT, LICENSE beside this file), the query its crate ships, with one change: the
 ; wildcards are string.special (character.special has no style).
 
 [
@@ -12,15 +12,19 @@
   (range_character)
 ] @string.special.path
 
+(value_text) @string
+
 [
   (quote_open)
   (quote_close)
-  (value_text)
-] @string
+] @punctuation.delimiter
 
 [
   (escape)
-  (quoted_escape)
+  (quoted_escape
+    !digits)
+  (escape_marker)
+  (octal_digits)
 ] @string.escape
 
 [
@@ -49,7 +53,7 @@
   "]"
 ] @punctuation.bracket
 
-(class_name) @type
+(class_name) @string.special
 
 (macro_marker) @keyword
 

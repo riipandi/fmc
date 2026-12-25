@@ -1,4 +1,4 @@
-; From konomanoasa-tree-sitter-gitignore 0.7.3 (MIT, LICENSE beside this file), the query its crate ships, with one change: the
+; From konomanoasa-tree-sitter-gitignore 0.10.1 (MIT, LICENSE beside this file), the query its crate ships, with one change: the
 ; wildcards are string.special (character.special has no style).
 
 [
@@ -38,4 +38,4 @@
   "]"
 ] @punctuation.bracket
 
-(class_name) @type
+(class_name) @string.special

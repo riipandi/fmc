@@ -3,7 +3,7 @@
 # into ~/.cache/fmc/opentui-native/<version>/<target>, and links it at .cache/opentui-native/<version>/<target>.
 # The link `host` points at the host's target, where .cargo/config.toml points OPENTUI_LIB_DIR; a cross build
 # sets OPENTUI_LIB_DIR to its own target's link. A build is cached per version and target; a second run only links.
-# Usage: scripts/opentui-native.sh [target] [version]   (default: the host's target, version 0.9.9)
+# Usage: scripts/opentui-native.sh [target] [version]   (default: the host's target, version 0.9.19)
 set -eu
 
 ZIG_VERSION=0.17.1
@@ -18,7 +18,7 @@ case "$(uname -s)-$(uname -m)" in
 esac
 
 TARGET=${1:-$HOST}
-VERSION=${2:-0.9.9}
+VERSION=${2:-0.9.19}
 
 # The zig target is the glibc or macOS floor: Linux binaries keep the native clipboard on old distributions
 # (glibc 2.17), and the Intel and Apple silicon libraries share the macOS 13 floor.

@@ -43,7 +43,7 @@ env:
   CARGO_TERM_COLOR: always
   ZIG_VERSION: 0.17.1
   # Keep in step with .cargo/config.toml and scripts/opentui-native.sh.
-  OPENTUI_VERSION: 0.9.9
+  OPENTUI_VERSION: 0.9.19
 
 jobs:
   # Decides which checks a change needs, so a docs-only change skips the macOS build. A run with no base to compare

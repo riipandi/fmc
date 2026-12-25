@@ -1,4 +1,4 @@
-; From konomanoasa-tree-sitter-editorconfig 0.9.2 (MIT, LICENSE beside this file), the query its crate ships, with one change: the
+; From konomanoasa-tree-sitter-editorconfig 0.12.1 (MIT, LICENSE beside this file), the query its crate ships, with one change: the
 ; wildcards are string.special (character.special has no style).
 
 [
@@ -17,7 +17,10 @@
 
 (escape) @string.escape
 
-(integer) @number
+[
+  (integer_sign)
+  (digits)
+] @number
 
 [
   (wildcard)

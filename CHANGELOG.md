@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The UI engine is OpenTUI 0.9.19. In a Markdown quote, code, tables, and list markers take the quote's text colour, and a wrapped line keeps its closing punctuation with the word before it.
+- C# files colour more: preprocessor lines, namespaces, property names, and `is not`. The Groovy, PHP, Scala, `.gitignore`, `.gitattributes`, `.gitconfig`, and `.editorconfig` grammars are updated too.
+
 ## [0.20.0] - 2026-11-30
 
 Large trees and files stay quick: a folder of 100 000 entries opens in about 0.4 s, the finder searches the whole folder, a large file previews its first 256 KiB, and the release binary is about 4 % smaller.

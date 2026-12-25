@@ -1,10 +1,10 @@
 # Architecture: Foundations
 
-updated: 2026-12-25T00:58:40+07:00
+updated: 2026-12-25T07:05:43+07:00
 
 Engine, platforms, build, licences, packaging, and the reference. The record format and the list of every record: `../architecture.md`.
 
-## The UI engine is the official OpenTUI Rust binding, `opentui` and `opentui-sys` pinned at =0.9.9 with the `tree-sitter` feature
+## The UI engine is the official OpenTUI Rust binding, `opentui` and `opentui-sys` pinned at =0.9.19 with the `tree-sitter` feature
 
 Context: Scouter draws everything with `@opentui/core` renderables: `MarkdownRenderable`, `CodeRenderable` with tree-sitter, `DiffRenderable`, `ImageRenderable`, `ScrollBoxRenderable`, flex layout (`research/scouter-inventory.md` §0, §16). `opentui_rust` 0.2.3 is a low-level renderer with no event loop, layout, scroll, Markdown, tree-sitter, or diff view (`research/rendering-research.md`).
 

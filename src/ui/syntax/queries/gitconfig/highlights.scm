@@ -1,4 +1,4 @@
-; From konomanoasa-tree-sitter-gitconfig 0.7.3 (MIT, LICENSE beside this file), the query its crate ships, unchanged.
+; From konomanoasa-tree-sitter-gitconfig 0.10.1 (MIT, LICENSE beside this file), the query its crate ships, unchanged.
 
 [
   (comment_marker)
@@ -19,15 +19,17 @@
 [
   (subsection_text)
   (value_text)
+] @string
+
+[
   (quote_open)
   (quote_close)
-] @string
+] @punctuation.delimiter
 
 (assignment_operator) @operator
 
-[
-  (escape)
-  (line_continuation)
-] @string.escape
+(escape) @string.escape
+
+(line_continuation) @punctuation.special
 
 (subsection_separator) @punctuation.delimiter
