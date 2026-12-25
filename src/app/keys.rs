@@ -77,6 +77,7 @@ pub fn hint_presses(key: &str) -> Option<Vec<Named>> {
     Some(match key {
         "Enter" => vec![press("return", "\r", false)],
         "Tab" => vec![press("tab", "\t", false)],
+        "Backspace" => vec![press("backspace", "", false)],
         "Esc" => vec![press("escape", "\x1b", false)],
         "↑ ↓" => vec![press("up", "", false)],
         "j k" => vec![press("j", "j", false)],

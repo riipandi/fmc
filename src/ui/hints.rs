@@ -115,6 +115,9 @@ pub struct Shown {
     pub open: bool,
     /// The folder table has focus: its keys replace the reader's. Since v0.18.0.
     pub table: bool,
+    /// The focused reader shows a database: `Some(true)` on a table's schema page, `Some(false)` on the list of tables.
+    /// Since v0.21.0.
+    pub database: Option<bool>,
     /// The sidebar is hidden: `Tab` cannot reach it, and `Ctrl+/` shows it.
     pub sidebar_hidden: bool,
 }
@@ -140,6 +143,8 @@ fn contexts(mode: Mode, pane: Pane, shown: Shown) -> &'static [Context] {
         &[]
     } else if shown.table && mode == Mode::Browse && pane != Pane::Files {
         &[Context::Table]
+    } else if shown.database.is_some() && mode == Mode::Browse && pane != Pane::Files {
+        &[Context::Database, Context::Reader]
     } else if mode == Mode::Diff {
         match pane {
             Pane::Files => &[Context::ChangesList, Context::Changes],
@@ -173,6 +178,34 @@ pub fn hints_for(keymap: &Keymap, mode: Mode, pane: Pane, wrap: bool, all_files:
             bound(keymap, ctx, "?", "help", &[Action::Help]),
             bound(keymap, ctx, "Ctrl+q", "quit", &[Action::Quit]),
         ];
+    }
+    if let Some(schema) = shown.database
+        && mode == Mode::Browse
+        && pane != Pane::Files
+    {
+        let back = bound(keymap, ctx, "Backspace", "back", &[Action::DatabaseBack]);
+        // At a phone width only the first few fit, so the way out of the page comes early.
+        let mut hints = vec![bound(
+            keymap,
+            ctx,
+            "j k",
+            if schema { "scroll" } else { "move" },
+            &[Action::Scroll(1), Action::Scroll(-1)],
+        )];
+        if schema {
+            hints.extend([back, bound(keymap, ctx, "m", "tables", &[Action::ToggleMarkdown])]);
+        } else {
+            hints.extend([bound(keymap, ctx, "m", "schema", &[Action::ToggleMarkdown]), back]);
+        }
+        hints.extend([
+            switch_hint(keymap, shown),
+            bound(keymap, ctx, "r", "reload", &[Action::Reload]),
+            bound(keymap, ctx, "y", "copy", &[Action::Copy]),
+            bound(keymap, ctx, "q", "close", &[Action::Close]),
+            bound(keymap, ctx, "?", "help", &[Action::Help]),
+            bound(keymap, ctx, "Ctrl+q", "quit", &[Action::Quit]),
+        ]);
+        return hints;
     }
     if mode == Mode::Diff {
         let other = bound(keymap, ctx, "a", if all_files { "one file" } else { "all files" }, &[Action::ToggleScope]);

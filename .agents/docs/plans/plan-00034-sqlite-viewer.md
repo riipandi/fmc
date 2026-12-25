@@ -1,16 +1,16 @@
 ---
 status: in-progress
 created: 2026-12-25T07:08:23+07:00
-updated: 2026-12-25T07:27:22+07:00
+updated: 2026-12-25T07:47:25+07:00
 phases:
     - id: 1
       title: The read-only database service
       status: done
-      note: "A leftover -wal beside a rollback database takes immutable=1, a state D3's table had no row for. rtree virtual tables are refused by D4's authorizer. Release binary 91,463,040 bytes before; unchanged until phase 2 calls the service, which records the size then."
+      note: "A leftover -wal beside a rollback database takes immutable=1, a state D3's table had no row for. rtree virtual tables are refused by D4's authorizer. Release binary 91,463,040 bytes before; 93,450,480 bytes once phase 2 calls the service, 1,987,440 more, its own code included."
     - id: 2
       title: Overview, schema, and the database keys
-      status: pending
-      note: —
+      status: done
+      note: "Only the keys whose pages exist are bound: Enter, Space, the grid keys, and the filter come with their phases. In the compact tier the bottom bar's Search becomes Schema or Tables, and a schema page drops the quiet badges."
     - id: 3
       title: The grid and the row page
       status: pending

@@ -57,6 +57,8 @@ pub enum Shown {
     Hex(Box<super::hex::Hex>),
     /// A selected folder's contents as a table (`app/folder.rs`). Since v0.16.0.
     Folder(Box<super::folder::Folder>),
+    /// A SQLite database: its tables and their schema (`app/database.rs`). Since v0.21.0.
+    Database(Box<super::database::Database>),
 }
 
 /// The reader before the key page took it: `?` and Esc put it back, with its focus, scroll, and search.
@@ -86,13 +88,21 @@ impl Shown {
         }
     }
 
+    /// The database the reader shows. Since v0.21.0.
+    pub fn database(&self) -> Option<&super::database::Database> {
+        match self {
+            Self::Database(database) => Some(database),
+            _ => None,
+        }
+    }
+
     pub fn shows_keys(&self) -> bool {
         matches!(self, Self::Keys { .. })
     }
 
-    /// Whether the reader holds a document the keys can reach: text, the key page, or an image.
+    /// Whether the reader holds a document the keys can reach: text, the key page, an image, or a database.
     pub fn has_document(&self) -> bool {
-        matches!(self, Self::Text { .. } | Self::Keys { .. } | Self::Image { .. } | Self::Hex(_))
+        matches!(self, Self::Text { .. } | Self::Keys { .. } | Self::Image { .. } | Self::Hex(_) | Self::Database(_))
     }
 
     /// The file the reader shows, when it shows one: a text, an image, or the binary notice.
@@ -100,6 +110,7 @@ impl Shown {
         match self {
             Self::Text { path, .. } | Self::Image { path, .. } | Self::Binary { path, .. } => Some(path),
             Self::Hex(hex) => Some(&hex.path),
+            Self::Database(database) => Some(&database.path),
             _ => None,
         }
     }
@@ -122,7 +133,7 @@ impl Shown {
 /// Reveals a file the worker read: it is selected. A file that left the tree while the read ran is dropped.
 /// The reader takes focus only for the startup file, which opens with the reader focused; a binary keeps the list,
 /// since the reader has no text to show.
-fn reveal(m: &mut Model, path: &Path, focus_reader: bool) -> bool {
+pub(super) fn reveal(m: &mut Model, path: &Path, focus_reader: bool) -> bool {
     let startup = std::mem::take(&mut m.focus_reader_on_open);
     if m.browser.tree.entry(path).is_none() {
         return false;
@@ -283,6 +294,7 @@ pub fn open_as_text(m: &mut Model) {
     let path = match &m.shown {
         Shown::Binary { path, .. } => path.clone(),
         Shown::Hex(hex) => hex.path.clone(),
+        Shown::Database(database) => database.path.clone(),
         _ => return,
     };
     let worker = path.clone();
@@ -301,6 +313,7 @@ pub fn here(m: &Model) -> Option<Jump> {
         Shown::Text { path, .. } => Some(Jump { path: path.clone(), top: m.top.floor() as usize }),
         Shown::Image { path, .. } | Shown::Binary { path, .. } => Some(Jump { path: path.clone(), top: 0 }),
         Shown::Hex(hex) => Some(Jump { path: hex.path.clone(), top: 0 }),
+        Shown::Database(database) => Some(Jump { path: database.path.clone(), top: 0 }),
         Shown::Folder(folder) => Some(Jump { path: folder.path.clone(), top: folder.top_row() }),
     }
 }
@@ -391,6 +404,12 @@ pub fn badges(shown: &Shown, wrap: bool, max_mib: u32) -> Vec<Badge> {
         Shown::Image { .. } => badges.push(Badge::quiet("image")),
         Shown::Binary { .. } => badges.push(Badge::quiet("binary")),
         Shown::Hex(_) => badges.push(Badge::quiet("hex")),
+        Shown::Database(database) => {
+            badges.push(Badge::quiet("SQLite"));
+            if database.wal_unread() {
+                badges.push(Badge { text: "WAL not read".into(), kind: BadgeKind::Pill });
+            }
+        }
         Shown::Text { lossy: Some(_), .. } => badges.push(Badge::quiet("lossy")),
         Shown::Folder(folder) => {
             badges.push(Badge::quiet("folder"));

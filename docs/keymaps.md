@@ -132,6 +132,20 @@ The Option keys need the terminal to send Option as Alt. The Cmd keys need the t
 | open the folder in the editor from settings, or in the file manager | `e` |
 | show the file in the file manager | `E` |
 
+## Database
+
+A SQLite database in the reader shows its tables, then one table's schema. `Tab` or `Enter` moves to it from the file list. These keys apply while the reader has the focus; the reader's other keys keep what they do.
+
+| Action | Keys |
+| --- | --- |
+| move | `j` `k` `↑` `↓` |
+| move five rows | `J` `K` |
+| top / bottom / go to a row | `gg` `G` `120G` |
+| the table's schema; m again returns | `m` |
+| up one page; from the tables, back to the file list | `Backspace` `-` |
+| read the database again | `r` |
+| copy the table's name | `y` |
+
 ## Changes
 
 | Action | Keys |
@@ -213,6 +227,8 @@ Here `w` no longer wraps anywhere, `x` wraps in the reader, and `g x` in the tre
 | `everywhere` | every screen and focus; a prompt keeps the keys it reads |
 | `browse` | the file tree, with the focus in the list |
 | `reader` | the open file, with the focus in the reader |
+| `table` | the folder table, with the focus in the reader |
+| `database` | a database, with the focus in the reader |
 | `changes` | the changes screen, in either focus |
 | `changes_list` | the changes screen's list |
 | `changes_reader` | the changes screen's diff |
@@ -290,6 +306,7 @@ The names are fixed; a name that changes is a breaking change to the file. A def
 | `clear_marks` | `S` |
 | `visual_unset` | `alt-v` |
 | `filter_table` | `f` |
+| `database_back` | `backspace` `-` |
 | `copy_name` | `Y` |
 | `bulk_rename` | `alt-r` |
 | `bulk_create` | `alt-a` |

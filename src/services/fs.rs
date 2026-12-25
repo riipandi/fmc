@@ -11,6 +11,7 @@ use std::time::SystemTime;
 
 use fmc::explorer::folder::{ITEMS_CAP, Modified, Row, Sort, sort_rows};
 use fmc::explorer::{Entry, Kind, is_dotfile, is_noise, sort_entries};
+use fmc::reader::database;
 use fmc::reader::document::{self, Document};
 use fmc::reader::image;
 use fmc::settings::Settings;
@@ -23,6 +24,11 @@ use crate::services::users;
 #[derive(Clone, Debug)]
 pub enum Opened {
     Folder(Vec<Entry>),
+    /// A SQLite database of `size` bytes, found by its first bytes; the reader reads it through short jobs of its own
+    /// (`services/database.rs`). Since v0.21.0.
+    Database {
+        size: u64,
+    },
     /// A text document and its stamp (`stamp`), which a poll compares with the file's stamp now.
     Text {
         document: Document,
@@ -74,6 +80,10 @@ fn open_with(
     if metadata.is_dir() {
         return list(path, loop_parents, settings).map(Opened::Folder);
     }
+    // By content, whatever the name says, so this comes before the extension's say.
+    if metadata.is_file() && is_database(path) {
+        return Ok(Opened::Database { size: metadata.len() });
+    }
     if image::is_image_path(path) {
         return read_image(path, &metadata);
     }
@@ -82,6 +92,16 @@ fn open_with(
         return Err("Only regular text files can be viewed.".into());
     }
     read(path, &metadata, limits, preview)
+}
+
+/// Whether the regular file at `path` starts as a SQLite database does. A file that cannot be read is not one: the
+/// read that follows says why.
+fn is_database(path: &Path) -> bool {
+    let mut start = Vec::new();
+    // shortcut: closing this file drops the POSIX locks a running database job holds on it, so a rollback database
+    // written while it is opened again can give that job a torn read; hold one descriptor per database if that shows.
+    let read = File::open(path).and_then(|file| file.take(database::HEADER_BYTES).read_to_end(&mut start));
+    read.is_ok() && database::is_database(&start)
 }
 
 /// A file's stamp: its modification time and size, which change when its text does.

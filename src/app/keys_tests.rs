@@ -40,15 +40,12 @@ fn every_footer_key_taps_except_the_named_few() {
                             for open in [false, true] {
                                 for sidebar_hidden in [false, true] {
                                     for hex in [false, true] {
-                                        let shown = Shown { markdown, image, hex, open, sidebar_hidden, table: false };
-                                        hints.extend(hints_for(
-                                            Keymap::defaults_ref(),
-                                            mode,
-                                            pane,
-                                            wrap,
-                                            all_files,
-                                            shown,
-                                        ));
+                                        for database in [None, Some(false), Some(true)] {
+                                            let (table, keymap) = (false, Keymap::defaults_ref());
+                                            let shown =
+                                                Shown { markdown, image, hex, open, sidebar_hidden, table, database };
+                                            hints.extend(hints_for(keymap, mode, pane, wrap, all_files, shown));
+                                        }
                                     }
                                 }
                             }

@@ -5,7 +5,7 @@
 use fmc::keys::Focus;
 use fmc::layout::{Page, Tier, tier};
 
-use super::{Model, Ui, changes, find, reader, settings};
+use super::{Model, Ui, changes, database, find, reader, settings};
 
 impl Model {
     /// Whether the terminal is in the compact tier, where the page stack draws the screen.
@@ -45,6 +45,8 @@ pub fn back_lead(m: &Model) -> Option<String> {
 /// Back (compact): closes the top page the way its own key does, so `q` and `Esc` go back a page.
 pub fn back(m: &mut Model, ui: &Ui) {
     match m.pages.top() {
+        // A database goes up one of its own pages first. The changes body is a reader page too, over it.
+        Page::Reader if m.changes.is_none() && database::up(m) => {}
         Page::Reader => m.focus = Focus::List,
         Page::Keys => reader::close_keys(m, ui),
         Page::Settings => settings::close(m),

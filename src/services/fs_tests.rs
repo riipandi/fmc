@@ -367,3 +367,21 @@ fn a_count_is_kept_until_the_folder_changes_and_a_file_has_none() {
     fs::write(gringotts.join("sword.txt"), "").unwrap();
     assert_eq!(count_folders(&paths[..1], &settings, false), [Some(3)]);
 }
+
+#[test]
+fn a_database_is_found_by_its_first_bytes_whatever_its_name() {
+    let dir = vault();
+    for name in ["library", "library.png"] {
+        let path = dir.path().join(name);
+        crate::services::database::tests::create(&path, "CREATE TABLE spells(x)");
+        let opened = |result| matches!(result, Ok(Opened::Database { size }) if size > 0);
+        assert!(opened(open(&path, &[], &Settings::default())), "{name}");
+        assert!(opened(open_preview(&path, &[], &Settings::default())), "{name}");
+        assert!(matches!(open_lossy(&path, &Settings::default()), Ok(Opened::Lossy { .. })), "`t` reads its bytes");
+    }
+    // An empty or encrypted file has no header to tell it by.
+    fs::write(dir.path().join("empty.db"), b"").unwrap();
+    fs::write(dir.path().join("cipher.db"), b"\x8a\x00cipher").unwrap();
+    assert!(matches!(open(&dir.path().join("empty.db"), &[], &Settings::default()), Ok(Opened::Text { .. })));
+    assert!(matches!(open(&dir.path().join("cipher.db"), &[], &Settings::default()), Ok(Opened::Binary { .. })));
+}

@@ -14,6 +14,7 @@ const TREE: State = State {
     previewing: false,
     typing: false,
     table: false,
+    database: false,
 };
 const READER: State = State { focus: Focus::Reader, ..TREE };
 

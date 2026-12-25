@@ -87,3 +87,49 @@ Consequences:
 Alternatives considered:
 
 - `LIMIT … OFFSET` for each page — rejected: slower with depth, and rows shift when the table changes.
+
+## Decision: a database is found by its first bytes, not by its name
+
+Context: `.db` is used by other formats, and many databases carry other names or none.
+
+Decision: a regular file whose first 16 bytes are `SQLite format 3\0` opens as a database (`services/fs.rs`, `Opened::Database`), before the image extensions are asked. An empty or encrypted file keeps the text or binary answer, and `X` and `t` still read a database's bytes (plan-00034, D2).
+
+Consequences:
+
+- (positive) `.db`, `.sqlite`, `.gpkg`, and a bare name all open.
+- (negative) Every file open reads 20 bytes more, through a descriptor whose close drops the locks a running job holds (`rust.md`).
+
+Alternatives considered:
+
+- A list of extensions — rejected: it opens other formats as databases and misses real ones.
+
+## Decision: a database's pages live in the reader pane
+
+Context: 80 columns leave no room for a third pane, and a phone shows one.
+
+Decision: the list of tables and a table's schema are pages of one shown file (`app/database.rs`, `Shown::Database`), with a breadcrumb in the header. Backspace and `‹` go up one page, and from the list back to the file list. The cursor's table is kept per database for the session (plan-00034, D11).
+
+Consequences:
+
+- (positive) The tree stays where it is, and one layout works at every width.
+- (negative) Two tables are never side by side.
+
+Alternatives considered:
+
+- A table list as a third pane — rejected: no room at 80 columns.
+- Tables as rows of the file tree — rejected: the tree's file operations would apply to rows that are not files.
+
+## Decision: tables are counted only while the reader has the focus
+
+Context: a count reads a whole table, and a preview passes over many files.
+
+Decision: a preview lists the tables and counts nothing. When the reader takes the focus, one worker counts the tables in order, each on its own connection and for at most 2 s, and stops when the focus or the file is left. A view is never counted, since a view can be any query (plan-00034, D10).
+
+Consequences:
+
+- (positive) Moving through files costs one short schema read each.
+- (negative) A large table shows `–` in the list.
+
+Alternatives considered:
+
+- Counting every table at once — rejected: a busy machine, and in rollback-journal mode a long shared lock.

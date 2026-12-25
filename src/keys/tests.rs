@@ -7,11 +7,13 @@ const TREE: State = State {
     previewing: false,
     typing: false,
     table: false,
+    database: false,
 };
 const READER: State = State { focus: Focus::Reader, ..TREE };
 const CHANGES: State = State { screen: Screen::Changes, ..TREE };
 const DIFF_BODY: State = State { screen: Screen::Changes, focus: Focus::Reader, ..TREE };
 const TABLE: State = State { table: true, ..READER };
+const DATABASE: State = State { database: true, ..READER };
 
 /// A key as OpenTUI Core reports it: `G` is name `g` with Shift; `^d` is Ctrl+d; `M-i` is Alt+i.
 fn key(spec: &str) -> Key<'_> {
@@ -260,6 +262,7 @@ fn every_documented_key_is_bound() {
         let state = match *title {
             "Reader" => READER,
             "Table" => TABLE,
+            "Database" => DATABASE,
             "Changes" => CHANGES,
             _ => TREE,
         };
@@ -318,6 +321,40 @@ fn the_table_keys_are_not_the_lists_or_a_files_reader() {
     assert_eq!(last(&["enter"], READER), Step::Done(Action::OpenImage), "a file's reader keeps Enter");
     assert_eq!(last(&["h"], READER), Step::Done(Action::Pan(-4)));
     assert_eq!(last(&["j"], TREE), Step::Done(Action::Move(1)));
+}
+
+/// A database's keys come before the reader's, which still apply to the keys it does not bind.
+#[test]
+fn database_keys_move_the_database_and_shadow_the_reader() {
+    assert_eq!(last(&["j"], DATABASE), Step::Done(Action::Scroll(1)));
+    assert_eq!(last(&["J"], DATABASE), Step::Done(Action::Scroll(5)));
+    assert_eq!(last(&["backspace"], DATABASE), Step::Done(Action::DatabaseBack));
+    assert_eq!(last(&["-"], DATABASE), Step::Done(Action::DatabaseBack));
+    assert_eq!(last(&["r"], DATABASE), Step::Done(Action::Reload));
+    assert_eq!(last(&["m"], DATABASE), Step::Done(Action::ToggleMarkdown));
+    assert_eq!(last(&["o"], DATABASE), Step::Done(Action::OpenDefault), "a file key still applies");
+    assert_eq!(last(&["r"], READER), Step::Bad);
+    assert_eq!(last(&["backspace"], READER), Step::Bad);
+    assert_eq!(last(&["-"], TREE), Step::Done(Action::GoUp), "the list keeps its own");
+}
+
+/// Every context the keymap file can name reads back. The match is exhaustive, so a new context fails to compile here
+/// until it is listed.
+#[test]
+fn every_context_reads_back_from_its_name() {
+    let next = |context: &Context| match context {
+        Context::Everywhere => Some(Context::Browse),
+        Context::Browse => Some(Context::Reader),
+        Context::Reader => Some(Context::Changes),
+        Context::Changes => Some(Context::ChangesList),
+        Context::ChangesList => Some(Context::ChangesReader),
+        Context::ChangesReader => Some(Context::Table),
+        Context::Table => Some(Context::Database),
+        Context::Database => None,
+    };
+    for context in std::iter::successors(Some(Context::Everywhere), next) {
+        assert_eq!(Context::from_name(context.name()), Some(context));
+    }
 }
 
 /// The Keys page comes from the key table: every row is in it, one table per section.

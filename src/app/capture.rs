@@ -20,6 +20,14 @@ fn prompt_takes(key: fmc::keys::Key<'_>) -> bool {
     key.plain() || edit_of(key).is_some()
 }
 
+/// Copies a name, a row's or a table's, and says so in the footer.
+fn copy_name(cx: &mut Cx<'_>, m: &mut Model, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>, name: &str) {
+    let ok = cx.app().copy_to_clipboard(name);
+    let text = if ok { fmc::text::copied_summary(name) } else { scroll::COPY_FAILED.into() };
+    m.message = Some(Message { text, error: !ok });
+    clear_message_later(cx.app(), m, model, ui);
+}
+
 /// One key press, from the keyboard or from a tap on a footer hint (`app/mouse.rs`). A tap sends the hint's own
 /// keys through here, so it runs the same Action as the key.
 pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>, named: &keys::Named) {
@@ -100,6 +108,7 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
         }
     }
     let table = m.table_focus();
+    let in_database = m.focus == Focus::Reader && m.shown.database().is_some() && !body;
     match action {
         Action::Quit => return cx.quit(),
         Action::Help => reader::toggle_keys(&mut m, &ui.borrow()),
@@ -153,6 +162,9 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
         Action::ToggleSidebar => layout::toggle_key(&mut m, cx.app().size().0),
         Action::ToggleDotfiles => tree::toggle_dotfiles(&mut m),
         Action::ToggleFuzzy => find::toggle_fuzzy(&mut m),
+        Action::ToggleMarkdown if in_database => database::schema(&mut m),
+        Action::DatabaseBack if in_database => database::back(&mut m),
+        Action::Reload if in_database => database::reload(&mut m),
         // The changes body has no Markdown view of its own: `m` is for the reader's document.
         Action::ToggleMarkdown if !body => {
             reader::toggle_markdown(&mut m);
@@ -169,6 +181,12 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
         }
         Action::OpenInEditor if m.changes.is_none() => open::editor(&mut m),
         Action::RevealInFinder if m.changes.is_none() => open::reveal(&mut m),
+        // In a database `y` copies the table's name, unless text is selected.
+        Action::Copy if in_database && cx.app().selected_text().is_none() => {
+            if let Some(name) = database::name_text(&m) {
+                copy_name(cx, &mut m, model, ui, &name);
+            }
+        }
         Action::Copy if m.shown.is_some() || m.focus == Focus::List || m.changes.is_some() => {
             if scroll::yank(&mut m, cx.app()) {
                 clear_message_later(cx.app(), &mut m, model, ui);
@@ -187,10 +205,7 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
         Action::BulkCreate if (m.focus == Focus::List || table) && m.changes.is_none() => bulk::open_create(&mut m),
         Action::CopyName => {
             if let Some(name) = folder::name_text(&m) {
-                let ok = cx.app().copy_to_clipboard(&name);
-                let text = if ok { fmc::text::copied_summary(&name) } else { scroll::COPY_FAILED.into() };
-                m.message = Some(Message { text, error: !ok });
-                clear_message_later(cx.app(), &mut m, model, ui);
+                copy_name(cx, &mut m, model, ui, &name);
             }
         }
         Action::JumpBack | Action::JumpForward if m.loading => {
@@ -204,6 +219,18 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
                 tree::open_entry(&mut m, target.path);
             }
         }
+        Action::Scroll(_)
+        | Action::Page(_)
+        | Action::HalfPage(_)
+        | Action::Top
+        | Action::Bottom
+        | Action::GoToLine(_)
+            if in_database =>
+        {
+            database::motion(&mut m, action)
+        }
+        // The database view has no columns to pan, no paragraphs, and no line to centre.
+        Action::Pan(_) | Action::Jump(_) | Action::Centre | Action::Paragraph(_) if in_database => {}
         Action::Scroll(_) | Action::Page(_) | Action::HalfPage(_) | Action::Top | Action::Bottom
             if m.focus == Focus::Reader && m.shown.is_hex() && !body =>
         {

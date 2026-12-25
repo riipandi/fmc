@@ -3,6 +3,7 @@
 pub mod bars;
 pub mod binary;
 pub mod changes;
+pub mod database;
 pub mod dialog;
 pub mod diff;
 pub mod editor;

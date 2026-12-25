@@ -70,6 +70,16 @@ The hex view shows each row's offset, its bytes in hex, and the same bytes as AS
 
 The scroll keys move the view by rows. `gg` and `G` go to the start and the end. `:` followed by an offset jumps there: `:0x1f40` in hex, `:8000` in decimal, or `:50%` for halfway. `/` searches the whole file for a string and ignores the case of ASCII letters. `Enter` finds the next hit and `Shift+Enter` the one before, wrapping at the ends. Each hit is marked in both columns, and the footer shows its position or `no matches`. `Esc` closes the prompt and keeps the search, so `n` and `N` step through the hits. A search of a large file runs in the background, and the view keeps scrolling meanwhile.
 
+## SQLite databases
+
+A SQLite database opens as a list of its tables and views. fmc finds it by its first bytes, so the name does not matter: `.db`, `.sqlite`, `.gpkg`, and a file with no extension all open. An empty or encrypted file shows as it did before.
+
+Each row names a table or a view, its kind, its number of columns, and its number of rows. A preview from the file list counts no rows. Once the reader has the focus, fmc counts the tables one by one; a table that takes more than 2 seconds shows `–`, and so does a view, which is never counted. Leaving the reader stops the counts.
+
+`m` shows the schema of the table under the cursor: its columns with their types and keys, its indexes, its foreign keys, and its `CREATE` text. `m` or `Backspace` returns, and `Backspace` on the list goes back to the file list. On a narrow terminal `‹` does the same, and the bottom bar's `Schema` and `Tables` switch pages with a tap. `y` copies the table's name, `r` reads the database again, and `X` and `t` still show the file's bytes.
+
+fmc never changes a database and leaves no file beside it. A database in WAL mode whose `-wal` file cannot be read without writing shows the rows of its last checkpoint, with a `WAL not read` label. While fmc reads a database that uses a rollback journal, another program's commit can wait until the read ends.
+
 ## Markdown
 
 Markdown files open rendered: headings, emphasis, links, lists, task boxes, quotes, tables, and code blocks on a panel. Headings keep their `#` markers in the heading colour, so the level shows without a larger font. `m` switches to the source, with line numbers, and back. Alerts, badges, simple HTML, and image tables are described in [Markdown](markdown.md).

@@ -6,6 +6,7 @@ mod bulk;
 mod capture;
 mod changes;
 mod command;
+mod database;
 mod find;
 mod folder;
 mod folder_menu;
@@ -300,6 +301,7 @@ fn paint(app: &App, m: &mut Model, ui: &mut Ui) {
         ) => reader::title_parts(&root, path),
         (None, None, reader::Shown::Hex(hex)) => reader::title_parts(&root, &hex.path),
         (None, None, reader::Shown::Folder(folder)) => reader::title_parts(&root, &folder.path),
+        (None, None, reader::Shown::Database(database)) => reader::title_parts(&root, &database.path),
     };
     let badges = match (previewed, diff_header) {
         _ if on_settings => Vec::new(),
@@ -307,13 +309,20 @@ fn paint(app: &App, m: &mut Model, ui: &mut Ui) {
         (None, Some((_, _, badges))) => badges,
         // A compact folder page keeps the columns for the folder's name: its summary line counts the entries.
         (None, None) if m.compact() && m.shown.folder().is_some() => Vec::new(),
-        (None, None) => reader::badges(&m.shown, m.wrap, m.settings.values.max_text_size),
+        (None, None) => {
+            let mut badges = reader::badges(&m.shown, m.wrap, m.settings.values.max_text_size);
+            // A compact schema page keeps the columns for its breadcrumb; a warning pill stays.
+            if m.compact() && m.shown.database().is_some_and(database::Database::on_schema) {
+                badges.retain(|badge| badge.kind == BadgeKind::Pill);
+            }
+            badges
+        }
     };
     // The folder table's header is its breadcrumb, from the browsed root down to the folder.
+    let aside = previewed.is_none() && !body && !on_settings;
     let trail = match &m.shown {
-        reader::Shown::Folder(folder) if previewed.is_none() && !body && !on_settings => {
-            Some(folder::crumbs(&root, &folder.path))
-        }
+        reader::Shown::Folder(folder) if aside => Some(folder::crumbs(&root, &folder.path)),
+        reader::Shown::Database(database) if aside => database.trail(),
         _ => None,
     };
     let viewer = HeaderState {
@@ -341,6 +350,8 @@ fn paint(app: &App, m: &mut Model, ui: &mut Ui) {
     ui.hex.visible(hexing && !shows_preview && !body && !on_settings);
     let foldering = m.shown.folder().is_some();
     ui.folder.visible(foldering && !shows_preview && !body && !on_settings);
+    let tabled = m.shown.database().is_some();
+    ui.database.visible(tabled && !shows_preview && !body && !on_settings);
     ui.settings.root.visible(on_settings);
     settings::fit(m, viewport);
     if let Some(page) = &m.settings.page {
@@ -348,7 +359,8 @@ fn paint(app: &App, m: &mut Model, ui: &mut Ui) {
     }
     // The reader's pane takes no space beside the preview, which is the pane the stack shows then. With no document it
     // takes none either: an empty viewer would halve the stack and push the welcome out of its half.
-    ui.viewer.visible(m.shown.is_some() && !hexing && !foldering && !shows_preview && !body && !on_settings);
+    let own_view = hexing || foldering || tabled;
+    ui.viewer.visible(m.shown.is_some() && !own_view && !shows_preview && !body && !on_settings);
     ui.diff.root.visible(body);
     if on_changes {
         ui.diff.set_split(m.diff_options.split);
@@ -417,7 +429,11 @@ fn paint(app: &App, m: &mut Model, ui: &mut Ui) {
     // The hex view draws its own rows, beside the narrow bar.
     let hex_rows = hex::sync(m, ui, usize::from(columns.saturating_sub(width + 3)), viewport, p);
     let table_rows = folder::sync(m, ui, usize::from(columns.saturating_sub(width + 3)), viewport, p, &measure);
-    // The hex view and the folder table draw their own rows, and take the bar and the footer's position from them.
+    let columns_of_view = usize::from(columns.saturating_sub(width + 3));
+    let database_rows = database::sync(m, ui, columns_of_view, viewport, p, &measure);
+    // The folder table and the database view have no document facts, only their position.
+    let table_rows = table_rows.or(database_rows);
+    // Those and the hex view draw their own rows, and take the bar and the footer's position from them.
     let table = hex_rows.or(table_rows);
     let total = match preview_lines {
         _ if body => ui.diff.height(),
@@ -432,7 +448,7 @@ fn paint(app: &App, m: &mut Model, ui: &mut Ui) {
     };
     // The rendered view's bar takes one column: the blank before the thumb is wrapped
     // text's and a picture's, not the rendered view's.
-    let gapped = fill && !previewing && !hexing && !foldering;
+    let gapped = fill && !previewing && !own_view;
     ui.bar.paint(app, total, viewport, top, gapped, p);
     ui.narrow_bar.paint(app, total, viewport, top, !gapped, p);
     let has_blocks = m.changes.as_ref().is_some_and(|changes| !changes.files.is_empty());
@@ -502,6 +518,7 @@ fn paint(app: &App, m: &mut Model, ui: &mut Ui) {
         selection: app.selected_text().is_some(),
         sidebar_hidden: !layout::shown(m, columns),
         table: m.table_focus(),
+        database: m.shown.database().filter(|_| m.focus == Focus::Reader).map(|database| database.on_schema()),
         page: m.pages.top(),
         editing,
         // The marks are the tree's: the finder and the changes screen show none.

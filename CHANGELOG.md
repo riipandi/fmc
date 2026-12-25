@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A SQLite database opens in the reader as a list of its tables and views with their row counts, and `m` shows a table's schema. fmc finds the file by its content, never changes it, and leaves no file beside it.
+
+### Fixed
+
+- `keymap.json` can bind keys in the folder table's context, `table`; it rejected the name before.
+
 ### Changed
 
 - The UI engine is OpenTUI 0.9.19. In a Markdown quote, code, tables, and list markers take the quote's text colour, and a wrapped line keeps its closing punctuation with the word before it.

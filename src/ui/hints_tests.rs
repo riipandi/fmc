@@ -22,6 +22,8 @@ fn every_footer_key_of_the_default_keymap_is_written_as_the_card_writes_it() {
         Shown { markdown: Some(true), open: true, ..Shown::default() },
         Shown { markdown: Some(false), open: true, sidebar_hidden: true, ..Shown::default() },
         Shown { table: true, ..Shown::default() },
+        Shown { database: Some(false), open: true, ..Shown::default() },
+        Shown { database: Some(true), open: true, ..Shown::default() },
         Shown { image: true, ..Shown::default() },
         Shown { hex: true, open: true, ..Shown::default() },
     ];

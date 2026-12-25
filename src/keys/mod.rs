@@ -108,6 +108,8 @@ pub enum Action {
     VisualUnset,
     /// `f` in the folder table: opens the filter, which narrows the rows by name as it is typed. Since v0.19.0.
     FilterTable,
+    /// Backspace or `-` in a database: up one page, and from the list of tables back to the file list. Since v0.21.0.
+    DatabaseBack,
     /// `Y` on a sidebar row or a table row: copies the row's name. Since v0.19.0.
     CopyName,
     /// `Alt+r` on a sidebar row or a table row: renames the marked entries, or the row, in one editor. Since v0.19.0.
@@ -255,6 +257,18 @@ pub const KEY_SECTIONS: &[(&str, &[KeyRow])] = &[
         ],
     ),
     (
+        "Database",
+        &[
+            ("j k ↑ ↓", "move"),
+            ("J K", "move five rows"),
+            ("gg G 120G", "top / bottom / go to a row"),
+            ("m", "the table's schema; m again returns"),
+            ("Backspace -", "up one page; from the tables, back to the file list"),
+            ("r", "read the database again"),
+            ("y", "copy the table's name"),
+        ],
+    ),
+    (
         "Changes",
         &[
             ("d", "show / hide the changes screen"),
@@ -353,6 +367,13 @@ const ROW_ACTIONS: &[(&str, &str, &[Action])] = &[
     ("Reader", "Enter", &[Action::OpenImage]),
     ("Reader", "t", &[Action::OpenAsText]),
     ("Reader", "X", &[Action::OpenAsHex]),
+    ("Database", "j k ↑ ↓", &[Action::Scroll(1), Action::Scroll(-1)]),
+    ("Database", "J K", &[Action::Scroll(5), Action::Scroll(-5)]),
+    ("Database", "gg G 120G", &[Action::Top, Action::Bottom]),
+    ("Database", "m", &[Action::ToggleMarkdown]),
+    ("Database", "Backspace -", &[Action::DatabaseBack]),
+    ("Database", "r", &[Action::Reload]),
+    ("Database", "y", &[Action::Copy]),
     ("Changes", "d", &[Action::ToggleChanges]),
     ("Changes", "n N p", &[Action::Hunk(1), Action::Hunk(-1)]),
     ("Changes", "a", &[Action::ToggleScope]),
@@ -379,6 +400,8 @@ fn section_contexts(title: &str) -> &'static [Context] {
         "Browse" | "Files" => &[Context::Browse],
         "Table" => &[Context::Table],
         "Reader" => &[Context::Reader],
+        // The reader's rows still apply in a database, for the keys the database does not bind.
+        "Database" => &[Context::Database, Context::Reader],
         "Changes" => &[Context::Changes, Context::ChangesList, Context::ChangesReader],
         _ => &[],
     }
@@ -390,6 +413,7 @@ fn section_title(context: Context) -> &'static str {
         Context::Browse => "Browse",
         Context::Reader => "Reader",
         Context::Table => "Table",
+        Context::Database => "Database",
         Context::Changes | Context::ChangesList | Context::ChangesReader => "Changes",
     }
 }

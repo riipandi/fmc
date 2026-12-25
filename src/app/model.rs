@@ -60,6 +60,8 @@ pub(super) struct Model {
     /// screen, or the file named on the command line. The next file shown takes it and opens with the reader focused,
     /// since the user chose to read that one; a failed open clears it.
     pub(super) focus_reader_on_open: bool,
+    /// The table the cursor was on in each database shown this session.
+    pub(super) database_places: HashMap<PathBuf, String>,
     pub(super) notice: Option<String>,
     /// Where the pointer rests over the sidebar's list or the folder table: a motion sets it, a leave and a key clear it.
     /// Since v0.19.1.
@@ -242,6 +244,7 @@ impl Model {
             reader_ready: self.shown.has_document(),
             previewing: self.shown.previewing(),
             table: self.table_focus(),
+            database: self.focus == Focus::Reader && self.shown.database().is_some(),
             // Ctrl+o and Alt+i are left to a prompt: the finder and the search take text.
             typing: self.finder.is_some()
                 || self.search.as_ref().is_some_and(|search| search.editing)
@@ -278,6 +281,7 @@ pub(super) fn new_model(app: &App, root: PathBuf, pending: Option<Pending>) -> M
         find_session: 0,
         loading: false,
         focus_reader_on_open: false,
+        database_places: HashMap::new(),
         notice: None,
         hover: None,
         message: None,

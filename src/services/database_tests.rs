@@ -71,7 +71,8 @@ fn folder() -> (TempDir, PathBuf) {
     (folder, path)
 }
 
-fn create(path: &Path, sql: &str) {
+/// A database made by `sql`, for the tests of the views that show one.
+pub(crate) fn create(path: &Path, sql: &str) {
     Connection::open(path).unwrap().execute_batch(sql).unwrap();
 }
 
@@ -405,4 +406,20 @@ fn a_job_runs_again_only_when_the_sidecar_files_changed() {
         Err("torn".into())
     });
     assert_eq!((retried, calls), (Ok(((), OpenMode::WalUnread)), 2));
+}
+
+#[test]
+fn counts_come_one_at_a_time_and_stop_at_the_limit_or_the_flag() {
+    let (_folder, path) = folder();
+    create(&path, "CREATE TABLE spells(id INTEGER PRIMARY KEY); CREATE VIEW broken AS SELECT * FROM spells;
+        WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<100000) INSERT INTO spells SELECT i FROM n;");
+    let tables = [(0, "spells".to_string()), (1, "owls".to_string())];
+    let counted = |stop: &Arc<AtomicBool>, limit| {
+        let mut counts = Vec::new();
+        count_each(&path, &tables, stop, limit, |table, rows| counts.push((table, rows)));
+        counts
+    };
+    assert_eq!(counted(&flag(), Duration::from_secs(60)), [(0, Some(100_000)), (1, None)]);
+    assert_eq!(counted(&flag(), Duration::ZERO), [(0, None), (1, None)], "past the limit there is no count");
+    assert_eq!(counted(&Arc::new(AtomicBool::new(true)), Duration::from_secs(60)), [], "a stopped job reports nothing");
 }

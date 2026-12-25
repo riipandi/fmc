@@ -166,7 +166,9 @@ pub fn wire_mouse(model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) {
             track,
             Focus::Reader,
             |m, u, rows| {
-                if hex_bar(m) {
+                if database_bar(m) {
+                    database::scroll(m, rows);
+                } else if hex_bar(m) {
                     hex::scroll(m, rows);
                 } else if folder_bar(m) {
                     folder::scroll(m, rows);
@@ -175,7 +177,9 @@ pub fn wire_mouse(model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) {
                 }
             },
             |m, u, row| {
-                if hex_bar(m) {
+                if database_bar(m) {
+                    database::to_row(m, row);
+                } else if hex_bar(m) {
                     hex::to_row(m, row);
                 } else if folder_bar(m) {
                     folder::to_row(m, row);
@@ -215,6 +219,21 @@ pub fn wire_mouse(model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) {
             };
             let mut m = model.borrow_mut();
             hex::scroll(&mut m, rows);
+            paint(cx.app(), &mut m, &mut ui.borrow_mut());
+        }
+    });
+    // The database view is no scroll box either: the wheel moves its rows.
+    let database_view = ui.borrow().database.widget();
+    database_view.on_mouse({
+        let (model, ui) = (model.clone(), ui.clone());
+        move |cx, event| {
+            let rows = match event.kind {
+                MouseEventKind::ScrollUp => -1,
+                MouseEventKind::ScrollDown => 1,
+                _ => return,
+            };
+            let mut m = model.borrow_mut();
+            database::scroll(&mut m, rows);
             paint(cx.app(), &mut m, &mut ui.borrow_mut());
         }
     });
@@ -321,6 +340,11 @@ fn set_hover(m: &mut Model, hover: Option<Hover>) -> bool {
 /// Whether the reader's bar moves the hex view: it shows, and no finder preview or changes body takes the bar.
 fn hex_bar(m: &Model) -> bool {
     m.shown.is_hex() && m.finder.is_none() && !changes::body_shows(m)
+}
+
+/// Whether the reader's bar moves the database view, under the same rule as the hex view's.
+fn database_bar(m: &Model) -> bool {
+    m.shown.database().is_some() && m.finder.is_none() && !changes::body_shows(m)
 }
 
 /// Whether the reader's bar moves the folder table, under the same rule as the hex view's.

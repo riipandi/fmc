@@ -8,7 +8,7 @@ use fmc::keys::Focus;
 use fmc::layout::{Page, Tier, tier};
 use opentui::prelude::*;
 
-use super::{Model, Ui, folder, pages, paint};
+use super::{Model, Ui, database, folder, pages, paint};
 use crate::ui::sidebar;
 use crate::ui::styled::color;
 
@@ -183,7 +183,11 @@ pub fn wire(model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) {
                     Some(segment) => {
                         cx.stop_propagation();
                         let mut m = model.borrow_mut();
-                        folder::crumb(&mut m, segment);
+                        if m.shown.database().is_some() {
+                            database::crumb(&mut m, segment);
+                        } else {
+                            folder::crumb(&mut m, segment);
+                        }
                         paint(cx.app(), &mut m, &mut ui.borrow_mut());
                     }
                     None => press(cx, event),

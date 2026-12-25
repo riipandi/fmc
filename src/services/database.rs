@@ -9,7 +9,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use fmc::reader::database::{self as rules, At, Block, Cell, Column, ForeignKey, Index, Kind, OpenMode, Schema, Table};
 use rusqlite::config::DbConfig;
@@ -32,22 +32,68 @@ pub struct Database {
     connection: Connection,
 }
 
+/// What a database job answers, for the showing that asked (`Event::Database`). Since v0.21.0.
+#[derive(Clone, Debug)]
+pub enum Answer {
+    /// The tables and views, and how the database was opened.
+    Tables(Result<(Vec<Table>, OpenMode), String>),
+    /// The row count of the table at `table` in that list, `None` when it took too long or cannot be read.
+    Rows {
+        table: usize,
+        rows: Option<u64>,
+    },
+    Schema {
+        table: String,
+        result: Result<Schema, String>,
+    },
+}
+
 /// Runs `job` on a connection to the database at `path`, and returns its answer with the way it was opened. Setting
 /// `stop` interrupts the running query. A job that fails because the sidecar files changed under it is opened and run
 /// once more. Since v0.21.0.
 pub fn run<T>(
     path: &Path,
     stop: &Arc<AtomicBool>,
+    job: impl FnMut(&Database) -> Result<T, String>,
+) -> Result<(T, OpenMode), String> {
+    run_within(path, stop, None, job)
+}
+
+/// Counts each table of `tables` (its place in the list, and its name) in turn, at most `limit` each, and reports each
+/// count as it ends. Each count is its own job, so a lock is held for one table at a time. Since v0.21.0.
+pub fn count_each(
+    path: &Path,
+    tables: &[(usize, String)],
+    stop: &Arc<AtomicBool>,
+    limit: Duration,
+    mut report: impl FnMut(usize, Option<u64>),
+) {
+    for (table, name) in tables {
+        let rows = run_within(path, stop, Some(limit), |database| database.count(name));
+        if stop.load(Ordering::Relaxed) {
+            return;
+        }
+        report(*table, rows.ok().map(|(rows, _)| rows));
+    }
+}
+
+/// `run`, with the job interrupted once `limit` has passed.
+fn run_within<T>(
+    path: &Path,
+    stop: &Arc<AtomicBool>,
+    limit: Option<Duration>,
     mut job: impl FnMut(&Database) -> Result<T, String>,
 ) -> Result<(T, OpenMode), String> {
+    let deadline = limit.map(|limit| Instant::now() + limit);
     let mut seen = probe(path)?;
     let mut retried = false;
     loop {
         let (file, mode) = &seen;
-        let error = match Database::open(file, *mode, stop).map_err(message).and_then(|database| job(&database)) {
-            Ok(value) => return Ok((value, *mode)),
-            Err(error) => error,
-        };
+        let error =
+            match Database::open(file, *mode, stop, deadline).map_err(message).and_then(|database| job(&database)) {
+                Ok(value) => return Ok((value, *mode)),
+                Err(error) => error,
+            };
         if retried || stop.load(Ordering::Relaxed) {
             return Err(error);
         }
@@ -108,7 +154,7 @@ fn message(error: rusqlite::Error) -> String {
 }
 
 impl Database {
-    fn open(path: &Path, mode: OpenMode, stop: &Arc<AtomicBool>) -> rusqlite::Result<Self> {
+    fn open(path: &Path, mode: OpenMode, stop: &Arc<AtomicBool>, deadline: Option<Instant>) -> rusqlite::Result<Self> {
         let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI | OpenFlags::SQLITE_OPEN_NO_MUTEX;
         let mut connection = Connection::open_with_flags(rules::uri(path.as_os_str().as_bytes(), mode), flags)?;
         // rusqlite sets a wait of 5 s; a locked database is a notice, never a wait.
@@ -120,7 +166,8 @@ impl Database {
         connection.set_limit(Limit::SQLITE_LIMIT_LENGTH, MAX_VALUE)?;
         connection.set_limit(Limit::SQLITE_LIMIT_SQL_LENGTH, MAX_SQL)?;
         let stop = stop.clone();
-        connection.progress_handler(STOP_STEPS, Some(move || stop.load(Ordering::Relaxed)))?;
+        let over = move || stop.load(Ordering::Relaxed) || deadline.is_some_and(|deadline| Instant::now() >= deadline);
+        connection.progress_handler(STOP_STEPS, Some(over))?;
         // Last, since it refuses the pragma above.
         connection.authorizer(Some(authorize))?;
         Ok(Self { connection })
@@ -212,12 +259,16 @@ impl Database {
 
     /// At most `limit` rows of a table, from `at`, in rowid order. Large values are cut and blobs are left unread. A
     /// source without a rowid takes `At::Offset` and `At::After(None)` only. Since v0.21.0.
+    // No page reads rows yet.
+    #[allow(dead_code)]
     pub fn block(&self, table: &str, at: At, limit: usize) -> Result<Block, String> {
         let (columns, key) = self.source(table)?;
         self.read(table, columns, key, at, limit, false)
     }
 
     /// One value of one row, up to `VALUE_BYTES`, or `None` when the row is gone. Since v0.21.0.
+    // No page reads one value yet.
+    #[allow(dead_code)]
     pub fn value(&self, table: &str, at: At, column: usize) -> Result<Option<Cell>, String> {
         let (columns, key) = self.source(table)?;
         let column = columns.get(column).ok_or("The table has fewer columns now.")?.clone();
@@ -278,4 +329,4 @@ fn cell(value: ValueRef<'_>, mark: ValueRef<'_>, most: usize) -> Cell {
 
 #[cfg(test)]
 #[path = "database_tests.rs"]
-mod tests;
+pub(crate) mod tests;

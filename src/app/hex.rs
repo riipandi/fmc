@@ -18,9 +18,10 @@ use super::{Model, Ui};
 use crate::services::{self, Event, window};
 use crate::ui::footer::Message;
 
-/// A running search's flag: dropping it stops the worker, which a newer search and a closed view both do.
-#[derive(Debug)]
-struct Stop(Arc<AtomicBool>);
+/// A running job's flag: dropping it stops the worker, which a newer job and a closed view both do. The database view
+/// uses it too.
+#[derive(Debug, Default)]
+pub(super) struct Stop(pub(super) Arc<AtomicBool>);
 
 impl Drop for Stop {
     fn drop(&mut self) {
@@ -90,6 +91,7 @@ impl Hex {
 pub fn open_shown(m: &mut Model) {
     let (path, size) = match &m.shown {
         Shown::Binary { path, size, .. } | Shown::Text { path, lossy: Some(size), .. } => (path.clone(), *size),
+        Shown::Database(database) => (database.path.clone(), database.size),
         _ => return,
     };
     m.shown = Shown::Hex(Box::new(Hex::new(path, size)));
