@@ -27,7 +27,7 @@ Context: `mode=ro` creates `-shm` and `-wal` beside a WAL database, and `immutab
 
 Decision: each job picks the URI from header bytes 18 and 19 and the files beside the resolved path (`rules::open_mode`). A rollback database takes `mode=ro`. A WAL database with no log, or an empty one, takes `immutable=1`. A log with content and `-shm` takes `mode=ro&readonly_shm=1`. A log with content and no `-shm` takes `immutable=1`, and the log is not read. A hot journal, a lock, or damage gives SQLite's reason, and nothing is waited for. A job that fails because the sidecar files changed is classified and run once more (plan-00034, D3). After the open and before the first read, the job checks that the path still names the file whose header it read, by device and inode (`services/database/opening.rs`); a file renamed over it is not read, and the page asks for `r`.
 
-A non-empty `-wal` beside a rollback database is a leftover, and takes `immutable=1` too: the plan's table had no row for it, and `mode=ro` read the leftover log in place of the database and created `-shm` (measured, 2026-12-25).
+A non-empty `-wal` beside a rollback database is a leftover, and takes `immutable=1` too: the plan's table had no row for it, and `mode=ro` read the leftover log in place of the database and created `-shm` (measured, 2026-12-25; approved by the owner the same day).
 
 Consequences:
 
@@ -52,7 +52,7 @@ Consequences:
 
 - (positive) `VACUUM INTO`, `ATTACH`, extension loading, and every write are refused before they run.
 - (negative) Another pragma is refused with SQLite's `not authorized`.
-- (negative) An `rtree` virtual table cannot be read: the module prepares its writes when it connects. The other tables of the file, a GeoPackage's feature tables among them, read as usual.
+- (negative) An `rtree` virtual table cannot be read: the module prepares its writes when it connects. The other tables of the file, a GeoPackage's feature tables among them, read as usual. Its count in the list stays `–` (owner, 2026-12-25).
 
 Alternatives considered:
 
@@ -192,6 +192,7 @@ Consequences:
 
 - (positive) The tree stays where it is, and one layout works at every width.
 - (negative) Two tables are never side by side.
+- (negative) The mouse does not place the SQL editor's caret or scroll its lines, and the compact bar has no SQL button, so a phone types `Q`. All three are deferred (owner, 2026-12-25).
 
 Alternatives considered:
 
@@ -217,7 +218,7 @@ Alternatives considered:
 
 Context: another program writes the database that shows, and fmc's own reads must not count as a change.
 
-Decision: a file event for the database, its `-wal`, or its `-journal` asks for a check, and the poll asks for one each tick while file events are off. The check compares the identity, size, and time of the file and its `-wal`, and reads nothing when they are as before (`services/database.rs` `stamp`). When they differ, one job reads the list of tables, the shown schema, and the blocks of the grid, around the cursor's rowid (`app/database/refresh.rs`, `Database::around`). One refresh runs at a time and at most one waits, and a rollback database is read at most once a second, the last change after the burst ends. The cursor follows its row, and keeps its place number when the row is gone. The rows are counted at most every 5 s. A rollback database's count holds off the writer for as long as it runs, so there the next one also waits 100 times the last one's length (`reader/database/refresh.rs` `count_gap`), and `r` counts at once. A count the database may have moved past is written `~5,000,000`. Between counts the place number stays, except at the table's start, where the rows before the cursor settle it. A filtered or sorted list and a held source keep their rows and take a `changed` pill until `r`. A lock error keeps what shows and reads again after 1 s. Any other error, a database moved or deleted among them, keeps what shows and says so in the footer, and the next read that works takes that message back (plan-00034, D12).
+Decision: a file event for the database, its `-wal`, or its `-journal` asks for a check, and the poll asks for one each tick while file events are off. The check compares the identity, size, and time of the file and its `-wal`, and reads nothing when they are as before (`services/database.rs` `stamp`). When they differ, one job reads the list of tables, the shown schema, and the blocks of the grid, around the cursor's rowid (`app/database/refresh.rs`, `Database::around`). One refresh runs at a time and at most one waits, and a rollback database is read at most once a second, the last change after the burst ends. The cursor follows its row, and keeps its place number when the row is gone. The rows are counted at most every 5 s. A rollback database's count holds off the writer for as long as it runs, so there the next one also waits 100 times the last one's length (`reader/database/refresh.rs` `count_gap`), and `r` counts at once. A count the database may have moved past is written `~5,000,000`. Between counts the place number stays, except at the table's start, where the rows before the cursor settle it. A filtered or sorted list and a held source keep their rows and take a `changed` pill until `r`. A lock error keeps what shows and reads again after 1 s. The `-journal` events were approved by the owner against the plan's first text (2026-12-25). Any other error, a database moved or deleted among them, keeps what shows and says so in the footer, and the next read that works takes that message back (plan-00034, D12).
 
 Consequences:
 
@@ -237,12 +238,12 @@ Alternatives considered:
 
 Context: the SQL page runs text the user writes against a file fmc must not change. A query can be endless or very large, and a statement kept from before, or a pasted one, must not run by itself.
 
-Decision: `Q` opens the page and only `Ctrl+s` and `r` run it; opening a database, a paste, and a file change run nothing. The text runs through the same connection guards as every read (`services/database.rs` `Database::query`): one statement, with text after it or a NUL refused, and `readonly()` asked beside the authorizer. Its rows are held as a source without a key, with each value whole up to 1 MiB and a row's values to 64 MiB together. A filter or a sort runs the statement again inside a `WITH` clause whose columns are named by their places, so repeated names do not clash. SQLite's heap is capped at 256 MiB, and a table's sort that meets it says the same as a query does. A query's rows are read one past the cap and no further. The job stops through the progress handler when the page is left, the view is closed, or the query runs again (plan-00034, D4, D8, O3). An error belongs to the text that ran: an edit takes it away, as does an answer that arrives for a text already changed, and a page without rows offers no row action.
+Decision: `Q` opens the page and only `Ctrl+s` and `r` run it; opening a database, a paste, and a file change run nothing. The text runs through the same connection guards as every read (`services/database.rs` `Database::query`): one statement, with text after it or a NUL refused, and `readonly()` asked beside the authorizer. Its rows are held as a source without a key, with each value whole up to 1 MiB and a row's values to 64 MiB together. A filter or a sort runs the statement again inside a `WITH` clause whose columns are named by their places, so repeated names do not clash. SQLite's heap is capped at 256 MiB, and a table's sort that meets it says the same as a query does. A query's rows are read one past the cap and no further. The job stops through the progress handler when the page is left, the view is closed, or the query runs again (plan-00034, D4, D8, O3). An error belongs to the text that ran: an edit takes it away, as does an answer that arrives for a text already changed, and a page without rows offers no row action. While the editor has the keys the result marks no row, so one place looks ready for typing (owner, 2026-12-25).
 
 Consequences:
 
 - (positive) An endless query, with rows or with none, stops with the page.
-- (negative) A sort or a grouping that needs more than 256 MiB fails with a message. The cap is SQLite's for the whole process.
+- (negative) A sort or a grouping that needs more than 256 MiB fails with a message. The cap is SQLite's for the whole process, and the owner kept it (2026-12-25).
 - (negative) One long step, such as a bare `count(*)` or a single function call, is not interrupted until it ends.
 - (negative) A result of `PRAGMA` or `EXPLAIN` cannot be filtered or sorted, since it cannot stand in a `WITH` clause; the error shows in its place.
 - (negative) A query that runs on a rollback database keeps its shared lock, so another program's commit waits or fails until it ends or the page is left.

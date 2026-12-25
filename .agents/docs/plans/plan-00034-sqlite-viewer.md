@@ -1,7 +1,7 @@
 ---
 status: in-progress
 created: 2026-12-25T07:08:23+07:00
-updated: 2026-12-25T10:21:52+07:00
+updated: 2026-12-25T13:14:57+07:00
 phases:
     - id: 1
       title: The read-only database service
@@ -117,7 +117,7 @@ D1 to D12 are accepted, and O1 to O3 are answered as recommended (owner, 2026-12
   | WAL, `-wal` with content, no `-shm` | `immutable=1`, and a `WAL not read` pill |
   | Hot journal, locked, or damaged | No data: a notice with SQLite's reason, and `r` tries again |
 
-  **Amendment, 2026-12-25 (awaiting the owner's confirmation).** The table has no row for a `-wal` with content beside a rollback database. Such a log is a leftover: `mode=ro` read it in place of the database and created `-shm`. It takes `immutable=1` and the `WAL not read` pill, as built in phase 1.
+  **Amendment, approved by the owner 2026-12-25.** The table has no row for a `-wal` with content beside a rollback database. Such a log is a leftover: `mode=ro` read it in place of the database and created `-shm`. It takes `immutable=1` and the `WAL not read` pill, as built in phase 1.
 
   When an open or a read fails because the sidecar files changed in between, the job classifies once more, then reports the error. The path is percent-encoded byte by byte, because the open is by URI. Cost: a database with a leftover WAL and no `-shm` shows its last checkpoint, and says so. Rejected: `mode=ro` for all — it leaves `-shm` and `-wal` beside the file. Rejected: `immutable=1` for all — it misses a live writer's rows. Rejected: copying the database first — slow and large.
 
@@ -139,9 +139,17 @@ D1 to D12 are accepted, and O1 to O3 are answered as recommended (owner, 2026-12
 
 - **D12: a changed database refreshes in place.** An event for the file or its `-wal` re-reads the visible blocks and keeps the cursor on its rowid; `-shm` and `-journal` are ignored. One refresh runs at a time and at most one waits. The count is repeated at most every 5 s. A built sort or filter list is not rebuilt: a `changed` pill shows, and `r` rebuilds it. Rejected: rebuilding on each event — a busy writer would keep a core at work.
 
-  **Amendment, 2026-12-25 (awaiting the owner's confirmation).** A `-journal` event also asks for a check, and the check reads nothing unless the database or its `-wal` changed. With the event ignored, a rollback database that another program keeps open never refreshed on macOS, which reports no write to it until it is closed.
+  **Amendment, approved by the owner 2026-12-25.** A `-journal` event also asks for a check, and the check reads nothing unless the database or its `-wal` changed. With the event ignored, a rollback database that another program keeps open never refreshed on macOS, which reports no write to it until it is closed.
 
   **Amendment, 2026-12-25.** On a rollback database the next automatic count also waits 100 times the length of the last one, with 5 s as the floor, and a count the database may have moved past is written `~5,000,000`. `r` counts at once. A count holds off the writer's commit for as long as it runs, so this keeps about a hundredth of the time for counting.
+
+#### Decided after the review (owner, 2026-12-25)
+
+- The D3 and D12 amendments above are approved.
+- A table's own sort keeps SQLite's 256 MiB cap and says that the cap was met.
+- While the SQL editor has the keys, the result marks no row: no accent bar, row shade, or bracketed cell. They return when the editor loses the keys.
+- Placing the caret with the mouse, scrolling the editor with the wheel, and a SQL button on the compact bar are deferred (`roadmap-00002-database-viewer.md`, RI-23).
+- An `rtree` table keeps `–` for its count.
 
 #### Limits the plan accepts
 
