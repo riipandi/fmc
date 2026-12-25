@@ -76,7 +76,7 @@ A SQLite database opens as a list of its tables and views. fmc finds it by its f
 
 Each row names a table or a view, its kind, its number of columns, and its number of rows. A preview from the file list counts no rows. Once the reader has the focus, fmc counts the tables one by one; a table that takes more than 2 seconds shows `–`, and so does a view, which is never counted. Leaving the reader stops the counts.
 
-`Enter`, or a second click, opens the table as a grid of its rows. `j` `k` move a row and `h` `l` a column (`H` `L` five); `g` and `G` go to the first and last row, and `120G` to row 120. The header stays while the rows scroll, and the line under the grid gives the value under the cursor with its type and size. `[` and `]` belong to the row page below.
+`Enter`, or a second click, opens the table as a grid of its rows. `j` `k` move a row and `h` `l` a column (`H` `L` five); `gg` and `G` go to the first and last row, and `120G` to row 120. The header stays while the rows scroll, and the line under the grid gives the value under the cursor with its type and size. `[` and `]` belong to the row page below.
 
 `Enter` again opens the row on a page of its own, one field a line, with each value whole and wrapped: the way to read a wide table, or any table on a phone. `j` `k` move between fields, the page keys and the wheel scroll, and `[` `]` go to the previous and next row. A value past 1 MiB shows its first part and says how much.
 

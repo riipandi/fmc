@@ -1,7 +1,7 @@
 ---
-status: in-progress
+status: done
 created: 2026-12-25T07:08:23+07:00
-updated: 2026-12-25T13:14:57+07:00
+updated: 2026-12-25T15:25:00+07:00
 phases:
     - id: 1
       title: The read-only database service
@@ -29,12 +29,12 @@ phases:
       note: "Its own modules, app/database/sql.rs and ui/database/sql.rs, with a small line editor rather than the bulk editor's box; no SQL highlighting. Ctrl+s and r run; SQLite's heap is capped at 256 MiB and a row's values at 64 MiB. One long step (a bare count, one function call) is not interrupted, a PRAGMA or EXPLAIN result cannot be filtered, and a running query holds a rollback database's lock. At 80 columns the footer has no room for the Q hint on the list and the grid; ? and Space name it."
     - id: 7
       title: Docs sync, ledger close, handover
-      status: pending
-      note: —
+      status: done
+      note: "Before the sweep, a header read was found to drop a running job's lock (issue-00018, resolved). A database's readers now share one descriptor, and an answer read while the file changed is refused."
     - id: 8
       title: Final validation
-      status: pending
-      note: —
+      status: done
+      note: "just verify (1478 tests, 3 skipped) and the Linux type check pass. On 5,000,000 rows, warm, release: a block reads in 0.5 ms (3 ms the first), a far jump to row 4,900,000 takes 168 ms (415 ms the first), a filter's first row shows in 1.5 ms, and a stop ends a count, a sort, or a filter within 6 ms. A text sort shows nothing until SQLite has sorted, 2.2 to 2.7 s, over the 50 ms the matrix asks of first rows. Live at 140x40, 80x24, and 40x24 in the dark and the light palette, colours read from the captured escape codes. y and Y were left to the tests, since they write the system clipboard."
 ---
 
 ## Open SQLite databases in the reader: tables, rows, and one query, without writing a byte

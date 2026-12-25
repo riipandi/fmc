@@ -13,14 +13,14 @@ Split out of `roadmap-00001-post-parity.md` when that roadmap closed (owner, 202
 
 | ID | Entry | Status | Where | Updated |
 | --- | --- | --- | --- | --- |
-| RI-5 | SQLite and DuckDB viewer | SQLite: taken (plan-00034); DuckDB: parked | `plans/plan-00034-sqlite-viewer.md` | 2026-12-25 |
+| RI-5 | SQLite and DuckDB viewer | SQLite: landed (plan-00034); DuckDB: parked | `archive/plan-00034-sqlite-viewer.md` | 2026-12-25 |
 | RI-23 | Mouse in the SQL editor, and a SQL button on the compact bar | parked | `architecture/database.md`, the pages record | 2026-12-25 |
 
 ## Database files
 
 ### RI-5 — SQLite and DuckDB viewer
 
-- status: SQLite taken (plan-00034, opened by the owner 2026-12-25); DuckDB parked (unlock: the owner opens it) · updated 2026-12-25
+- status: SQLite landed (plan-00034, opened by the owner 2026-12-25); DuckDB parked (unlock: the owner opens it) · updated 2026-12-25
 
 A read-only database view for `.sqlite`/`.db` and DuckDB files. sqltui (GPL-3.0: ideas only, `rules.md`) offers a table sidebar, schema tab, paged grid with preview, multi-statement runner, autocomplete, and export (`research/sqltui-study.md`). Crates: `rusqlite` 0.44 with `bundled`, measured in `research/sqlite-viewer-spike.md`; `duckdb` 1.20001 with `bundled` (a long C++ build, 103 crates) opened with `AccessMode::ReadOnly`. A cell grid needs a custom widget; the folder table (`src/ui/folder.rs`) is the nearest seam for a paged grid.
 
