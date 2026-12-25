@@ -3,9 +3,9 @@
 //! and the patch text are in `fmc::diff`.
 
 use std::collections::HashMap;
-use std::fs::{self, File};
+use std::fs::{self, DirBuilder, File};
 use std::io::{self, Read};
-use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -364,7 +364,8 @@ fn create_copy_dir() -> Result<PathBuf, String> {
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
-        match fs::create_dir(&dir) {
+        // Private: the index names every tracked file, and the temp folder can be shared.
+        match DirBuilder::new().mode(0o700).create(&dir) {
             Ok(()) => {
                 copies().push(dir.clone());
                 return Ok(dir);
@@ -443,6 +444,17 @@ fn run_limited(dir: &Path, index: Option<&Path>, args: &[&str], limit: usize, pa
     capture(command(dir, index, args), limit, partial, TIMEOUT)
 }
 
+/// The variables that point git at a repository, its parts, or its index.
+const REPOSITORY_ENV: [&str; 7] = [
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_COMMON_DIR",
+    "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_NAMESPACE",
+];
+
 /// Read-only options and environment. `--no-optional-locks` keeps a poll from taking the repository's index lock;
 /// the environment variable stays for git's subprocesses.
 fn command(dir: &Path, index: Option<&Path>, args: &[&str]) -> Command {
@@ -455,6 +467,9 @@ fn command(dir: &Path, index: Option<&Path>, args: &[&str]) -> Command {
             "--literal-pathspecs",
             "-c",
             "core.fsmonitor=false",
+            // Git refreshes the index copy it reads, which runs `post-index-change` of the browsed repository.
+            "-c",
+            "core.hooksPath=/dev/null",
             "-c",
             "core.quotepath=false",
             "--no-optional-locks",
@@ -464,6 +479,10 @@ fn command(dir: &Path, index: Option<&Path>, args: &[&str]) -> Command {
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_PAGER", "cat")
         .env_remove("GIT_EXTERNAL_DIFF");
+    // Set in a hook or by a shell, these win over `-C` and name another repository.
+    for name in REPOSITORY_ENV {
+        command.env_remove(name);
+    }
     if let Some(index) = index {
         command.env("GIT_INDEX_FILE", index);
     }
