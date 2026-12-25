@@ -25,7 +25,7 @@ Alternatives considered:
 
 Context: `mode=ro` creates `-shm` and `-wal` beside a WAL database, and `immutable=1` misses a live writer's rows (research, section 3).
 
-Decision: each job picks the URI from header bytes 18 and 19 and the files beside the resolved path (`rules::open_mode`). A rollback database takes `mode=ro`. A WAL database with no log, or an empty one, takes `immutable=1`. A log with content and `-shm` takes `mode=ro&readonly_shm=1`. A log with content and no `-shm` takes `immutable=1`, and the log is not read. A hot journal, a lock, or damage gives SQLite's reason, and nothing is waited for. A job that fails because the sidecar files changed is classified and run once more (plan-00034, D3).
+Decision: each job picks the URI from header bytes 18 and 19 and the files beside the resolved path (`rules::open_mode`). A rollback database takes `mode=ro`. A WAL database with no log, or an empty one, takes `immutable=1`. A log with content and `-shm` takes `mode=ro&readonly_shm=1`. A log with content and no `-shm` takes `immutable=1`, and the log is not read. A hot journal, a lock, or damage gives SQLite's reason, and nothing is waited for. A job that fails because the sidecar files changed is classified and run once more (plan-00034, D3). After the open and before the first read, the job checks that the path still names the file whose header it read, by device and inode (`services/database/opening.rs`); a file renamed over it is not read, and the page asks for `r`.
 
 A non-empty `-wal` beside a rollback database is a leftover, and takes `immutable=1` too: the plan's table had no row for it, and `mode=ro` read the leftover log in place of the database and created `-shm` (measured, 2026-12-25).
 
@@ -34,6 +34,7 @@ Consequences:
 - (positive) The folder keeps its names and bytes in every tested state, with a live writer's rows read.
 - (negative) A database with a log and no `-shm` shows its last checkpoint.
 - (negative) One rare race leaves a file behind. fmc sees a `-wal` with content and a `-shm`, then the writing program closes and removes both before fmc opens the database. SQLite then creates an empty `-wal`. fmc notices that the files changed, opens the database again as `immutable=1`, and reads it. The empty file holds no data, and the next program that opens the database uses or removes it.
+- (negative) The URI is chosen from what was read before the open. A file swapped in and back between those two looks, or a program that switches the same file to WAL between the header read and SQLite's first read, is opened as `mode=ro`, which may create `-shm` and `-wal` beside it. Closing this needs SQLite to say what it opened.
 
 Alternatives considered:
 

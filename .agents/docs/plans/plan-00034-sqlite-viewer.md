@@ -150,6 +150,7 @@ D1 to D12 are accepted, and O1 to O3 are answered as recommended (owner, 2026-12
 - With `immutable=1`, a program that starts writing during a job can make that one read wrong or fail. The file event that follows reads again.
 - Locks on a network share were not tested.
 - One rare race leaves a file behind: the writing program closes, and removes its `-wal` and `-shm`, after fmc has seen them and before fmc opens the database. SQLite then creates an empty `-wal`. fmc opens the database again and reads it; the empty file holds no data.
+- A second one: the way to open is chosen from what was read before the open. fmc checks after the open that the path names the same file, so a file renamed over it is not read. A file swapped in and back within the open, or a program that switches the same file to WAL between the header read and SQLite's first read, is opened as `mode=ro`, which may create `-shm` and `-wal` beside it.
 - An `rtree` virtual table cannot be read, since D4's authorizer refuses the writes its module prepares. The other tables of the file read as usual.
 
 #### Owner questions, all answered yes (owner, 2026-12-25)

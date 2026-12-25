@@ -714,5 +714,21 @@ fn a_refresh_reads_nothing_until_the_files_change() {
 
 #[path = "database_hostile_tests.rs"]
 mod hostile;
+#[test]
+fn a_file_swapped_after_its_header_was_read_is_not_read() {
+    let (folder, path) = folder();
+    create(&path, SPELLS);
+    let other = folder.path().join("other.db");
+    create(&other, &format!("PRAGMA journal_mode=wal; {SPELLS}"));
+    let seen = probe(&path).unwrap();
+    fs::rename(&other, &path).unwrap();
+    let before = snapshot(folder.path());
+    let opened = open_probed(&seen, &flag(), None).map(|_| ());
+    assert!(opened.is_err_and(|reason| reason.contains("replaced")));
+    assert!(snapshot(folder.path()) == before, "nothing is made beside it");
+    // The next look takes the new file's own way.
+    assert_eq!(read_untouched(&path).map(|(rows, _)| rows), Ok(2));
+}
+
 #[path = "database_query_tests.rs"]
 mod query;

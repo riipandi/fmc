@@ -43,6 +43,9 @@ const PRAGMAS: [&str; 6] =
     ["table_list", "table_xinfo", "index_list", "index_info", "foreign_key_list", "data_version"];
 
 mod around;
+mod opening;
+
+use opening::{open_probed, probe};
 
 /// A database open for one job.
 pub struct Database {
@@ -250,12 +253,11 @@ fn run_within<T>(
     let mut seen = probe(path)?;
     let mut retried = false;
     loop {
-        let (file, mode) = &seen;
-        let error =
-            match Database::open(file, *mode, stop, deadline).map_err(message).and_then(|database| job(&database)) {
-                Ok(value) => return Ok((value, *mode)),
-                Err(error) => error,
-            };
+        let mode = seen.mode;
+        let error = match open_probed(&seen, stop, deadline).and_then(|database| job(&database)) {
+            Ok(value) => return Ok((value, mode)),
+            Err(error) => error,
+        };
         if retried || stop.load(Ordering::Relaxed) {
             return Err(error);
         }
@@ -265,33 +267,6 @@ fn run_within<T>(
         }
         (seen, retried) = (now, true);
     }
-}
-
-/// The file to open and how, from its header and sidecar files. The path is resolved first, since SQLite looks for the
-/// sidecar files beside the target of a link.
-fn probe(path: &Path) -> Result<(PathBuf, OpenMode), String> {
-    let path = fs::canonicalize(path).map_err(|error| error.to_string())?;
-    // Checked before the open: the open of a FIFO would wait for a writer.
-    if !fs::metadata(&path).is_ok_and(|metadata| metadata.is_file()) {
-        return Err("Not a regular file.".into());
-    }
-    let mut header = Vec::new();
-    // shortcut: closing this file drops the POSIX locks another job's connection holds on it, so a rollback database
-    // written while two jobs read it can give one of them a torn read; hold one descriptor per database if that shows.
-    File::open(&path)
-        .and_then(|file| file.take(rules::HEADER_BYTES).read_to_end(&mut header))
-        .map_err(|error| error.to_string())?;
-    if !rules::is_database(&header) {
-        return Err("file is not a database".into());
-    }
-    let sidecar = |suffix: &str| {
-        let mut name = path.clone().into_os_string();
-        name.push(suffix);
-        fs::metadata(name).ok()
-    };
-    let wal = sidecar("-wal").map(|metadata| metadata.len());
-    let mode = rules::open_mode(&header, wal, sidecar("-shm").is_some());
-    Ok((path, mode))
 }
 
 /// What the connection may do: read, call functions, and describe the schema.
