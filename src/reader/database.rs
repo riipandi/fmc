@@ -7,6 +7,9 @@ use std::fmt::Write as _;
 use super::binary::format_size;
 use crate::text::display_text;
 
+mod query;
+pub use query::{LIST_ROWS, Query, Sorted, held_sql, list_sql};
+
 /// The first bytes of every SQLite 3 database file. Since v0.21.0.
 pub const MAGIC: &[u8; 16] = b"SQLite format 3\0";
 
@@ -46,7 +49,7 @@ pub const HELD_BYTES: usize = 64 << 20;
 
 /// The narrowest and the widest a grid draws a column. Since v0.21.0.
 const COLUMN_MIN: usize = 4;
-const COLUMN_MAX: usize = 40;
+pub const COLUMN_MAX: usize = 40;
 
 /// Whether a file that starts with `start` is a SQLite database, whatever its name. Since v0.21.0.
 pub fn is_database(start: &[u8]) -> bool {
@@ -126,23 +129,13 @@ pub enum At {
     Row(i64),
 }
 
-/// The query of a block of `table`'s rows, and the value of its `?2`; `?1` is the most rows. With `key`, the rowid's
-/// name, the first result column is the rowid and the rows are in its order (`Before` rows come last first). Then each
-/// column is two result columns: its value, cut or left out when it is large, and a mark, which is `-1 - size` for a
-/// blob and the size for a text that was cut (one result column, the value, when the table is not `marked`). `whole` reads a value for the row page, not for a cell. `None` when `at`
-/// names a rowid and there is no `key`. Since v0.21.0.
-pub fn block_sql(
-    table: &str,
-    columns: &[String],
-    key: Option<&str>,
-    at: At,
-    whole: bool,
-) -> Option<(String, Option<i64>)> {
+/// `SELECT` and `FROM` of `table`'s rows: with `key`, the rowid's name, the rowid first; then each column as two result
+/// columns, its value and its mark (`block_sql`).
+fn select_sql(table: &str, columns: &[String], key: Option<&str>, whole: bool) -> String {
     let table = quoted(table);
     let (most, chars) = if whole { (VALUE_BYTES, VALUE_BYTES) } else { (BLOCK_VALUE_BYTES, PREFIX_CHARS) };
     let guarded = marked(columns.len());
-    let key = key.map(|name| format!("{table}.{name}"));
-    let mut selected: Vec<String> = key.iter().cloned().collect();
+    let mut selected: Vec<String> = key.iter().map(|name| format!("{table}.{name}")).collect();
     selected.extend(columns.iter().map(|name| {
         // Qualified: SQLite reads a quoted name it does not know as a string.
         let column = format!("{table}.{}", quoted(name));
@@ -157,7 +150,24 @@ pub fn block_sql(
              WHEN octet_length({column})>{most} THEN octet_length({column}) END"
         )
     }));
-    let mut sql = format!("SELECT {} FROM {table}", selected.join(","));
+    format!("SELECT {} FROM {table}", selected.join(","))
+}
+
+/// The query of a block of `table`'s rows, and the value of its `?2`; `?1` is the most rows. With `key`, the rowid's
+/// name, the first result column is the rowid and the rows are in its order (`Before` rows come last first). Then each
+/// column is two result columns: its value, cut or left out when it is large, and a mark, which is `-1 - size` for a
+/// blob and the size for a text that was cut (one result column, the value, when the table is not `marked`). `whole` reads a value for the row page, not for a cell. `None` when `at`
+/// names a rowid and there is no `key`. Since v0.21.0.
+pub fn block_sql(
+    table: &str,
+    columns: &[String],
+    key: Option<&str>,
+    at: At,
+    whole: bool,
+) -> Option<(String, Option<i64>)> {
+    let mut sql = select_sql(table, columns, key, whole);
+    let table = quoted(table);
+    let key = key.map(|name| format!("{table}.{name}"));
     let value = match (at, &key) {
         (At::After(None), Some(key)) => {
             let _ = write!(sql, " ORDER BY {key} LIMIT ?1");

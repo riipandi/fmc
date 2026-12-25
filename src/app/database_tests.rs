@@ -13,7 +13,8 @@ use opentui::testing::TestApp;
 use tempfile::TempDir;
 
 use super::super::*;
-use super::{Count, grid, name_text};
+use super::grid::Fetch;
+use super::{Choice, Count, choose, click, grid, name_text};
 use crate::app::reader::Shown;
 use crate::services::database::PageRead;
 use crate::services::database::tests::create;
@@ -383,10 +384,13 @@ fn a_column_widens_for_a_longer_value_and_never_narrows() {
           CASE i WHEN 600 THEN 'Hedwig of Privet Drive' ELSE 'Errol' END, 'Weasley' FROM n;";
     let b = opened(100, more, 2);
     b.await_screen("row 1 of 600");
+    // The count can come before the first rows do.
+    b.await_screen("Errol");
     // Where the headers of the second and third columns start.
     let headers = || {
         let screen = b.screen();
-        let line = screen.lines().find(|line| line.contains("name") && line.contains("house")).unwrap();
+        let line = screen.lines().find(|line| line.contains("name") && line.contains("house"));
+        let line = line.unwrap_or_else(|| panic!("no header:\n{screen}"));
         (line.find("name").unwrap(), line.find("house").unwrap())
     };
     let first = headers();
@@ -416,5 +420,114 @@ fn a_held_key_keeps_one_read_in_flight() {
     let block = Block { columns: vec!["id".into()], rowids: (1..=256).collect(), rows };
     grid.accept(PageRead::Block(0), Ok((block, false)));
     // The place that shows now, not the places passed on the way.
-    assert!(matches!(grid.next_read(), Some((PageRead::Block(block), At::Offset(_), 256)) if block > 0));
+    let next = grid.next_read();
+    assert!(matches!(next, Some((PageRead::Block(block), Fetch::At(At::Offset(_), 256))) if block > 0), "{next:?}");
+}
+
+#[test]
+fn the_filter_narrows_the_rows_as_it_is_typed_and_esc_twice_clears_it() {
+    let b = opened(100, "", 0);
+    // The keys below need the columns, which can come after the count.
+    b.await_screen("Volume 1");
+    b.await_screen("row 1 of 1,200");
+    b.press(&["f", "1", "1", "1"]);
+    b.await_screen("filter 111▏");
+    b.press(&["return"]);
+    b.await_screen("row 1 of 11 · filter 111");
+    b.press(&["n", "shift+n"]);
+    assert!(b.model.borrow().search.is_none(), "there is no text search to step through");
+    b.press(&["shift+g"]);
+    b.await_screen("row 11 of 11");
+    b.press(&["return"]);
+    b.await_screen("Volume 1119");
+    b.press(&["backspace", "escape"]);
+    b.await_screen("row 1 of 1,200");
+    b.press(&["/", "z", "z"]);
+    b.await_screen("No row matches.");
+    assert!(b.screen().contains("title"), "the header stays:\n{}", b.screen());
+    b.press(&["escape", "escape"]);
+    b.await_screen("row 1 of 1,200");
+    assert_eq!(b.focus(), Focus::Reader);
+}
+
+#[test]
+fn a_sort_shows_its_direction_and_is_kept_with_the_filter_for_the_session() {
+    let b = opened(100, "", 0);
+    // The keys below need the columns, which can come after the count.
+    b.await_screen("Volume 1");
+    b.await_screen("row 1 of 1,200");
+    b.press(&["l", ",", "shift+s"]);
+    b.await_screen("title ↓");
+    b.await_screen("Volume 999");
+    b.press(&[",", "s"]);
+    b.await_screen("title ↑");
+    b.press(&[",", "n"]);
+    b.await_screen("row 1 of 1,200");
+    assert!(!b.screen().contains('↑'), "{}", b.screen());
+
+    // A press on the header of `title` sorts by it, and a second one turns the order round.
+    click(&mut b.model.borrow_mut(), 18, 0, None);
+    b.await_screen("title ↑");
+    click(&mut b.model.borrow_mut(), 18, 0, None);
+    b.await_screen("title ↓");
+    b.await_screen("Volume 999");
+
+    choose(&mut b.model.borrow_mut(), Choice::FilterByValue);
+    b.await_screen("row 1 of 1 · filter Volume 999");
+    b.press(&["backspace", "return"]);
+    b.await_screen("row 1 of 1 · filter Volume 999");
+    b.await_screen("title ↓");
+    b.press(&["q", "return"]);
+    b.await_screen("overdue");
+    b.press(&["return"]);
+    b.await_screen("row 1 of 1 · filter Volume 999");
+    b.press(&["space"]);
+    for row in ["Filter by this value", "Clear filter", "Sort ascending", "Table's own order"] {
+        assert!(b.screen().contains(row), "the menu lacks {row:?}:\n{}", b.screen());
+    }
+}
+
+#[test]
+fn the_list_of_tables_filters_by_name() {
+    let b = browsing(100);
+    b.preview();
+    b.press(&["tab", "f", "L", "O", "return"]);
+    let screen = b.screen();
+    assert!(screen.contains("loans") && !screen.contains("books"), "{screen}");
+    assert!(screen.contains("1 of 3 tables and views"), "{screen}");
+    assert_eq!(b.table().as_deref(), Some("loans"));
+    b.press(&["j", "return"]);
+    b.await_screen("library.db › loans");
+    b.press(&["backspace"]);
+    b.await_screen("filter LO");
+    b.press(&["f", "z"]);
+    b.await_screen("No name matches");
+    b.press(&["return", "return"]);
+    assert_eq!(b.table(), None, "there is no table to open");
+    b.press(&["escape"]);
+    b.await_screen("books");
+    assert_eq!(b.focus(), Focus::Reader);
+}
+
+#[test]
+fn a_view_is_filtered_and_sorted_over_all_its_rows() {
+    let more = "CREATE VIEW everyone AS WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<12000)
+                SELECT i AS seat FROM n;";
+    let b = opened(100, more, 2);
+    b.await_screen("first 10,000 rows");
+    b.press(&[",", "shift+s"]);
+    b.await_screen("[ 12000]");
+    b.press(&["f", "1", "1", "9", "9", "9", "return"]);
+    b.await_screen("row 1 of 1 · filter 11999");
+}
+
+#[test]
+fn a_list_past_its_cap_says_so() {
+    let more = "CREATE TABLE owls(n INTEGER);
+        WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<1000001) INSERT INTO owls SELECT i FROM n;";
+    let b = opened(100, more, 2);
+    b.await_screen("row 1 of 1,000,001");
+    b.press(&[",", "shift+s"]);
+    b.await_screen("row 1 of 1,000,000 · first 1,000,000");
+    b.await_screen("1000001");
 }

@@ -156,3 +156,21 @@ fn a_column_is_as_wide_as_the_first_rows_within_four_and_forty_cells() {
     assert_eq!(widths(&columns, &rows, &wide), [4, 40, 23, 8]);
     assert_eq!(widths(&columns, &[], &wide), [4, 5, 23, 4]);
 }
+
+#[test]
+fn a_filters_marks_match_themselves_and_a_blank_one_filters_nothing() {
+    let query = |filter: &str| Query { filter: filter.into(), sort: None };
+    assert_eq!(query(r"50%_\'").pattern().as_deref(), Some(r"%50\%\_\\'%"));
+    assert_eq!(query("  ").pattern(), None);
+    assert!(query("  ").is_empty() && !query("Nox").is_empty());
+}
+
+#[test]
+fn a_list_orders_by_the_rowid_in_the_sorts_direction() {
+    let columns = vec!["house".to_string()];
+    let sorted = |desc| Query { filter: String::new(), sort: Some(Sorted { column: "house".into(), desc }) };
+    let sql = list_sql("owls", &columns, "rowid", &sorted(true));
+    assert_eq!(sql, r#"SELECT "owls".rowid FROM "owls" ORDER BY "owls"."house" DESC,"owls".rowid DESC LIMIT ?1"#);
+    let sql = held_sql("post", &columns, &sorted(false));
+    assert!(sql.ends_with(r#"FROM "post" ORDER BY "post"."house" LIMIT ?1"#), "{sql}");
+}

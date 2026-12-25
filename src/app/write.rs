@@ -159,7 +159,7 @@ pub enum Task {
         folder: PathBuf,
     },
     /// The menu of a database page: its rows' actions (`app/database.rs`). Since v0.21.0.
-    Database(Vec<Action>),
+    Database(Vec<super::database::Choice>),
     /// A number row of the Settings page: the dialog's text is the new value (`app/settings.rs`).
     Setting(fmc::settings::Row),
     /// The entries to trash, each with its device and inode when the dialog opened (an entry swapped since then is not
@@ -648,10 +648,10 @@ pub fn pick(app: &App, m: &mut Model, ui: &Ui, index: usize) {
                 super::folder_menu::start(app, m, ui, *act, &folder);
             }
         }
-        Some(Task::Database(actions)) => {
+        Some(Task::Database(choices)) => {
             overlay::close(app, m);
-            if let Some(action) = actions.get(index) {
-                super::database::press(m, *action);
+            if let Some(choice) = choices.get(index) {
+                super::database::choose(m, *choice);
                 super::database::deliver(app, m);
             }
         }

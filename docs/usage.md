@@ -82,6 +82,10 @@ Each row names a table or a view, its kind, its number of columns, and its numbe
 
 `y` copies the value under the cursor, and `Y` the row as JSON: numbers stay numbers, `NULL` becomes `null`, and a blob becomes its size (`{"blob_bytes": 1234}`). A value past 1 MiB, or a blob, is not copied. `Space` or a right click opens a menu with the page's actions.
 
+`f` or `/` filters: on the list of tables by name, and in a grid by a text in any value of a row, whatever the case of its ASCII letters. The rows narrow as you type, and the first ones show while a long table is still searched. `Enter` or `Esc` closes the filter's line and keeps the filter, and `Esc` again clears it. The `Space` menu also filters by the value under the cursor.
+
+`,s` sorts the grid by the column under the cursor, `,S` the other way, `,n` goes back to the table's own order, and a click on a column's header sorts by it. A filter and a sort cover the whole table, then list up to 1,000,000 rows of the answer. Each database keeps its filter and sort until you quit.
+
 A table with a rowid is read as you go, so millions of rows stay quick. A view, a virtual table, and a table without a rowid are read once, up to 10,000 rows, and a `first 10,000 rows` label shows when there are more.
 
 `m` shows the schema of the table under the cursor, or of the open one: its columns with their types and keys, its indexes, its foreign keys, and its `CREATE` text. `m` returns. `Backspace` goes up one page, and from the list back to the file list. On a narrow terminal `‹` does the same, and the bottom bar's `Schema` button switches to the schema and back with a tap. `r` reads the database again, and `X` and `t` still show the file's bytes.

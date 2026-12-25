@@ -128,6 +128,10 @@ pub enum Action {
     FrequentFolders,
     /// `,` and a letter in the folder table: orders its rows by a column, reversed for a capital. Since v0.18.0.
     Sort(Sort),
+    /// A database grid: sort by the cursor's column, down when `true`. Since v0.21.0.
+    SortColumn(bool),
+    /// A database grid: back to the table's own order. Since v0.21.0.
+    SortNone,
     /// `o` on a tree row or in the reader: opens the row, or the shown file, with the default app.
     OpenDefault,
     /// `O` in the tree or the reader: lists the apps for the row or the shown file, and picks one.
@@ -270,6 +274,9 @@ pub const KEY_SECTIONS: &[(&str, &[KeyRow])] = &[
             ("h l ← →", "one column left / right"),
             ("H L", "five columns"),
             ("[ ]", "previous / next row, on a row's page"),
+            ("f /", "filter the tables by name, or the rows by any value"),
+            ("Esc", "clear the filter"),
+            (",s ,S ,n", "sort by this column, up or down; the table's own order"),
             ("m", "the table's schema; m again returns"),
             ("Backspace -", "up one page; from the tables, back to the file list"),
             ("r", "read the database again"),
@@ -384,6 +391,8 @@ const ROW_ACTIONS: &[(&str, &str, &[Action])] = &[
     ("Database", "h l ← →", &[Action::Column(-1), Action::Column(1)]),
     ("Database", "H L", &[Action::Column(-5), Action::Column(5)]),
     ("Database", "[ ]", &[Action::Jump(-1), Action::Jump(1)]),
+    ("Database", "f /", &[Action::FilterTable]),
+    ("Database", ",s ,S ,n", &[Action::SortColumn(false), Action::SortColumn(true), Action::SortNone]),
     ("Database", "m", &[Action::ToggleMarkdown]),
     ("Database", "Backspace -", &[Action::DatabaseBack]),
     ("Database", "r", &[Action::Reload]),

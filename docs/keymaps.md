@@ -134,7 +134,9 @@ The Option keys need the terminal to send Option as Alt. The Cmd keys need the t
 
 ## Database
 
-A SQLite database in the reader shows its tables, a table's rows, one row, and a table's schema. `Tab` or `Enter` moves to it from the file list. These keys apply while the reader has the focus; the reader's other keys keep what they do.
+A SQLite database in the reader shows its tables, a table's rows, one row, and a table's schema. `Tab` or `Enter` moves to it from the file list. These keys apply while the reader has the focus; the reader's other keys keep what they do, except that `n` `N` `p` do nothing, since a database has no text search.
+
+The filter narrows the list or the rows as you type. `Enter` and `Esc` close its line and keep it, and a second `Esc` clears it. It matches a text anywhere in any value of a row, ignoring the case of ASCII letters; a blob is not searched. In a grid a click on a column's header sorts by it, and a second click turns the order round.
 
 | Action | Keys |
 | --- | --- |
@@ -145,6 +147,9 @@ A SQLite database in the reader shows its tables, a table's rows, one row, and a
 | one column left / right | `h` `l` `←` `→` |
 | five columns | `H` `L` |
 | previous / next row, on a row's page | `[` `]` |
+| filter the tables by name, or the rows by any value | `f` `/` |
+| clear the filter | `Esc` |
+| sort by this column, up or down; the table's own order | `,s` `,S` `,n` |
 | the table's schema; m again returns | `m` |
 | up one page; from the tables, back to the file list | `Backspace` `-` |
 | read the database again | `r` |
@@ -311,7 +316,10 @@ The names are fixed; a name that changes is a breaking change to the file. A def
 | `toggle_mark` | `s` |
 | `clear_marks` | `S` |
 | `visual_unset` | `alt-v` |
-| `filter_table` | `f` |
+| `filter_table` | `f` (table and database), `/` (database) |
+| `sort_column` | `, s` |
+| `sort_column_desc` | `, S` |
+| `sort_none` | `, n` |
 | `database_back` | `backspace` `-` |
 | `column_previous` | `h` `left` |
 | `column_next` | `l` `right` |

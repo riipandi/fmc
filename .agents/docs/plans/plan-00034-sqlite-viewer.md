@@ -1,7 +1,7 @@
 ---
 status: in-progress
 created: 2026-12-25T07:08:23+07:00
-updated: 2026-12-25T09:30:00+07:00
+updated: 2026-12-25T11:00:00+07:00
 phases:
     - id: 1
       title: The read-only database service
@@ -17,8 +17,8 @@ phases:
       note: "painter's review is the coordinator's, on captures of the live run. The position line is the grid's last line inside the pane, so it shows at every width. G before the table's count is in waits for it."
     - id: 4
       title: Filter and sort
-      status: pending
-      note: —
+      status: done
+      note: "As in the folder table, Esc closes the filter's line and keeps the filter, and a second Esc clears it. Filter by this value filters every column by the cell's text. The list of tables filters by a part of the name in any case. On 5,000,000 rows: a text sort lists 1,000,000 rows in 2.7 s with the first at 2.6 s, a filter's first row shows at 2 ms, and a stop ends either within 5 ms."
     - id: 5
       title: File events
       status: pending

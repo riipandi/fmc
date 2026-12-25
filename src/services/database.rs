@@ -11,13 +11,17 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use fmc::reader::database::{self as rules, At, Block, Cell, Column, ForeignKey, Index, Kind, OpenMode, Schema, Table};
+use fmc::reader::database::{
+    self as rules, At, Block, Cell, Column, ForeignKey, Index, Kind, OpenMode, Query, Schema, Table,
+};
 use rusqlite::config::DbConfig;
 use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use rusqlite::limits::Limit;
-use rusqlite::types::ValueRef;
+use rusqlite::types::{Value, ValueRef};
 use rusqlite::{Connection, OpenFlags, params_from_iter};
 
+/// How long a list waits before it reports the rowids found since its last report.
+const LIST_WAIT: Duration = Duration::from_millis(100);
 /// How many virtual machine steps a query runs between two looks at its stop flag.
 const STOP_STEPS: c_int = 1000;
 /// The largest value a connection reads, and the longest statement it takes.
@@ -51,6 +55,14 @@ pub enum Answer {
         page: u64,
         read: PageRead,
         result: Result<(Block, bool), String>,
+    },
+    /// Rowids of the filtered or sorted list of page `page`, the first of them at `from`. `done` ends the list: whether
+    /// it was cut at its cap, or why it failed.
+    List {
+        page: u64,
+        from: usize,
+        rowids: Vec<i64>,
+        done: Option<Result<bool, String>>,
     },
     /// The row count of the table of page `page`, and its last row.
     Total {
@@ -293,38 +305,93 @@ impl Database {
     /// source without a rowid takes `At::Offset` and `At::After(None)` only. Since v0.21.0.
     pub fn block(&self, table: &str, at: At, limit: usize) -> Result<Block, String> {
         let (columns, key) = self.source(table)?;
-        self.read(table, columns, key, at, limit, false, usize::MAX).map(|(block, _)| block)
+        self.read(table, columns, key, at, limit, false)
     }
 
-    /// The first rows of a source that cannot be paged, up to `HELD_ROWS` rows or `HELD_BYTES`, and whether it has
-    /// more. Since v0.21.0.
-    pub fn held(&self, table: &str) -> Result<(Block, bool), String> {
-        let (columns, key) = self.source(table)?;
+    /// The first rows of a source that cannot be paged, filtered and sorted by `query`, up to `HELD_ROWS` rows or
+    /// `HELD_BYTES`, and whether it has more. Since v0.21.0.
+    pub fn held(&self, table: &str, query: &Query) -> Result<(Block, bool), String> {
+        let (columns, _) = self.source(table)?;
+        let sql = rules::held_sql(table, &columns, query);
         // One row more than is held says whether there is more.
-        let (mut block, over) =
-            self.read(table, columns, key, At::After(None), rules::HELD_ROWS + 1, false, rules::HELD_BYTES)?;
-        let more = over || block.rows.len() > rules::HELD_ROWS;
-        block.rows.truncate(rules::HELD_ROWS);
-        block.rowids.truncate(rules::HELD_ROWS);
-        Ok((block, more))
+        let params = std::iter::once(Value::Integer(rules::HELD_ROWS as i64 + 1));
+        let params = params.chain(query.pattern().map(Value::Text));
+        let mut statement = self.connection.prepare(&sql).map_err(message)?;
+        let mut found = statement.query(params_from_iter(params)).map_err(message)?;
+        let (mut rows, mut weight, mut over) = (Vec::new(), 0, false);
+        while let Some(row) = found.next().map_err(message)? {
+            let cells = cells(row, columns.len(), 0, rules::BLOCK_VALUE_BYTES)?;
+            weight += cells.iter().map(Cell::weight).sum::<usize>();
+            rows.push(cells);
+            if weight > rules::HELD_BYTES {
+                over = true;
+                break;
+            }
+        }
+        let more = over || rows.len() > rules::HELD_ROWS;
+        rows.truncate(rules::HELD_ROWS);
+        Ok((Block { columns, rowids: Vec::new(), rows }, more))
+    }
+
+    /// Lists the rowids of the rows `query` keeps, in its order, up to `LIST_ROWS`, and says whether there are more.
+    /// The first rowid is reported as it is found, and the next ones as they gather. Since v0.21.0.
+    pub fn list(&self, table: &str, query: &Query, mut report: impl FnMut(Vec<i64>)) -> Result<bool, String> {
+        let (columns, key) = self.source(table)?;
+        let sql = rules::list_sql(table, &columns, key.ok_or("The table has no rowid to page by.")?, query);
+        let params = std::iter::once(Value::Integer(rules::LIST_ROWS as i64 + 1));
+        let params = params.chain(query.pattern().map(Value::Text));
+        let mut statement = self.connection.prepare(&sql).map_err(message)?;
+        let mut found = statement.query(params_from_iter(params)).map_err(message)?;
+        let (mut batch, mut listed, mut reported) = (Vec::new(), 0, None::<Instant>);
+        while let Some(row) = found.next().map_err(message)? {
+            if listed == rules::LIST_ROWS {
+                report(batch);
+                return Ok(true);
+            }
+            batch.push(row.get::<_, i64>(0).map_err(message)?);
+            listed += 1;
+            if reported.is_none_or(|at| at.elapsed() >= LIST_WAIT) {
+                report(std::mem::take(&mut batch));
+                reported = Some(Instant::now());
+            }
+        }
+        report(batch);
+        Ok(false)
+    }
+
+    /// The rows with `rowids`, in their order. A row that is gone is an empty one, so the others keep their places.
+    /// Since v0.21.0.
+    pub fn listed(&self, table: &str, rowids: &[i64]) -> Result<Block, String> {
+        let (columns, key) = self.source(table)?;
+        let (sql, _) =
+            rules::block_sql(table, &columns, key, At::Row(0), false).ok_or("The table has no rowid to page by.")?;
+        let mut statement = self.connection.prepare(&sql).map_err(message)?;
+        let rows = rowids
+            .iter()
+            .map(|&rowid| {
+                let mut found = statement.query([1, rowid]).map_err(message)?;
+                let row = found.next().map_err(message)?;
+                row.map_or_else(|| Ok(Vec::new()), |row| cells(row, columns.len(), 1, rules::BLOCK_VALUE_BYTES))
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        Ok(Block { columns, rowids: rowids.to_vec(), rows })
     }
 
     /// The row at `at`, its values whole up to `VALUE_BYTES` each, as a block of one row or none. Since v0.21.0.
     pub fn row(&self, table: &str, at: At) -> Result<Block, String> {
         let (columns, key) = self.source(table)?;
-        self.read(table, columns, key, at, 1, true, usize::MAX).map(|(block, _)| block)
+        self.read(table, columns, key, at, 1, true)
     }
 
     /// One value of one row, up to `VALUE_BYTES`, or `None` when the row is gone. Since v0.21.0.
     pub fn value(&self, table: &str, at: At, column: usize) -> Result<Option<Cell>, String> {
         let (columns, key) = self.source(table)?;
         let column = columns.get(column).ok_or("The table has fewer columns now.")?.clone();
-        let (mut block, _) = self.read(table, vec![column], key, at, 1, true, usize::MAX)?;
+        let mut block = self.read(table, vec![column], key, at, 1, true)?;
         Ok(block.rows.pop().and_then(|mut row| row.pop()))
     }
 
-    /// The rows of a block query, until they weigh more than `budget`, and whether they did.
-    #[allow(clippy::too_many_arguments)]
+    /// The rows of a block query.
     fn read(
         &self,
         table: &str,
@@ -333,43 +400,40 @@ impl Database {
         at: At,
         limit: usize,
         whole: bool,
-        budget: usize,
-    ) -> Result<(Block, bool), String> {
+    ) -> Result<Block, String> {
         let (sql, value) =
             rules::block_sql(table, &columns, key, at, whole).ok_or("The table has no rowid to page by.")?;
         let params = [Some(i64::try_from(limit).unwrap_or(i64::MAX)), value].into_iter().flatten();
         let most = if whole { rules::VALUE_BYTES } else { rules::BLOCK_VALUE_BYTES };
         let first = usize::from(key.is_some());
-        let step = if rules::marked(columns.len()) { 2 } else { 1 };
         let mut statement = self.connection.prepare(&sql).map_err(message)?;
         let mut found = statement.query(params_from_iter(params)).map_err(message)?;
         let (mut rowids, mut rows) = (Vec::new(), Vec::new());
-        let (mut weight, mut over) = (0, false);
         while let Some(row) = found.next().map_err(message)? {
             if key.is_some() {
                 rowids.push(row.get::<_, i64>(0).map_err(message)?);
             }
-            let cells = (0..columns.len())
-                .map(|column| {
-                    let at = first + step * column;
-                    let mark = if step == 2 { row.get_ref(at + 1)? } else { ValueRef::Null };
-                    Ok(cell(row.get_ref(at)?, mark, most))
-                })
-                .collect::<rusqlite::Result<Vec<Cell>>>()
-                .map_err(message)?;
-            weight += cells.iter().map(Cell::weight).sum::<usize>();
-            rows.push(cells);
-            if weight > budget {
-                over = true;
-                break;
-            }
+            rows.push(cells(row, columns.len(), first, most)?);
         }
         if matches!(at, At::Before(_)) {
             rowids.reverse();
             rows.reverse();
         }
-        Ok((Block { columns, rowids, rows }, over))
+        Ok(Block { columns, rowids, rows })
     }
+}
+
+/// The `count` values of a result row, from its column `first` (`rules::block_sql`).
+fn cells(row: &rusqlite::Row<'_>, count: usize, first: usize, most: usize) -> Result<Vec<Cell>, String> {
+    let step = if rules::marked(count) { 2 } else { 1 };
+    (0..count)
+        .map(|column| {
+            let at = first + step * column;
+            let mark = if step == 2 { row.get_ref(at + 1)? } else { ValueRef::Null };
+            Ok(cell(row.get_ref(at)?, mark, most))
+        })
+        .collect::<rusqlite::Result<Vec<Cell>>>()
+        .map_err(message)
 }
 
 /// A cell from a result's value and mark (`rules::block_sql`).

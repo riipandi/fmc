@@ -9,7 +9,8 @@ use opentui::prelude::*;
 
 use super::super::folder::DOUBLE_CLICK;
 use super::super::{Model, layout, write};
-use super::{Database, name_text, open, remember, shown_mut};
+use super::query::{filter_by_value, sort_by_header};
+use super::{Database, name_text, open, press, remember, shown_mut};
 use crate::services::database::{self, Answer};
 use crate::ui::footer::Message;
 use crate::ui::hints::DatabasePage;
@@ -104,40 +105,85 @@ pub(super) fn anchor(m: &Model) -> (u16, u16) {
     (layout::width(m, m.columns) + 5, LIST_TOP + line)
 }
 
+/// A row of the database's context menu: a key's action, or the one row no key has. Since v0.21.0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Choice {
+    Press(Action),
+    FilterByValue,
+}
+
+/// Runs the menu row `choice`. Since v0.21.0.
+pub fn choose(m: &mut Model, choice: Choice) {
+    match choice {
+        Choice::Press(action) => {
+            press(m, action);
+        }
+        Choice::FilterByValue => filter_by_value(m),
+    }
+}
+
 /// The context menu of the page that shows, its rows the page's actions. Since v0.21.0.
 pub(super) fn open_menu(m: &mut Model, cell: (u16, u16)) {
-    let Some(page) = m.shown.database().map(Database::shown_page) else { return };
-    let schema = (Action::ToggleMarkdown, "Schema", "m");
-    let value = [(Action::Copy, "Copy value", "y"), (Action::CopyRow, "Copy row as JSON", "Y")];
-    let reload = (Action::Reload, "Read again", "r");
-    let rows: Vec<(Action, &str, &str)> = match page {
+    let Some(database) = m.shown.database() else { return };
+    let (page, grid) = (database.shown_page(), database.grid.as_ref());
+    let row = |action, label, hint| (Choice::Press(action), label, hint, true);
+    let schema = row(Action::ToggleMarkdown, "Schema", "m");
+    let value = [row(Action::Copy, "Copy value", "y"), row(Action::CopyRow, "Copy row as JSON", "Y")];
+    let reload = row(Action::Reload, "Read again", "r");
+    let filter = row(Action::FilterTable, "Filter", "f");
+    let filtered = database.page_filter().is_some_and(|text| !text.is_empty());
+    let clear = filtered.then(|| row(Action::Escape, "Clear filter", "Esc"));
+    let rows: Vec<(Choice, &str, &str, bool)> = match page {
         DatabasePage::Tables => {
-            vec![(Action::Toggle, "Open table", "Enter"), schema, (Action::Copy, "Copy name", "y"), reload]
+            let mut rows = vec![row(Action::Toggle, "Open table", "Enter"), schema];
+            rows.extend([row(Action::Copy, "Copy name", "y"), filter]);
+            rows.extend(clear);
+            rows.push(reload);
+            rows
         }
-        DatabasePage::Grid => vec![(Action::Toggle, "Open row", "Enter"), value[0], value[1], schema, reload],
+        DatabasePage::Grid => {
+            let by_value = database.value_filter().is_some();
+            let mut rows = vec![row(Action::Toggle, "Open row", "Enter"), value[0], value[1], filter];
+            rows.push((Choice::FilterByValue, "Filter by this value", "", by_value));
+            rows.extend(clear);
+            rows.push(row(Action::SortColumn(false), "Sort ascending", ", s"));
+            rows.push(row(Action::SortColumn(true), "Sort descending", ", S"));
+            if grid.is_some_and(|grid| grid.query.sort.is_some()) {
+                rows.push(row(Action::SortNone, "Table's own order", ", n"));
+            }
+            rows.extend([schema, reload]);
+            rows
+        }
         DatabasePage::Row => vec![
             value[0],
             value[1],
-            (Action::Jump(-1), "Previous row", "["),
-            (Action::Jump(1), "Next row", "]"),
+            row(Action::Jump(-1), "Previous row", "["),
+            row(Action::Jump(1), "Next row", "]"),
             schema,
             reload,
         ],
         DatabasePage::Schema { .. } => {
-            vec![(Action::ToggleMarkdown, "Back", "m"), (Action::Copy, "Copy table name", "y"), reload]
+            vec![row(Action::ToggleMarkdown, "Back", "m"), row(Action::Copy, "Copy table name", "y"), reload]
         }
+    };
+    // A rule parts the groups: the filter, the sort, and what acts on the page as a whole.
+    let parts = |choice| {
+        matches!(
+            choice,
+            Choice::Press(Action::FilterTable | Action::SortColumn(false) | Action::ToggleMarkdown | Action::Reload)
+        )
     };
     let items: Vec<_> = rows
         .iter()
-        .map(|&(action, label, hint)| fmc::overlay::Item {
+        .map(|&(choice, label, hint, enabled)| fmc::overlay::Item {
             label: label.into(),
-            enabled: true,
+            enabled,
             hint,
             danger: false,
-            rule: matches!(action, Action::ToggleMarkdown | Action::Reload),
+            rule: parts(choice),
         })
         .collect();
-    write::show_items(m, cell, items, write::Task::Database(rows.iter().map(|&(action, ..)| action).collect()));
+    write::show_items(m, cell, items, write::Task::Database(rows.iter().map(|&(choice, ..)| choice).collect()));
 }
 
 /// A press at column `x` of the pane and line `line` under its header: a row, a cell, or a field takes the cursor, and a
@@ -151,6 +197,12 @@ pub fn click(m: &mut Model, x: usize, line: usize, menu: Option<(u16, u16)>) {
     if database.page.is_none() {
         match &mut database.grid {
             Some(grid) if grid.row.is_some() => grid.press_field(line),
+            Some(grid) if line == 0 => {
+                if let Some(column) = grid.column_at(x, width) {
+                    sort_by_header(m, column);
+                }
+                return;
+            }
             Some(grid) => {
                 // The first two lines are the header and its rule.
                 if let Some(row) = line.checked_sub(2).and_then(|line| grid.row_at(line)) {

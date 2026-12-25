@@ -107,6 +107,35 @@ Alternatives considered:
 - Widths from the first block — rejected: row 5,000,000 showed its rowid cut.
 - Widths from every row — rejected: it reads the whole table.
 
+## Decision: a filter or a sort lists the rowids, then reads rows by rowid
+
+Context: a sorted `OFFSET` page took 27.7 s on five million rows, and 256 rows by rowid from a list 1 to 2 ms (research, section 5).
+
+Decision: a filtered or sorted table paged by rowid is first listed: one job selects the rowids in the query's order, up to 1,000,000, and reports the first as it is found and the rest every 100 ms. The grid pages through the list, a row that is gone since being an empty line in its place. A change of the query gives the page a new number and stop flag, so the list and the reads of the old one end. A sort is by the column's name and then the rowid, both in the sort's direction. A held source takes the filter and the sort in its own query, so they cover all its rows and hold the first 10,000 of the answer (plan-00034, D7 and D8).
+
+Consequences:
+
+- (positive) A sorted or filtered page costs the same as any other once the list is made, and typing never queues searches.
+- (positive) On five million rows a filter's first row shows in 2 ms, and a stop ends a list within 5 ms.
+- (negative) A sort shows nothing until SQLite has sorted: 2.6 s for a text column of five million rows.
+- (negative) The list is not rebuilt when the table changes.
+
+Alternatives considered:
+
+- `ORDER BY … LIMIT … OFFSET` for each page — rejected: each page sorts again.
+- Sorting the rows on screen — rejected: it looks like a sorted table and is not one.
+
+## Decision: the grid's filter is a text in any value, kept per table
+
+Context: the reader filters before it knows the columns, and a phone has no room for a form of conditions.
+
+Decision: a grid's filter keeps the rows whose values hold the typed text in any column (`LIKE`, with `%`, `_`, and `\` matching themselves, so ASCII case is ignored); a blob is never matched. The list of tables filters by name, a part in any case. `Enter` and `Esc` close the filter's line and keep the filter, and a second `Esc` clears it, as in the folder table. "Filter by this value" in the menu puts the cell's text in the same filter. Each database keeps its list's filter, and each table its filter and sort, for the session (plan-00034, D11).
+
+Consequences:
+
+- (positive) One filter works on every table and width.
+- (negative) A value cannot be matched in one column only, and letters past ASCII match only in their own case.
+
 ## Decision: a source that cannot be paged is held, up to 10,000 rows
 
 Context: a view, a virtual table, a `WITHOUT ROWID` table, and a table whose columns hide every rowid name have no key to page by, and a view can be any query.
@@ -116,7 +145,7 @@ Decision: such a source is read once, at most 10,000 rows or 64 MiB (`Database::
 Consequences:
 
 - (positive) Every source opens in the same grid and row page.
-- (negative) The rows past the cap cannot be browsed; filter and sort will run over the source.
+- (negative) The rows past the cap cannot be browsed; a filter or a sort runs over the source and can bring them in.
 
 Alternatives considered:
 

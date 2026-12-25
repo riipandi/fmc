@@ -74,6 +74,8 @@ pub fn scroll_left(widths: &[usize], left: usize, cursor: usize, number: usize, 
 pub struct GridPage<'a> {
     pub columns: &'a [String],
     pub widths: &'a [usize],
+    /// The sorted column, and whether it goes down.
+    pub sort: Option<(usize, bool)>,
     pub left: usize,
     /// The rows in view: each one's position from 0, and its cells, `None` while they are read.
     pub rows: &'a [(u64, Option<&'a [Cell]>)],
@@ -103,7 +105,11 @@ pub fn grid(page: &GridPage<'_>, p: &Palette, measure: Measure<'_>) -> Vec<Vec<P
     let mut header = vec![right(INSET, number, "#".into(), p.dim)];
     for &(column, at, cells) in &columns {
         header.push(Piece::new(at, "│", p.border));
-        let name = fit_start(&display_label(&page.columns[column]), cells, measure);
+        let arrow = page.sort.filter(|&(sorted, _)| sorted == column).map(|(_, desc)| if desc { " ↓" } else { " ↑" });
+        // The name gives up cells for the arrow, so the direction shows however narrow the column is.
+        let mut name =
+            fit_start(&display_label(&page.columns[column]), cells - arrow.map_or(0, |_| 2).min(cells), measure);
+        name.push_str(arrow.unwrap_or_default());
         header.push(Piece::new(at + 2, name, p.dim));
     }
     let mut lines = vec![header, rule()];

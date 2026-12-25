@@ -156,7 +156,13 @@ fn database_hints(keymap: &Keymap, ctx: &[Context], page: DatabasePage, shown: S
     let moved = |name| key("j k", name, &[Action::Scroll(1), Action::Scroll(-1)]);
     let value = [key("y", "copy", &[Action::Copy]), key("Y", "copy row", &[Action::CopyRow])];
     let mut hints = match page {
-        DatabasePage::Tables => vec![moved("move"), key("Enter", "rows", &[Action::Toggle]), schema, back],
+        DatabasePage::Tables => vec![
+            moved("move"),
+            key("Enter", "rows", &[Action::Toggle]),
+            schema,
+            back,
+            key("f", "filter", &[Action::FilterTable]),
+        ],
         DatabasePage::Grid => {
             let [copy, row] = value;
             vec![
@@ -164,6 +170,7 @@ fn database_hints(keymap: &Keymap, ctx: &[Context], page: DatabasePage, shown: S
                 key("Enter", "row", &[Action::Toggle]),
                 back,
                 key("h l", "column", &[Action::Column(-1), Action::Column(1)]),
+                key("f", "filter", &[Action::FilterTable]),
                 copy,
                 row,
                 schema,

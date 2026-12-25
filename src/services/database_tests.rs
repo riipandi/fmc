@@ -6,6 +6,7 @@ use std::time::{Instant, SystemTime};
 use tempfile::TempDir;
 
 use super::*;
+use fmc::reader::database::Sorted;
 
 /// A second process's connection, for a writer that is live, or that was killed: this process's own connections would
 /// share its locks.
@@ -108,7 +109,7 @@ fn read_all(path: &Path) -> Result<(u64, OpenMode), String> {
         }
         database.value("spells", At::Row(1), 1)?;
         database.row("spells", At::Row(1))?;
-        database.held("spells")?;
+        database.held("spells", &Default::default())?;
         database.count("spells")
     })
 }
@@ -456,11 +457,11 @@ fn a_source_with_no_rowid_is_held_up_to_its_cap() {
             ("post", false),
         ];
         assert_eq!(keyed, expected);
-        let (owls, more) = database.held("owls")?;
+        let (owls, more) = database.held("owls", &Default::default())?;
         assert!(more && owls.rows.len() == rules::HELD_ROWS && owls.rowids.is_empty());
-        let (post, more) = database.held("post")?;
+        let (post, more) = database.held("post", &Default::default())?;
         assert_eq!((post.rows.len(), more), (3, false));
-        let (hidden, _) = database.held("hidden")?;
+        let (hidden, _) = database.held("hidden", &Default::default())?;
         assert_eq!(hidden.rows[0], [Cell::Integer(1), Cell::Integer(2), Cell::Integer(3)]);
         assert_eq!(database.row("hidden", At::Offset(0))?.rows, hidden.rows);
         let wide = database.block("wide", At::After(None), 1)?;
@@ -471,4 +472,90 @@ fn a_source_with_no_rowid_is_held_up_to_its_cap() {
         Ok(())
     })
     .unwrap();
+}
+
+#[test]
+fn a_filter_matches_its_marks_themselves_and_a_sort_keeps_equal_values_in_order() {
+    let (_folder, path) = folder();
+    create(
+        &path,
+        "CREATE TABLE charms(word TEXT, power, seal BLOB);
+         INSERT INTO charms VALUES ('100% Lumos', 2, NULL), ('100 Lumos', 1, x'25'), ('Alohomora_a', NULL, NULL),
+             ('Alohomoraxa', 2, NULL), ('back\\slash', 1, NULL), ('Hagrid''s hut', 3, NULL);
+         CREATE VIEW post AS SELECT word, power FROM charms;",
+    );
+    let sorted = |desc| Some(Sorted { column: "power".into(), desc });
+    run(&path, &flag(), |database| {
+        let list = |filter: &str, sort: Option<Sorted>| {
+            let mut rowids = Vec::new();
+            let capped = database.list("charms", &Query { filter: filter.into(), sort }, |batch| rowids.extend(batch));
+            assert_eq!(capped, Ok(false));
+            rowids
+        };
+        assert_eq!(list("100%", None), [1], "`%` is itself");
+        assert_eq!(list("_a", None), [3], "`_` is itself");
+        assert_eq!(list("\\", None), [5]);
+        assert_eq!(list("d's", None), [6]);
+        assert_eq!(list("%", None), [1], "a blob is not matched");
+        assert_eq!(list("LUMOS", None), [1, 2]);
+        assert_eq!(list("", sorted(false)), [3, 2, 5, 1, 4, 6], "`NULL` first, then equal values by rowid");
+        assert_eq!(list("", sorted(true)), [6, 4, 1, 5, 2, 3]);
+        assert_eq!(list("lumos", sorted(false)), [2, 1]);
+
+        let block = database.listed("charms", &[6, 99, 1])?;
+        assert_eq!(block.rows[0][0], Cell::text(b"Hagrid's hut", None, 99));
+        assert!(block.rows[1].is_empty(), "a row that is gone keeps its place");
+        assert_eq!(block.rows[2][1], Cell::Integer(2));
+
+        let (post, more) = database.held("post", &Query { filter: "lumos".into(), sort: sorted(true) })?;
+        assert_eq!(post.rows.iter().map(|row| row[1].clone()).collect::<Vec<_>>(), [2, 1].map(Cell::Integer));
+        assert!(!more);
+        Ok(())
+    })
+    .unwrap();
+    let stopped = Arc::new(AtomicBool::new(true));
+    create(
+        &path,
+        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<5000) \
+                   INSERT INTO charms(power) SELECT i FROM n;",
+    );
+    let listed = run(&path, &stopped, |database| {
+        database.list("charms", &Query { filter: String::new(), sort: sorted(false) }, |_| {})
+    });
+    assert_eq!(listed.map(|_| ()), Err("interrupted".into()));
+}
+
+/// Run by hand on a table `t` of millions of rows, with the text column `name`:
+/// `FMC_BIG_DATABASE=<file> cargo test --release -- --ignored --nocapture a_long_sort`.
+#[test]
+#[ignore = "needs a database of millions of rows"]
+fn a_long_sort_and_filter_report_early_and_stop_quickly() {
+    let path = PathBuf::from(std::env::var_os("FMC_BIG_DATABASE").expect("FMC_BIG_DATABASE"));
+    let by_name = Query { filter: String::new(), sort: Some(Sorted { column: "name".into(), desc: true }) };
+    let filtered = Query { filter: "granger 49".into(), sort: None };
+    for query in [by_name, filtered] {
+        let start = Instant::now();
+        let mut first = None;
+        let mut listed = 0;
+        let capped = run(&path, &flag(), |database| {
+            database.list("t", &query, |batch| {
+                first.get_or_insert_with(|| start.elapsed());
+                listed += batch.len();
+            })
+        });
+        println!("{query:?}: first {first:?}, {listed} rows in {:?}, {capped:?}", start.elapsed());
+
+        for after in [20, 200, 600, 1000, 1500, 2000, 3000] {
+            let stop = flag();
+            let worker = {
+                let (path, stop, query) = (path.clone(), stop.clone(), query.clone());
+                std::thread::spawn(move || run(&path, &stop, |database| database.list("t", &query, |_| {})))
+            };
+            std::thread::sleep(Duration::from_millis(after));
+            let set = Instant::now();
+            stop.store(true, Ordering::Relaxed);
+            let ended = worker.join().unwrap();
+            println!("  stopped at {after} ms: ended in {:?}, {}", set.elapsed(), ended.is_err());
+        }
+    }
 }

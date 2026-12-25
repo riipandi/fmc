@@ -86,6 +86,14 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
         repaint_after_layout(cx.app(), model, ui);
         return;
     }
+    // While a database's filter line is open, its plain keys and field edits edit the filter before any command.
+    if database::filtering(&m) && prompt_takes(named.key()) {
+        cx.stop_propagation();
+        database::filter_key(&mut m, named.key());
+        paint(cx.app(), &mut m, &mut ui.borrow_mut());
+        repaint_after_layout(cx.app(), model, ui);
+        return;
+    }
     let Step::Done(action) = m.parser.feed(named.key(), state) else {
         paint(cx.app(), &mut m, &mut ui.borrow_mut());
         return;
@@ -109,9 +117,9 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
     }
     let table = m.table_focus();
     let in_database = m.focus == Focus::Reader && m.shown.database().is_some() && !body;
-    // A database takes its own keys first. With text selected, `y` copies the text.
+    // A database takes its own keys first. With text selected, `y` copies the text and `Esc` drops the selection.
     let taken = in_database
-        && (action != Action::Copy || cx.app().selected_text().is_none())
+        && (!matches!(action, Action::Copy | Action::Escape) || cx.app().selected_text().is_none())
         && database::press(&mut m, action);
     match action {
         _ if taken => {

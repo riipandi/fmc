@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use std::time::Instant;
 
 use fmc::keys::Action;
-use fmc::reader::database::{At, BLOCK_ROWS, Block, Cache, Cell, widths};
+use fmc::reader::database::{At, BLOCK_ROWS, Block, COLUMN_MAX, Cache, Cell, LIST_ROWS, Query, widths};
 use fmc::reader::motion::{HALF_PAGE, PAGE};
 use fmc::text::{display_label, grouped};
 use fmc::theme::Palette;
@@ -24,6 +24,22 @@ use crate::ui::styled::Measure;
 enum Rows {
     Keyed(Cache),
     Held(Option<(Block, bool)>),
+}
+
+/// The rows a filter or a sort keeps of a table paged by rowid, as they are listed.
+#[derive(Debug, Default)]
+struct List {
+    rowids: Vec<i64>,
+    done: bool,
+    /// The list was cut at its cap.
+    capped: bool,
+}
+
+/// What a read asks the database for: rows from a place, at most so many, or the rows with these rowids.
+#[derive(Debug, PartialEq)]
+pub enum Fetch {
+    At(At, usize),
+    Rows(Vec<i64>),
 }
 
 /// A row read whole: its position and rowid, and its values or why there are none.
@@ -49,6 +65,10 @@ pub struct Grid {
     /// Which page this is: an answer for another one is dropped.
     pub id: u64,
     rows: Rows,
+    /// The filter and the sort of the rows.
+    pub query: Query,
+    /// Some while a table paged by rowid is filtered or sorted.
+    list: Option<List>,
     pub columns: Vec<String>,
     widths: Vec<usize>,
     /// The blocks whose values the widths cover.
@@ -86,6 +106,8 @@ impl Grid {
             keyed,
             id,
             rows: if keyed { Rows::Keyed(Cache::default()) } else { Rows::Held(None) },
+            query: Query::default(),
+            list: None,
             columns: Vec::new(),
             widths: Vec::new(),
             measured: BTreeSet::new(),
@@ -106,15 +128,55 @@ impl Grid {
         }
     }
 
-    /// Forgets what was read, for `r`: the cursor and the pages stay where they are. Since v0.21.0.
+    /// Forgets what was read, for `r`: the cursor, the pages, and the filter and sort stay. Since v0.21.0.
     pub fn reset(&mut self, id: u64) {
         let row = self.row.take().map(|row| RowPage { field: row.field, follow: true, ..RowPage::default() });
         let place = (self.cursor, self.column);
         let top = self.top;
         // The widths stay: the table is still open, and a column that narrowed would move the grid.
         let (columns, widths) = (std::mem::take(&mut self.columns), std::mem::take(&mut self.widths));
+        let query = std::mem::take(&mut self.query);
         let grid = Grid::new(std::mem::take(&mut self.table), self.keyed, id, None, place);
-        *self = Grid { row, top, columns, widths, ..grid };
+        *self = Grid { row, top, columns, widths, query, ..grid };
+    }
+
+    /// Reads the rows again under `query`, from the first one. The table's count stays. Since v0.21.0.
+    pub fn requery(&mut self, id: u64, query: Query) {
+        let total = self.total;
+        self.reset(id);
+        (self.query, self.total, self.cursor, self.top) = (query, total, 0, 0);
+    }
+
+    /// Starts the list a filter or a sort of a table paged by rowid reads by, and says whether there is one to read.
+    /// Since v0.21.0.
+    pub fn start_list(&mut self) -> bool {
+        self.list = (self.keyed && !self.query.is_empty()).then(List::default);
+        self.list.is_some()
+    }
+
+    /// Rowids of the list, the first of them at `from`, and at its end whether it was cut or why it failed.
+    /// Since v0.21.0.
+    pub fn listed(&mut self, from: usize, rowids: &[i64], done: Option<&Result<bool, String>>) {
+        let Some(list) = &mut self.list else { return };
+        list.rowids.truncate(from);
+        list.rowids.extend_from_slice(rowids);
+        let Some(done) = done else { return };
+        list.done = true;
+        match done {
+            Ok(capped) => list.capped = *capped,
+            Err(reason) => self.error = Some(reason.clone()),
+        }
+        let found = list.rowids.len() as u64;
+        if std::mem::take(&mut self.to_end) {
+            self.move_to(found.saturating_sub(1));
+        } else if self.cursor >= found {
+            self.move_to(self.cursor);
+        }
+    }
+
+    /// Whether the list is still growing.
+    fn listing(&self) -> bool {
+        self.list.as_ref().is_some_and(|list| !list.done)
     }
 
     /// Since v0.21.0.
@@ -127,8 +189,11 @@ impl Grid {
         matches!(self.rows, Rows::Held(Some((_, true))))
     }
 
-    /// The rows the page can show: the count, or what is held.
+    /// The rows the page can show: the count, what is listed so far, or what is held.
     fn end(&self) -> Option<u64> {
+        if let Some(list) = &self.list {
+            return (list.done || !list.rowids.is_empty()).then_some(list.rowids.len() as u64);
+        }
         match &self.rows {
             Rows::Keyed(_) => self.total,
             Rows::Held(held) => held.as_ref().map(|(block, _)| block.rows.len() as u64),
@@ -161,7 +226,13 @@ impl Grid {
     /// The row under the cursor as a query reads it: by its rowid when that is known. Since v0.21.0.
     pub fn at_cursor(&self) -> At {
         match &self.rows {
-            Rows::Keyed(cache) => cache.row_read(self.cursor),
+            Rows::Keyed(cache) => match &self.list {
+                Some(list) => {
+                    let rowid = usize::try_from(self.cursor).ok().and_then(|at| list.rowids.get(at));
+                    rowid.map_or(At::Offset(self.cursor), |&rowid| At::Row(rowid))
+                }
+                None => cache.row_read(self.cursor),
+            },
             Rows::Held(_) => At::Offset(self.cursor),
         }
     }
@@ -191,13 +262,15 @@ impl Grid {
             Action::Page(direction) => self.cursor.saturating_add_signed(by(PAGE, direction)),
             Action::HalfPage(direction) => self.cursor.saturating_add_signed(by(HALF_PAGE, direction)),
             Action::Top => 0,
-            Action::Bottom => match self.end() {
-                Some(end) => end.saturating_sub(1),
-                None => {
-                    self.to_end = true;
-                    return;
+            Action::Bottom => {
+                let end = self.end();
+                if let Some(end) = end {
+                    self.move_to(end.saturating_sub(1));
                 }
-            },
+                // The end is not in yet: the cursor follows it when it is.
+                self.to_end = end.is_none() || self.listing();
+                return;
+            }
             Action::GoToLine(line) => u64::from(line).saturating_sub(1),
             _ => return,
         };
@@ -272,6 +345,10 @@ impl Grid {
     pub fn counted(&mut self, rows: Option<u64>) {
         let Some(rows) = rows else { return };
         self.total = Some(rows);
+        // A list has its own end.
+        if self.list.is_some() {
+            return;
+        }
         if std::mem::take(&mut self.to_end) {
             self.move_to(rows.saturating_sub(1));
         } else if self.cursor >= rows {
@@ -279,23 +356,48 @@ impl Grid {
         }
     }
 
-    /// The read the page needs now, if none is in flight, with the place and the count of its rows. Since v0.21.0.
-    pub fn next_read(&mut self) -> Option<(PageRead, At, usize)> {
+    /// The read the page needs now, if none is in flight. Since v0.21.0.
+    pub fn next_read(&mut self) -> Option<(PageRead, Fetch)> {
         if self.loading.is_some() || self.error.is_some() {
             return None;
         }
-        let read = if matches!(self.rows, Rows::Held(None)) {
-            (PageRead::Held, At::After(None), 0)
+        let (read, fetch) = if matches!(self.rows, Rows::Held(None)) {
+            (PageRead::Held, Fetch::At(At::After(None), 0))
         } else if let Some(page) = &self.row {
-            (PageRead::Row(self.cursor), self.row_place(page)?, 1)
+            (PageRead::Row(self.cursor), Fetch::At(self.row_place(page)?, 1))
         } else if let Rows::Keyed(cache) = &self.rows {
-            let (block, at, limit) = self.missing_block(cache)?;
-            (PageRead::Block(block), at, limit)
+            match &self.list {
+                Some(list) => {
+                    let (block, rowids) = self.missing_listed(cache, list)?;
+                    (PageRead::Block(block), Fetch::Rows(rowids))
+                }
+                None => {
+                    let (block, at, limit) = self.missing_block(cache)?;
+                    (PageRead::Block(block), Fetch::At(at, limit))
+                }
+            }
         } else {
             return None;
         };
-        self.loading = Some((read.0, read.2));
-        Some(read)
+        let asked = match &fetch {
+            Fetch::At(_, limit) => *limit,
+            Fetch::Rows(rowids) => rowids.len(),
+        };
+        self.loading = Some((read, asked));
+        Some((read, fetch))
+    }
+
+    /// The first block in view that holds fewer rows than the list now has for it, with their rowids.
+    fn missing_listed(&self, cache: &Cache, list: &List) -> Option<(u64, Vec<i64>)> {
+        // Nothing matched: a read of no rows still gives the columns for the header.
+        if list.done && list.rowids.is_empty() {
+            return self.columns.is_empty().then(|| (0, Vec::new()));
+        }
+        self.shown_blocks().into_iter().find_map(|block| {
+            let first = usize::try_from(block).ok()?.checked_mul(BLOCK_ROWS)?;
+            let rowids = list.rowids.get(first..(first + BLOCK_ROWS).min(list.rowids.len()))?;
+            (cache.block(block).map_or(0, <[_]>::len) < rowids.len()).then(|| (block, rowids.to_vec()))
+        })
     }
 
     /// Where the row page reads its row from, or `None` when it has it.
@@ -304,6 +406,10 @@ impl Grid {
         let last = page.read.as_ref();
         if last.is_some_and(|(at, ..)| *at == cursor) {
             return None;
+        }
+        // A list names the row; the rows beside it by rowid are not the ones beside it on screen.
+        if self.list.is_some() {
+            return Some(self.at_cursor()).filter(|at| matches!(at, At::Row(_)));
         }
         // Beside the row last read, its rowid finds this one without counting rows.
         let beside = last.and_then(|&(at, rowid, _)| {
@@ -374,7 +480,7 @@ impl Grid {
                 let first = number * BLOCK_ROWS as u64;
                 let found = block.rows.len();
                 // A short block is the table's end, wherever the count stood.
-                if found < limit && (found > 0 || number == 0 || self.total.is_some()) {
+                if self.list.is_none() && found < limit && (found > 0 || number == 0 || self.total.is_some()) {
                     self.total = Some(first + found as u64);
                     self.counted(self.total);
                 }
@@ -460,15 +566,32 @@ impl Grid {
         view::number_width(self.end().unwrap_or(0).max(self.top + self.viewport as u64))
     }
 
-    /// `row 120 of 5,000,000`, without the count until it is known.
+    /// `row 120 of 5,000,000`, without the count until it is known, then what a filter or a sort adds: that it still
+    /// runs or was cut, and the filter's text.
     fn summary(&self) -> String {
         let number = |row: u64| grouped(usize::try_from(row).unwrap_or(usize::MAX));
-        match self.end() {
+        let mut text = match self.end() {
             Some(0) => "0 rows".into(),
             Some(end) => format!("row {} of {}", number(self.cursor + 1), number(end)),
-            None if self.to_end => format!("row {} · counting…", number(self.cursor + 1)),
+            None if self.to_end && self.list.is_none() => format!("row {} · counting…", number(self.cursor + 1)),
             None => format!("row {}", number(self.cursor + 1)),
+        };
+        if self.listing() {
+            text.push_str(if self.query.filters() { " · searching…" } else { " · sorting…" });
         }
+        if self.list.as_ref().is_some_and(|list| list.capped) {
+            text.push_str(&format!(" · first {}", grouped(LIST_ROWS)));
+        }
+        if self.query.filters() {
+            text.push_str(&format!(" · filter {}", display_label(&self.query.filter)));
+        }
+        text
+    }
+
+    /// The sorted column's place among the columns, and whether it goes down. Since v0.21.0.
+    fn sorted(&self) -> Option<(usize, bool)> {
+        let sort = self.query.sort.as_ref()?;
+        Some((self.columns.iter().position(|name| *name == sort.column)?, sort.desc))
     }
 
     /// Draws the grid or the row page for a pane `width` by `viewport` lines. Returns the lines to paint, the page's
@@ -500,6 +623,7 @@ impl Grid {
             if known { (self.top..past).map(|row| (row, self.values(row))).collect() } else { Vec::new() };
         let note = match &self.error {
             Some(reason) => Some((display_label(reason), p.error)),
+            None if self.end() == Some(0) && self.query.filters() => Some(("No row matches.".to_string(), p.muted)),
             None if self.end() == Some(0) => Some(("No rows.".to_string(), p.muted)),
             None if !known => Some(("reading…".to_string(), p.muted)),
             None => None,
@@ -508,6 +632,7 @@ impl Grid {
         let page = view::GridPage {
             columns: &self.columns,
             widths: &self.widths,
+            sort: self.sorted(),
             left: self.left,
             rows: &rows,
             cursor: (self.cursor.checked_sub(self.top).map(|line| line as usize), self.column),
@@ -548,6 +673,11 @@ impl Grid {
         }
         if self.columns.is_empty() {
             return;
+        }
+        // The sorted column has room for its arrow beside its name.
+        if let Some((column, _)) = self.sorted() {
+            let wanted = (measure(&display_label(&self.columns[column])) + 2).min(COLUMN_MAX);
+            self.widths[column] = self.widths[column].max(wanted);
         }
         let Some(last) = self.last.take().filter(|last| last.columns == self.columns) else { return };
         let (Some(&rowid), Some(cells)) = (last.rowids.first(), last.rows.first()) else { return };

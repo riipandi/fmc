@@ -85,6 +85,7 @@ fn drawn(width: usize, left: usize, rows: &[(u64, Option<&[Cell]>)]) -> Vec<Stri
     let page = GridPage {
         columns: &columns,
         widths: &widths,
+        sort: None,
         left,
         rows,
         cursor: (Some(0), left),

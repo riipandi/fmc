@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use fmc::keys::{Action, Focus};
-use fmc::reader::binary::format_size;
-use fmc::reader::database::{At, HELD_ROWS, Kind, OpenMode, Schema, Table};
+use fmc::line_edit::Line;
+use fmc::reader::database::{At, HELD_ROWS, Kind, OpenMode, Query, Schema, Table};
 use fmc::reader::motion::{HALF_PAGE, PAGE};
 use fmc::text::{display_label, grouped};
 use fmc::theme::Palette;
@@ -26,9 +26,15 @@ use crate::ui::styled::Measure;
 
 mod actions;
 mod grid;
+mod overview;
+mod query;
 
+use grid::Fetch;
+
+pub use actions::{Choice, choose, click, deliver};
 use actions::{anchor, copy, copy_row, open_menu};
-pub use actions::{click, deliver};
+use query::{clear_filter, open_filter, sort};
+pub use query::{filter_key, filtering};
 
 /// How long one table's count on the list may take before it shows `–`.
 const COUNT_LIMIT: Duration = Duration::from_secs(2);
@@ -54,11 +60,14 @@ impl Count {
     }
 }
 
-/// Where the cursor was in a database shown this session: its table, and the cell in each table opened. Since v0.21.0.
+/// Where a database was left this session: its table, the filter of the list, and the cell, filter, and sort of each
+/// table opened. Since v0.21.0.
 #[derive(Clone, Debug, Default)]
 pub struct Places {
     table: Option<String>,
+    filter: String,
     cells: HashMap<String, (u64, usize)>,
+    queries: HashMap<String, Query>,
 }
 
 /// The schema page of one table. Since v0.21.0.
@@ -83,6 +92,10 @@ pub struct Database {
     tables: Vec<(Table, Count)>,
     /// `None` while the list is read, then whether SQLite could read it, with its reason when not.
     listed: Option<Result<(), String>>,
+    /// The name filter of the list of tables.
+    filter: String,
+    /// Some while the filter's line is open.
+    filter_line: Option<Line>,
     cursor: usize,
     top: usize,
     /// The table rows of the last paint, which the page keys move by.
@@ -111,6 +124,8 @@ impl Database {
             mode: None,
             tables: Vec::new(),
             listed: None,
+            filter: String::new(),
+            filter_line: None,
             cursor: 0,
             top: 0,
             viewport: 0,
@@ -129,7 +144,10 @@ impl Database {
         match (&self.page, &self.grid) {
             (Some(page), _) => Some(&page.table),
             (None, Some(grid)) => Some(&grid.table),
-            (None, None) => self.tables.get(self.cursor).map(|(table, _)| table.name.as_str()),
+            (None, None) => {
+                let shown = self.visible().contains(&self.cursor);
+                self.tables.get(self.cursor).filter(|_| shown).map(|(table, _)| table.name.as_str())
+            }
         }
     }
 
@@ -180,7 +198,7 @@ impl Database {
                 page.top = top.min(lines.saturating_sub(self.viewport));
             }
             (None, Some(grid)) => grid.scroll_to(top as u64),
-            (None, None) => self.top = top.min(self.tables.len().saturating_sub(self.viewport)),
+            (None, None) => self.top = top.min(self.visible().len().saturating_sub(self.viewport)),
         }
     }
 
@@ -233,13 +251,16 @@ impl Database {
     /// Sends the read the table's page needs now, if it needs one and none is in flight.
     fn read_rows(&mut self, proxy: &AppProxy) {
         let Some(grid) = &mut self.grid else { return };
-        let Some((read, at, limit)) = grid.next_read() else { return };
-        let (page, table, stop) = (grid.id, grid.table.clone(), grid.stop.0.clone());
+        let Some((read, fetch)) = grid.next_read() else { return };
+        let (page, table, query, stop) = (grid.id, grid.table.clone(), grid.query.clone(), grid.stop.0.clone());
         self.ask(proxy, move |path| {
-            let result = database::run(path, &stop, |database| match read {
-                PageRead::Held => database.held(&table),
-                PageRead::Row(_) => database.row(&table, at).map(|block| (block, false)),
-                PageRead::Block(_) => database.block(&table, at, limit).map(|block| (block, false)),
+            let result = database::run(path, &stop, |database| match &fetch {
+                Fetch::Rows(rowids) => database.listed(&table, rowids).map(|block| (block, false)),
+                Fetch::At(..) if read == PageRead::Held => database.held(&table, &query),
+                Fetch::At(at, _) if matches!(read, PageRead::Row(_)) => {
+                    database.row(&table, *at).map(|block| (block, false))
+                }
+                Fetch::At(at, limit) => database.block(&table, *at, *limit).map(|block| (block, false)),
             });
             Answer::Page { page, read, result: result.map(|(answer, _)| answer) }
         });
@@ -322,7 +343,8 @@ pub fn show(m: &mut Model, path: &Path, size: u64) {
         return;
     }
     m.serial += 1;
-    let database = Database::new(path, size, m.serial);
+    let mut database = Database::new(path, size, m.serial);
+    database.filter = m.database_places.get(path).map(|places| places.filter.clone()).unwrap_or_default();
     database.list(&m.proxy);
     m.shown = Shown::Database(Box::new(database));
     m.search = None;
@@ -406,6 +428,11 @@ pub fn answer(m: &mut Model, path: &Path, generation: u64, answer: &Answer) {
             }
         }
         Answer::Copy(result) => copy = Some(result.clone()),
+        Answer::List { page, from, rowids, done } => {
+            if let Some(grid) = shown.grid.as_mut().filter(|grid| grid.id == *page) {
+                grid.listed(*from, rowids, done.as_ref());
+            }
+        }
     }
     if let Some(text) = notice {
         m.message = Some(Message { text, error: true });
@@ -422,11 +449,13 @@ pub fn answer(m: &mut Model, path: &Path, generation: u64, answer: &Answer) {
 fn remember(m: &mut Model) {
     let Shown::Database(database) = &m.shown else { return };
     let places = m.database_places.entry(database.path.clone()).or_default();
+    places.filter.clone_from(&database.filter);
     if let Some((table, _)) = database.tables.get(database.cursor) {
         places.table = Some(table.name.clone());
     }
     if let Some(grid) = &database.grid {
         places.cells.insert(grid.table.clone(), (grid.cursor, grid.column));
+        places.queries.insert(grid.table.clone(), grid.query.clone());
     }
 }
 
@@ -444,6 +473,11 @@ pub fn press(m: &mut Model, action: Action) -> bool {
         Action::Copy => copy(m),
         Action::CopyRow => copy_row(m),
         Action::Column(step) => column(m, step),
+        Action::FilterTable => open_filter(m),
+        Action::SortColumn(desc) => sort(m, Some(desc)),
+        Action::SortNone => sort(m, None),
+        // With no filter, `Esc` keeps what it does elsewhere.
+        Action::Escape => return clear_filter(m),
         Action::Scroll(_)
         | Action::Page(_)
         | Action::HalfPage(_)
@@ -451,8 +485,9 @@ pub fn press(m: &mut Model, action: Action) -> bool {
         | Action::Bottom
         | Action::GoToLine(_)
         | Action::Jump(_) => motion(m, action),
-        // The view has no columns to pan, no paragraphs, and no line to centre.
+        // The view has no columns to pan, no paragraphs, no line to centre, and no text search to step through.
         Action::Pan(_) | Action::Centre | Action::Paragraph(_) => {}
+        Action::Search | Action::NextMatch | Action::PreviousMatch => {}
         _ => return false,
     }
     true
@@ -462,16 +497,16 @@ pub fn press(m: &mut Model, action: Action) -> bool {
 fn motion(m: &mut Model, action: Action) {
     let Some(database) = shown_mut(m) else { return };
     let viewport = database.viewport.max(1) as f64;
-    let last = database.tables.len().saturating_sub(1) as isize;
     if database.page.is_none()
         && let Some(grid) = &mut database.grid
     {
         grid.motion(action);
         return remember(m);
     }
+    let visible = database.visible();
     let from = match database.page {
         Some(_) => database.top(),
-        None => database.cursor,
+        None => visible.iter().position(|&at| at == database.cursor).unwrap_or(0),
     } as isize;
     let to = match action {
         Action::Scroll(rows) => from + rows as isize,
@@ -486,7 +521,8 @@ fn motion(m: &mut Model, action: Action) {
     match database.page {
         Some(_) => database.set_top(to),
         None => {
-            database.cursor = to.min(last.max(0) as usize);
+            let Some(&at) = visible.get(to.min(visible.len().saturating_sub(1))) else { return };
+            database.cursor = at;
             database.follow = true;
             remember(m);
         }
@@ -521,15 +557,23 @@ fn open_table(m: &mut Model) {
     m.serial += 1;
     let id = m.serial;
     let Some(database) = shown_mut_in(&mut m.shown) else { return };
+    if database.table().is_none() {
+        return;
+    }
     let Some((table, count)) = database.tables.get(database.cursor) else { return };
-    let place = m.database_places.get(&database.path).and_then(|places| places.cells.get(&table.name));
+    let places = m.database_places.get(&database.path);
+    let place = places.and_then(|places| places.cells.get(&table.name));
+    let query = places.and_then(|places| places.queries.get(&table.name)).cloned().unwrap_or_default();
     let total = match count {
         Count::Known(rows) if table.keyed => Some(*rows),
         _ => None,
     };
-    let grid = grid::Grid::new(table.name.clone(), table.keyed, id, total, place.copied().unwrap_or_default());
+    let mut grid = grid::Grid::new(table.name.clone(), table.keyed, id, total, place.copied().unwrap_or_default());
+    grid.query = query;
+    database.filter_line = None;
     database.grid = Some(Box::new(grid));
     database.count_table(&proxy);
+    database.list_rows(&proxy);
 }
 
 /// `m`: the schema of the table under the cursor or of the shown one, and back.
@@ -596,6 +640,7 @@ fn reload(m: &mut Model) {
     if let Some(grid) = &mut database.grid {
         grid.reset(page);
         database.count_table(&proxy);
+        database.list_rows(&proxy);
     }
     database.list(&proxy);
 }
@@ -634,11 +679,19 @@ pub fn sync(
     let Shown::Database(database) = &mut m.shown else { return None };
     database.width = width;
     database.count(&proxy, reading && database.grid.is_none());
+    if !reading {
+        database.filter_line = None;
+    }
     if database.page.is_none()
         && let Some(grid) = &mut database.grid
     {
         database.viewport = viewport;
-        let (lines, total, top) = grid.draw(width, viewport, p, measure);
+        let (mut lines, total, top) = grid.draw(width, viewport, p, measure);
+        if let Some(prompt) = database.prompt(p, measure)
+            && let Some(summary) = lines.last_mut()
+        {
+            *summary = prompt;
+        }
         ui.database.show(lines);
         database.read_rows(&proxy);
         let size = |number: u64| usize::try_from(number).unwrap_or(usize::MAX);
@@ -666,58 +719,13 @@ pub fn sync(
         ui.database.show(drawn);
         return Some((lines.len(), page.top));
     }
-    database.viewport = viewport.saturating_sub(view::CHROME);
-    let visible = database.viewport.max(1);
-    if std::mem::take(&mut database.follow) {
-        database.top = database.top.min(database.cursor).max((database.cursor + 1).saturating_sub(visible));
-    }
-    database.set_top(database.top);
-    let end = (database.top + database.viewport).min(database.tables.len());
-    let counts: Vec<String> = database.tables.iter().map(|(_, count)| count.text()).collect();
-    let rows: Vec<view::TableRow<'_>> = (database.top..end)
-        .map(|index| {
-            let (table, _) = &database.tables[index];
-            view::TableRow { name: &table.name, kind: table.kind, columns: table.columns, rows: &counts[index] }
-        })
-        .collect();
-    let note = match &database.listed {
-        None if database.tables.is_empty() => Some(("reading…".to_string(), p.muted)),
-        Some(Err(reason)) => Some((display_label(reason), p.error)),
-        Some(Ok(())) if database.tables.is_empty() => Some(("No tables.".to_string(), p.muted)),
-        _ => None,
-    };
-    let overview = view::Overview {
-        selected: database.cursor.checked_sub(database.top).filter(|&line| line < rows.len()),
-        rows_width: counts.iter().map(|count| measure(count)).max().unwrap_or(0),
-        note,
-        summary: match database.listed {
-            Some(Ok(())) => summary(&database.tables, database.size),
-            _ => format_size(database.size),
-        },
-        width,
-    };
-    let lines = view::overview(&rows, &overview, p, measure);
-    ui.database.show(lines);
-    Some((database.tables.len() + view::CHROME, database.top))
+    Some(database.draw_overview(ui, viewport, p, measure))
 }
 
 /// A line of text on the schema page in place of the schema.
 fn message(text: &str, width: usize, measure: Measure<'_>) -> Vec<view::Line> {
     let text = crate::ui::styled::fit_start(&display_label(text), width.saturating_sub(2), measure);
     vec![view::Line { tone: view::Tone::Muted, at: 2, text }]
-}
-
-/// The line under the list: how many tables and views, and the file's size.
-fn summary(tables: &[(Table, Count)], size: u64) -> String {
-    let views = tables.iter().filter(|(table, _)| table.kind == Kind::View).count();
-    let what = match (tables.len() - views, views) {
-        (1, 0) => "1 table".into(),
-        (tables, 0) => format!("{} tables", grouped(tables)),
-        (0, 1) => "1 view".into(),
-        (0, views) => format!("{} views", grouped(views)),
-        _ => format!("{} tables and views", grouped(tables.len())),
-    };
-    format!("{what} · {}", format_size(size))
 }
 
 #[cfg(test)]
