@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-25
+
+SQLite databases open in the reader, read-only: tables, rows, the schema, a filter, a sort, and a page for one query. The UI engine and the libraries fmc is built on are updated.
+
 ### Added
 
 - A SQLite database opens in the reader as a list of its tables and views with their row counts. `Enter` browses a table's rows in a grid that stays quick on millions of them, `Enter` again shows one row on its own page, `y` and `Y` copy a value or the row as JSON, and `m` shows the schema. `f` filters the tables by name or a table's rows by any value, and `,s` `,S` or a click on a header sorts them, over the whole table. `Q` opens a page for a read-only query: `Ctrl+s` runs one statement and shows its rows in the same grid. The page follows the database while another program writes it. fmc finds the file by its content, never changes it, and leaves no file beside it.
@@ -393,7 +397,8 @@ These differ from Scouter v0.3.4, which a Scouter user will notice. `docs/parity
 - The changes screen opens on one file's diff. `a` stacks all files.
 - `?` shows the key list in the reader, not as a card over the panes.
 
-[Unreleased]: https://github.com/riipandi/fmc/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/riipandi/fmc/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/riipandi/fmc/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/riipandi/fmc/compare/v0.19.1...v0.20.0
 [0.19.1]: https://github.com/riipandi/fmc/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/riipandi/fmc/compare/v0.18.0...v0.19.0
