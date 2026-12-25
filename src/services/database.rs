@@ -591,8 +591,13 @@ impl Database {
             let at = columns.iter().position(|name| *name == sort.column).ok_or("The sorted column is gone.")?;
             sort.column.clone_from(&names[at]);
         }
-        let held = rules::held_sql("q", &names, &query, true);
-        let mut statement = self.prepare_read(&format!("WITH \"q\"({listed}) AS (\n{inner}\n) {held}"))?;
+        // A table the statement reads would be hidden by a wrapper of its name, so the name is one the text does not hold.
+        let mut wrapper = String::from("q");
+        while inner.to_ascii_lowercase().contains(&wrapper) {
+            wrapper.push('q');
+        }
+        let held = rules::held_sql(&wrapper, &names, &query, true);
+        let mut statement = self.prepare_read(&format!("WITH \"{wrapper}\"({listed}) AS (\n{inner}\n) {held}"))?;
         let found = statement.query(params_from_iter(held_params(&query))).map_err(refusal)?;
         let (rows, more) = hold(found, |row| cells(row, count, 0, rules::VALUE_BYTES))?;
         Ok((Block { columns, rowids: Vec::new(), rows }, more))

@@ -193,3 +193,16 @@ fn a_row_without_a_key_is_read_by_the_same_query_and_refused_once_it_changed() {
         assert!(read.map(|_| ()).is_err_and(|reason| reason.contains("changed or moved")), "{place}");
     }
 }
+
+#[test]
+fn a_query_of_a_table_named_as_the_wrapper_is_filtered_and_sorted() {
+    let (_folder, path) = folder();
+    create(&path, "CREATE TABLE q(name); CREATE TABLE QQ(name); INSERT INTO q VALUES ('Nox'),('Accio');");
+    let sort = |column: &str| Some(Sorted { column: column.into(), desc: false });
+    for sql in ["SELECT * FROM q", "SELECT q.name FROM q LEFT JOIN QQ ON QQ.name = q.name"] {
+        let filtered = asked(&path, sql, &Query { filter: "Nox".into(), sort: None });
+        assert_eq!(filtered.map(|(block, _)| block.rows.len()), Ok(1), "{sql}");
+        let sorted = asked(&path, sql, &Query { filter: String::new(), sort: sort("name") });
+        assert_eq!(sorted.map(|(block, _)| block.rows.len()), Ok(2), "{sql}");
+    }
+}

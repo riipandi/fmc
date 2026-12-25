@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - fmc shows the repository of the folder it opened, even when it starts from a git hook or a shell that sets `GIT_DIR`.
 - A rename that changes only the case of letters, such as `hedwig.txt` to `Hedwig.txt`, works on macOS.
 - `Alt+r` renames a folder and entries inside it together, and refuses a name that is not UTF-8 or has a control character instead of rewriting it.
+- The rows of a query that reads a table named `q` can be filtered and sorted.
 
 ### Security
 
