@@ -322,7 +322,7 @@ pub fn row_json(columns: &[String], cells: &[Cell]) -> Result<(String, bool), St
     Ok((format!("{{{}}}", fields.join(",")), blobs))
 }
 
-/// Each column's width in cells, from its name and the rows of the first block, 4 to 40. Since v0.21.0.
+/// Each column's width in cells, from its name and `rows`, 4 to 40. Since v0.21.0.
 pub fn widths(columns: &[String], rows: &[Vec<Cell>], measure: &dyn Fn(&str) -> usize) -> Vec<usize> {
     columns
         .iter()
@@ -440,9 +440,9 @@ impl Cache {
         self.bytes
     }
 
-    /// The rows of the block that came first, of those still held. Since v0.21.0.
-    pub fn first(&self) -> &[Vec<Cell>] {
-        self.order.front().and_then(|block| self.blocks.get(block)).map_or(&[], |(block, _)| &block.rows)
+    /// The rows of block `block`, when it is held. Since v0.21.0.
+    pub fn block(&self, block: u64) -> Option<&[Vec<Cell>]> {
+        self.blocks.get(&block).map(|(block, _)| block.rows.as_slice())
     }
 
     /// The row at position `row`, from 0, when its block is held. Since v0.21.0.

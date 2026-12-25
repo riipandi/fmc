@@ -2,6 +2,7 @@
 //! At most one read is in flight; when it ends, the next one is for the place that shows then, so a held key or a
 //! dragged bar never queues a read a step. Since v0.21.0.
 
+use std::collections::BTreeSet;
 use std::time::Instant;
 
 use fmc::keys::Action;
@@ -50,6 +51,10 @@ pub struct Grid {
     rows: Rows,
     pub columns: Vec<String>,
     widths: Vec<usize>,
+    /// The blocks whose values the widths cover.
+    measured: BTreeSet<u64>,
+    /// The table's last row, until its rowid has sized the column that holds it.
+    pub last: Option<Block>,
     /// The table's row count, once it is known.
     pub total: Option<u64>,
     /// The row and the column under the cursor, from 0.
@@ -83,6 +88,8 @@ impl Grid {
             rows: if keyed { Rows::Keyed(Cache::default()) } else { Rows::Held(None) },
             columns: Vec::new(),
             widths: Vec::new(),
+            measured: BTreeSet::new(),
+            last: None,
             total,
             cursor: place.0,
             column: place.1,
@@ -104,7 +111,10 @@ impl Grid {
         let row = self.row.take().map(|row| RowPage { field: row.field, follow: true, ..RowPage::default() });
         let place = (self.cursor, self.column);
         let top = self.top;
-        *self = Grid { row, top, ..Grid::new(std::mem::take(&mut self.table), self.keyed, id, None, place) };
+        // The widths stay: the table is still open, and a column that narrowed would move the grid.
+        let (columns, widths) = (std::mem::take(&mut self.columns), std::mem::take(&mut self.widths));
+        let grid = Grid::new(std::mem::take(&mut self.table), self.keyed, id, None, place);
+        *self = Grid { row, top, columns, widths, ..grid };
     }
 
     /// Since v0.21.0.
@@ -479,15 +489,7 @@ impl Grid {
             self.top = self.top.min(self.cursor).max((self.cursor + 1).saturating_sub(visible));
         }
         self.scroll_to(self.top);
-        // The widths are those of the first rows read, and hold while the grid scrolls.
-        if self.widths.len() != self.columns.len() {
-            let sample = match &self.rows {
-                Rows::Keyed(cache) => cache.first(),
-                Rows::Held(held) => held.as_ref().map_or(&[][..], |(block, _)| &block.rows),
-            };
-            let sample = &sample[..sample.len().min(BLOCK_ROWS)];
-            self.widths = widths(&self.columns, sample, measure);
-        }
+        self.fit_widths(measure);
         let number = self.number_width();
         self.left = view::scroll_left(&self.widths, self.left, self.column, number, width);
         // Before the first answer a table's rows are not known: one line of dots stands for them.
@@ -518,6 +520,40 @@ impl Grid {
         let lines = view::grid(&page, p, measure);
         let total = self.end().unwrap_or_else(|| past.max(self.cursor + 1).min(end));
         (lines, total + view::GRID_CHROME as u64, self.top)
+    }
+
+    /// Widens each column for the values of the blocks on screen, and the rowid's for the last row. A width never
+    /// narrows while the table is open, so the grid does not move back and forth as it scrolls.
+    fn fit_widths(&mut self, measure: Measure<'_>) {
+        if self.widths.len() != self.columns.len() {
+            self.widths = widths(&self.columns, &[], measure);
+            self.measured.clear();
+        }
+        let grow = |held: &mut [usize], found: Vec<usize>| {
+            held.iter_mut().zip(found).for_each(|(wide, found)| *wide = (*wide).max(found));
+        };
+        for number in self.shown_blocks() {
+            if self.measured.contains(&number) {
+                continue;
+            }
+            let rows = match &self.rows {
+                Rows::Keyed(cache) => cache.block(number),
+                Rows::Held(held) => {
+                    held.as_ref().and_then(|(block, _)| block.rows.chunks(BLOCK_ROWS).nth(number as usize))
+                }
+            };
+            let Some(rows) = rows else { continue };
+            grow(&mut self.widths, widths(&self.columns, rows, measure));
+            self.measured.insert(number);
+        }
+        if self.columns.is_empty() {
+            return;
+        }
+        let Some(last) = self.last.take().filter(|last| last.columns == self.columns) else { return };
+        let (Some(&rowid), Some(cells)) = (last.rowids.first(), last.rows.first()) else { return };
+        // Only the values that are the rowid: a `NULL` is no wider than the narrowest column.
+        let held = cells.iter().map(|cell| if *cell == Cell::Integer(rowid) { cell.clone() } else { Cell::Null });
+        grow(&mut self.widths, widths(&self.columns, &[held.collect()], measure));
     }
 
     fn draw_row(

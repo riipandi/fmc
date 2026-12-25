@@ -266,6 +266,7 @@ The SQLite viewer: the crate, the open rule, the guards, and how rows are read.
 - Decision: a read-only connection is guarded by an authorizer
 - Decision: each database job opens its own short connection
 - Decision: rows are read in blocks of 256, by rowid
+- Decision: a grid column widens for a longer value and never narrows
 - Decision: a source that cannot be paged is held, up to 10,000 rows
 - Decision: a value past 1 MiB is shown in part and never copied in part
 - Decision: a database is found by its first bytes, not by its name

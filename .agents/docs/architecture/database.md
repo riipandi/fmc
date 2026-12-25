@@ -91,6 +91,22 @@ Alternatives considered:
 
 - `LIMIT … OFFSET` for each page — rejected: slower with depth, and rows shift when the table changes.
 
+## Decision: a grid column widens for a longer value and never narrows
+
+Context: widths taken from the first block alone cut a later value, and a cut number reads as another number.
+
+Decision: each block that comes on screen widens its columns for its values, up to 40 cells, and a width never narrows while the table is open, `r` included. The count job also reads the last row, so the column that holds the rowid is sized before a jump to the end.
+
+Consequences:
+
+- (positive) A number on screen is whole, and the grid does not move back and forth as it scrolls.
+- (negative) A column moves the ones after it when a longer value first shows.
+
+Alternatives considered:
+
+- Widths from the first block — rejected: row 5,000,000 showed its rowid cut.
+- Widths from every row — rejected: it reads the whole table.
+
 ## Decision: a source that cannot be paged is held, up to 10,000 rows
 
 Context: a view, a virtual table, a `WITHOUT ROWID` table, and a table whose columns hide every rowid name have no key to page by, and a view can be any query.

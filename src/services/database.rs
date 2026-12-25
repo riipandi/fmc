@@ -52,10 +52,11 @@ pub enum Answer {
         read: PageRead,
         result: Result<(Block, bool), String>,
     },
-    /// The row count of the table of page `page`.
+    /// The row count of the table of page `page`, and its last row.
     Total {
         page: u64,
         rows: Option<u64>,
+        last: Option<Block>,
     },
     /// The text a copy takes with its notice, or why there is none.
     Copy(Result<(String, String), String>),

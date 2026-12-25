@@ -376,6 +376,35 @@ fn a_column_dropped_under_a_grid_is_not_shown_under_another_name() {
 }
 
 #[test]
+fn a_column_widens_for_a_longer_value_and_never_narrows() {
+    let more = "CREATE TABLE owls(id INTEGER PRIMARY KEY, name TEXT, house TEXT);
+        WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<600)
+        INSERT INTO owls SELECT CASE i WHEN 600 THEN 123456789 ELSE i END,
+          CASE i WHEN 600 THEN 'Hedwig of Privet Drive' ELSE 'Errol' END, 'Weasley' FROM n;";
+    let b = opened(100, more, 2);
+    b.await_screen("row 1 of 600");
+    // Where the headers of the second and third columns start.
+    let headers = || {
+        let screen = b.screen();
+        let line = screen.lines().find(|line| line.contains("name") && line.contains("house")).unwrap();
+        (line.find("name").unwrap(), line.find("house").unwrap())
+    };
+    let first = headers();
+    b.press(&["shift+g"]);
+    b.await_screen("Hedwig of Privet Drive");
+    b.await_screen("123456789");
+    let at_end = headers();
+    assert_eq!(at_end.0, first.0, "the rowid was sized from the last row before the jump");
+    assert!(at_end.1 > first.1, "the longer name widens its column");
+    b.press(&["g"]);
+    b.await_screen("row 1 of 600");
+    assert_eq!(headers(), at_end, "a width never narrows");
+    b.press(&["r"]);
+    b.await_screen("row 1 of 600");
+    assert_eq!(headers(), at_end, "nor across a reload");
+}
+
+#[test]
 fn a_held_key_keeps_one_read_in_flight() {
     use fmc::keys::Action;
     let mut grid = grid::Grid::new("books".into(), true, 1, None, (0, 0));

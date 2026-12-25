@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use fmc::keys::{Action, Focus};
 use fmc::reader::binary::format_size;
-use fmc::reader::database::{HELD_ROWS, Kind, OpenMode, Schema, Table};
+use fmc::reader::database::{At, HELD_ROWS, Kind, OpenMode, Schema, Table};
 use fmc::reader::motion::{HALF_PAGE, PAGE};
 use fmc::text::{display_label, grouped};
 use fmc::theme::Palette;
@@ -222,8 +222,11 @@ impl Database {
         let Some(grid) = self.grid.as_ref().filter(|grid| grid.keyed()) else { return };
         let (page, table, stop) = (grid.id, grid.table.clone(), grid.stop.0.clone());
         self.ask(proxy, move |path| {
-            let rows = database::run(path, &stop, |database| database.count(&table)).map(|(rows, _)| rows).ok();
-            Answer::Total { page, rows }
+            let found = database::run(path, &stop, |database| {
+                Ok((database.count(&table)?, database.block(&table, At::Before(None), 1)?))
+            });
+            let (rows, last) = found.ok().map(|((rows, last), _)| (rows, last)).unzip();
+            Answer::Total { page, rows, last }
         });
     }
 
@@ -392,8 +395,9 @@ pub fn answer(m: &mut Model, path: &Path, generation: u64, answer: &Answer) {
                 }
             }
         }
-        Answer::Total { page, rows } => {
+        Answer::Total { page, rows, last } => {
             if let Some(grid) = shown.grid.as_mut().filter(|grid| grid.id == *page) {
+                grid.last.clone_from(last);
                 grid.counted(*rows);
                 let counted = shown.tables.iter_mut().find(|(table, _)| table.name == grid.table);
                 if let (Some((_, count)), Some(rows)) = (counted, *rows) {
