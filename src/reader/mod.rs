@@ -5,6 +5,7 @@ pub mod alerts;
 pub mod associations;
 pub mod badges;
 pub mod binary;
+pub mod database;
 pub mod document;
 pub mod frontmatter;
 pub mod glob;

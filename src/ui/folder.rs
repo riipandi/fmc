@@ -55,7 +55,7 @@ pub struct Piece {
 }
 
 impl Piece {
-    fn new(at: usize, text: impl Into<String>, fg: Hex) -> Self {
+    pub(super) fn new(at: usize, text: impl Into<String>, fg: Hex) -> Self {
         Self { at, text: text.into(), fg, bold: false, bg: None, underline: false }
     }
 }
@@ -339,12 +339,13 @@ impl Component for Grid {
     }
 }
 
-/// The folder table's widget. It is hidden while no folder shows, and takes the reader's pane while one does. Since v0.16.0.
-pub struct FolderView {
+/// A grid of pieces as a widget, which the folder table and the database view draw on. It is hidden while its view does
+/// not show, and takes the reader's pane while it does. Since v0.16.0.
+pub struct GridView {
     root: Custom<Grid>,
 }
 
-impl FolderView {
+impl GridView {
     pub fn new(app: &App) -> Self {
         let root = Custom::new(app, Grid::default()).grow(1.0).min_width(0).min_height(0).visible(false);
         Self { root }

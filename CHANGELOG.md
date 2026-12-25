@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A SQLite database opens in the reader as a list of its tables and views with their row counts. `Enter` browses a table's rows in a grid that stays quick on millions of them, `Enter` again shows one row on its own page, `y` and `Y` copy a value or the row as JSON, and `m` shows the schema. `f` filters the tables by name or a table's rows by any value, and `,s` `,S` or a click on a header sorts them, over the whole table. `Q` opens a page for a read-only query: `Ctrl+s` runs one statement and shows its rows in the same grid. The page follows the database while another program writes it. fmc finds the file by its content, never changes it, and leaves no file beside it.
+
+### Fixed
+
+- `keymap.json` can bind keys in the folder table's context, `table`; it rejected the name before.
+- A tap on a footer hint whose key is a capital letter, such as `V` in the folder table, did nothing.
+
 ### Changed
 
 - The UI engine is OpenTUI 0.9.19. In a Markdown quote, code, tables, and list markers take the quote's text colour, and a wrapped line keeps its closing punctuation with the word before it.

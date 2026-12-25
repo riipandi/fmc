@@ -53,10 +53,13 @@ pub fn fit_start(text: &str, columns: usize, measure: Measure<'_>) -> String {
     if columns == 0 {
         return String::new();
     }
-    if measure(text) <= columns {
+    // A cell holds a few characters at most, so only so many are measured: a name or a value can be a megabyte, and each
+    // step below measures what is left.
+    let start = text.char_indices().nth(columns.saturating_mul(4)).map_or(text, |(at, _)| &text[..at]);
+    if start.len() == text.len() && measure(text) <= columns {
         return text.to_string();
     }
-    let mut head = text;
+    let mut head = start;
     while !head.is_empty() && measure(head) > columns - 1 {
         head = &head[..head.len() - head.chars().last().map_or(0, char::len_utf8)];
     }

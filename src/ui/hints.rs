@@ -115,6 +115,8 @@ pub struct Shown {
     pub open: bool,
     /// The folder table has focus: its keys replace the reader's. Since v0.18.0.
     pub table: bool,
+    /// The page of the database the focused reader shows. Since v0.21.0.
+    pub database: Option<DatabasePage>,
     /// The sidebar is hidden: `Tab` cannot reach it, and `Ctrl+/` shows it.
     pub sidebar_hidden: bool,
 }
@@ -134,12 +136,138 @@ fn pan(keymap: &Keymap, ctx: &[Context], wrap: bool) -> Option<Hint> {
     (!wrap).then(|| bound(keymap, ctx, "h l", "pan", &[Action::Pan(-4), Action::Pan(4)]))
 }
 
+/// A page of a database, which names its keys. Since v0.21.0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DatabasePage {
+    Tables,
+    Grid,
+    Row,
+    /// The schema of a table; `rows` when the table's page is under it, which `m` returns to.
+    Schema {
+        rows: bool,
+    },
+    /// The SQL page while its editor takes the keys; `result` when there is one to go to.
+    Editor {
+        result: bool,
+    },
+    /// The SQL page with the keys and no result: before a run, while one runs, or after one failed.
+    NoResult,
+    /// The SQL page's result, and with `row` the page of one of its rows.
+    Results {
+        row: bool,
+    },
+}
+
+/// The keys of a database's page. At a phone width only the first few fit, so the way in and the way out come early.
+fn database_hints(keymap: &Keymap, ctx: &[Context], page: DatabasePage, shown: Shown) -> Vec<Hint> {
+    let key = |label, name, actions: &[Action]| bound(keymap, ctx, label, name, actions);
+    let back = key("Backspace", "back", &[Action::DatabaseBack]);
+    let schema = key("m", "schema", &[Action::ToggleMarkdown]);
+    let moved = |name| key("j k", name, &[Action::Scroll(1), Action::Scroll(-1)]);
+    let value = [key("y", "copy", &[Action::Copy]), key("Y", "copy row", &[Action::CopyRow])];
+    let sql = key("Q", "SQL", &[Action::OpenQuery]);
+    let edit = key("Q", "edit", &[Action::OpenQuery]);
+    let mut hints = match page {
+        // The editor takes every plain key, so only these act.
+        DatabasePage::Editor { result } => {
+            return vec![
+                fixed("Ctrl+s", "run"),
+                fixed("Esc", if result { "results" } else { "done" }),
+                switch_hint(keymap, shown),
+                key("Ctrl+q", "quit", &[Action::Quit]),
+            ];
+        }
+        DatabasePage::NoResult => vec![edit, key("r", "run", &[Action::Reload]), back],
+        DatabasePage::Results { row: false } => {
+            let [copy, row] = value;
+            vec![
+                moved("move"),
+                key("Enter", "row", &[Action::Toggle]),
+                back,
+                edit,
+                key("r", "run again", &[Action::Reload]),
+                key("h l", "column", &[Action::Column(-1), Action::Column(1)]),
+                key("f", "filter", &[Action::FilterTable]),
+                copy,
+                row,
+            ]
+        }
+        DatabasePage::Results { row: true } => {
+            let [copy, row] = value;
+            vec![
+                moved("field"),
+                key("[", "previous", &[Action::Jump(-1)]),
+                key("]", "next", &[Action::Jump(1)]),
+                back,
+                edit,
+                copy,
+                row,
+                key("r", "run again", &[Action::Reload]),
+            ]
+        }
+        DatabasePage::Tables => vec![
+            moved("move"),
+            key("Enter", "rows", &[Action::Toggle]),
+            schema,
+            back,
+            key("f", "filter", &[Action::FilterTable]),
+            sql,
+        ],
+        DatabasePage::Grid => {
+            let [copy, row] = value;
+            vec![
+                moved("move"),
+                key("Enter", "row", &[Action::Toggle]),
+                back,
+                key("h l", "column", &[Action::Column(-1), Action::Column(1)]),
+                key("f", "filter", &[Action::FilterTable]),
+                sql,
+                copy,
+                row,
+                schema,
+            ]
+        }
+        DatabasePage::Row => {
+            let [copy, row] = value;
+            vec![
+                moved("field"),
+                key("[", "previous", &[Action::Jump(-1)]),
+                key("]", "next", &[Action::Jump(1)]),
+                back,
+                copy,
+                row,
+                schema,
+                sql,
+            ]
+        }
+        DatabasePage::Schema { rows } => {
+            let under = if rows { "rows" } else { "tables" };
+            vec![moved("scroll"), back, key("m", under, &[Action::ToggleMarkdown]), sql]
+        }
+    };
+    hints.push(switch_hint(keymap, shown));
+    if !matches!(page, DatabasePage::Results { .. } | DatabasePage::NoResult) {
+        hints.push(key("r", "reload", &[Action::Reload]));
+    }
+    if matches!(page, DatabasePage::Tables | DatabasePage::Schema { .. }) {
+        hints.push(key("y", "copy", &[Action::Copy]));
+    }
+    hints.extend([
+        key("q", "close", &[Action::Close]),
+        key("?", "help", &[Action::Help]),
+        key("Ctrl+q", "quit", &[Action::Quit]),
+    ]);
+    hints
+}
+
 /// The contexts whose keys a screen's hints read: the screen's own, and `everywhere` is always read.
 fn contexts(mode: Mode, pane: Pane, shown: Shown) -> &'static [Context] {
     if mode == Mode::Settings {
         &[]
     } else if shown.table && mode == Mode::Browse && pane != Pane::Files {
         &[Context::Table]
+    } else if shown.database.is_some() && mode == Mode::Browse && pane != Pane::Files {
+        &[Context::Database, Context::Reader]
     } else if mode == Mode::Diff {
         match pane {
             Pane::Files => &[Context::ChangesList, Context::Changes],
@@ -173,6 +301,12 @@ pub fn hints_for(keymap: &Keymap, mode: Mode, pane: Pane, wrap: bool, all_files:
             bound(keymap, ctx, "?", "help", &[Action::Help]),
             bound(keymap, ctx, "Ctrl+q", "quit", &[Action::Quit]),
         ];
+    }
+    if let Some(page) = shown.database
+        && mode == Mode::Browse
+        && pane != Pane::Files
+    {
+        return database_hints(keymap, ctx, page, shown);
     }
     if mode == Mode::Diff {
         let other = bound(keymap, ctx, "a", if all_files { "one file" } else { "all files" }, &[Action::ToggleScope]);

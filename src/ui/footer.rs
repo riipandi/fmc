@@ -16,8 +16,8 @@ use opentui::prelude::*;
 use super::bars;
 use super::find::PromptLine;
 use super::hints::{
-    HINT_GAP, Hint, Mode, Pane, Prompt, Shown, bound, fit_hints, hint_segments, hints_for, phone_rank, pill_label,
-    prompt_hints, prompt_label, row_text,
+    DatabasePage, HINT_GAP, Hint, Mode, Pane, Prompt, Shown, bound, fit_hints, hint_segments, hints_for, phone_rank,
+    pill_label, prompt_hints, prompt_label, row_text,
 };
 use super::styled::{Measure, Seg, content, fit_end, fit_start, width};
 
@@ -84,6 +84,8 @@ pub struct FooterState {
     pub sidebar_hidden: bool,
     /// The folder table has focus, so the footer's keys are the table's. Since v0.18.0.
     pub table: bool,
+    /// The page of the database the focused reader shows. Since v0.21.0.
+    pub database: Option<DatabasePage>,
     /// A text selection exists: below 80 columns the hints lead with `Copy`, which does what `y` does.
     pub selection: bool,
     /// The page on screen, which names the compact bottom bar's segments (`ui/bars.rs`).
@@ -116,6 +118,7 @@ impl Default for FooterState {
             pending: None,
             sidebar_hidden: false,
             table: false,
+            database: None,
             selection: false,
             page: Page::Files,
             editing: None,
@@ -226,6 +229,22 @@ impl FooterState {
         }
         let all_files = self.diff.as_ref().is_none_or(|d| d.all_files);
         let mut segments = bars::page_segments(self.page, self.mode == Mode::Diff, all_files, self.selection);
+        // A database has nothing to search: its page offers the schema, and the way back from it.
+        if let (Page::Reader, Some(page), false) = (self.page, self.database, self.selection) {
+            let (label, key) = match page {
+                DatabasePage::Schema { rows: true } => ("Rows", "m"),
+                DatabasePage::Schema { rows: false } => ("Tables", "m"),
+                DatabasePage::Results { .. } | DatabasePage::NoResult => ("Edit", "Q"),
+                _ => ("Schema", "m"),
+            };
+            segments[1] = bars::Segment { label: label.into(), key };
+            // The editor takes a plain key as text, so its bar has only keys that are not.
+            if matches!(page, DatabasePage::Editor { .. }) {
+                segments = [("Done", "Esc"), ("Run", "Ctrl+s")]
+                    .map(|(label, key)| bars::Segment { label: label.into(), key })
+                    .into();
+            }
+        }
         // Its key is empty, so a tap on the count does nothing: `S` clears the marks from the keyboard.
         if self.marked > 0 && self.page == Page::Files {
             segments.insert(0, bars::Segment { label: format!("{} marked", self.marked), key: "" });
@@ -374,7 +393,7 @@ impl FooterState {
             Some(prompt) => prompt_hints(prompt),
             None => {
                 let all_files = self.diff.as_ref().is_none_or(|d| d.all_files);
-                let open = self.document.is_some();
+                let open = self.document.is_some() || self.database.is_some();
                 let sidebar_hidden = self.sidebar_hidden;
                 let table = self.table;
                 let shown = match &self.document {
@@ -387,7 +406,7 @@ impl FooterState {
                     Some(DocumentInfo::Hex { .. }) => {
                         Shown { hex: true, open, sidebar_hidden, table, ..Shown::default() }
                     }
-                    _ => Shown { open, sidebar_hidden, table, ..Shown::default() },
+                    _ => Shown { open, sidebar_hidden, table, database: self.database, ..Shown::default() },
                 };
                 hints_for(keymap, self.mode, self.pane, self.wrap, all_files, shown)
             }

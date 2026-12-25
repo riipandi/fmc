@@ -34,6 +34,8 @@ pub struct State {
     pub typing: bool,
     /// The folder table has focus: the reader pane shows a folder, or is about to while it lists. Since v0.18.0.
     pub table: bool,
+    /// The reader has focus and shows a database. Since v0.21.0.
+    pub database: bool,
 }
 
 /// The parser's answer for one key.
@@ -187,5 +189,6 @@ fn active(context: Context, state: State) -> bool {
         Context::ChangesList => !browse && !reader,
         Context::ChangesReader => !browse && reader,
         Context::Table => browse && state.table,
+        Context::Database => browse && state.database,
     }
 }

@@ -101,7 +101,7 @@ fn relative_text(m: &Model, folder: &Path) -> String {
 
 /// Copies `text` through the terminal's clipboard, and says so in the footer. Since v0.19.0.
 fn copy(app: &App, m: &mut Model, text: &str) {
-    m.message = Some(if app.copy_to_clipboard(text) {
+    m.message = Some(if m.copy_text(app, text) {
         Message { text: "Copied path.".into(), error: false }
     } else {
         Message { text: super::scroll::COPY_FAILED.into(), error: true }

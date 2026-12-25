@@ -60,6 +60,12 @@ pub(super) struct Model {
     /// screen, or the file named on the command line. The next file shown takes it and opens with the reader focused,
     /// since the user chose to read that one; a failed open clears it.
     pub(super) focus_reader_on_open: bool,
+    /// Where the cursor was in each database shown this session.
+    pub(super) database_places: HashMap<PathBuf, super::database::Places>,
+    /// A database's copy waiting for the clipboard: the text with its notice, or why there is none.
+    pub(super) database_copy: Option<Result<(String, String), String>>,
+    /// Which copy was asked for last. A database's answer to an earlier one is dropped.
+    pub(super) copies: u64,
     pub(super) notice: Option<String>,
     /// Where the pointer rests over the sidebar's list or the folder table: a motion sets it, a leave and a key clear it.
     /// Since v0.19.1.
@@ -191,6 +197,12 @@ pub(super) struct Model {
 }
 
 impl Model {
+    /// Puts `text` on the clipboard through the terminal, as the newest copy. `false` when the terminal refused it.
+    pub(super) fn copy_text(&mut self, app: &App, text: &str) -> bool {
+        self.copies += 1;
+        app.copy_to_clipboard(text)
+    }
+
     /// The mode in use: the one `theme_mode` forces, or the terminal's.
     pub(super) fn effective(&self) -> Mode {
         match self.choice {
@@ -242,6 +254,7 @@ impl Model {
             reader_ready: self.shown.has_document(),
             previewing: self.shown.previewing(),
             table: self.table_focus(),
+            database: self.focus == Focus::Reader && self.shown.database().is_some(),
             // Ctrl+o and Alt+i are left to a prompt: the finder and the search take text.
             typing: self.finder.is_some()
                 || self.search.as_ref().is_some_and(|search| search.editing)
@@ -278,6 +291,9 @@ pub(super) fn new_model(app: &App, root: PathBuf, pending: Option<Pending>) -> M
         find_session: 0,
         loading: false,
         focus_reader_on_open: false,
+        database_places: HashMap::new(),
+        database_copy: None,
+        copies: 0,
         notice: None,
         hover: None,
         message: None,

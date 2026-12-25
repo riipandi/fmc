@@ -24,6 +24,9 @@ pub enum Context {
     /// The folder table (Browse screen, reader focus, a folder selected or shown). Its rows come before the reader's,
     /// which still apply to the table's keys they do not bind. Since v0.18.0.
     Table,
+    /// A database in the reader (Browse screen, reader focus). Its rows come before the reader's, which still apply to
+    /// the keys they do not bind. Since v0.21.0.
+    Database,
 }
 
 impl Context {
@@ -36,12 +39,14 @@ impl Context {
             Context::ChangesList => "changes_list",
             Context::ChangesReader => "changes_reader",
             Context::Table => "table",
+            Context::Database => "database",
         }
     }
 
     pub fn from_name(name: &str) -> Option<Context> {
         use Context::*;
-        [Everywhere, Browse, Reader, Changes, ChangesList, ChangesReader].into_iter().find(|c| c.name() == name)
+        let all = [Everywhere, Browse, Reader, Changes, ChangesList, ChangesReader, Table, Database];
+        all.into_iter().find(|c| c.name() == name)
     }
 }
 
@@ -249,6 +254,16 @@ pub const ACTION_NAMES: &[(&str, Action)] = &[
     ("invert_marks", InvertMarks),
     ("visual_unset", VisualUnset),
     ("filter_table", FilterTable),
+    ("database_back", DatabaseBack),
+    ("sort_column", SortColumn(false)),
+    ("sort_column_desc", SortColumn(true)),
+    ("sort_none", SortNone),
+    ("open_query", OpenQuery),
+    ("column_previous", Column(-1)),
+    ("column_next", Column(1)),
+    ("column_previous_five", Column(-5)),
+    ("column_next_five", Column(5)),
+    ("copy_row", CopyRow),
     ("copy_name", CopyName),
     ("bulk_rename", BulkRename),
     ("bulk_create", BulkCreate),
@@ -459,6 +474,29 @@ pub const DEFAULTS: &[(Context, &str, Option<bool>, Action)] = &[
     // The reader of a file: its scroll keys, then the keys only a file the browser shows takes.
     (Context::Reader, "ctrl-d", ANY, HalfPage(1)),
     (Context::Reader, "ctrl-u", ANY, HalfPage(-1)),
+    // A database: `J` and `K` move five rows, as in the folder table.
+    (Context::Database, "shift-down", ANY, Scroll(5)),
+    (Context::Database, "shift-up", ANY, Scroll(-5)),
+    (Context::Database, "J", ANY, Scroll(5)),
+    (Context::Database, "K", ANY, Scroll(-5)),
+    (Context::Database, "backspace", ANY, DatabaseBack),
+    (Context::Database, "-", ANY, DatabaseBack),
+    (Context::Database, "r", ANY, Reload),
+    (Context::Database, "enter", ANY, Toggle),
+    (Context::Database, "space", ANY, ContextMenu),
+    (Context::Database, "H", ANY, Column(-5)),
+    (Context::Database, "h", ANY, Column(-1)),
+    (Context::Database, "left", ANY, Column(-1)),
+    (Context::Database, "L", ANY, Column(5)),
+    (Context::Database, "l", ANY, Column(1)),
+    (Context::Database, "right", ANY, Column(1)),
+    (Context::Database, "Y", ANY, CopyRow),
+    (Context::Database, "f", ANY, FilterTable),
+    (Context::Database, "/", ANY, FilterTable),
+    (Context::Database, ", s", ANY, SortColumn(false)),
+    (Context::Database, ", S", ANY, SortColumn(true)),
+    (Context::Database, ", n", ANY, SortNone),
+    (Context::Database, "Q", ANY, OpenQuery),
     (Context::Reader, "ctrl-f", NO_PROMPT, Page(1)),
     (Context::Reader, "ctrl-b", NO_PROMPT, Page(-1)),
     (Context::Reader, "H", ANY, Pan(-4)),

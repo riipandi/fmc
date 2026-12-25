@@ -6,11 +6,19 @@ use fmc::line_edit::edit_of;
 
 use super::*;
 
+/// Wires the keys, and a terminal's paste, which only the SQL page's editor takes.
 pub fn wire(app: &App, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) {
-    let (model, ui) = (model.clone(), ui.clone());
+    let (keyed, painted) = (model.clone(), ui.clone());
     app.on_key_capture(move |cx, event| {
         let Some(named) = keys::name(event) else { return };
-        press_key(cx, &model, &ui, &named);
+        press_key(cx, &keyed, &painted, &named);
+    });
+    let (model, ui) = (model.clone(), ui.clone());
+    app.on_paste(move |cx, text| {
+        if database::paste(&mut model.borrow_mut(), text) {
+            cx.stop_propagation();
+            paint(cx.app(), &mut model.borrow_mut(), &mut ui.borrow_mut());
+        }
     });
 }
 
@@ -18,6 +26,14 @@ pub fn wire(app: &App, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) {
 /// come first, so Ctrl+Left edits the query and does not resize the sidebar.
 fn prompt_takes(key: fmc::keys::Key<'_>) -> bool {
     key.plain() || edit_of(key).is_some()
+}
+
+/// Copies a row's name and says so in the footer.
+fn copy_name(cx: &mut Cx<'_>, m: &mut Model, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>, name: &str) {
+    let ok = m.copy_text(cx.app(), name);
+    let text = if ok { fmc::text::copied_summary(name) } else { scroll::COPY_FAILED.into() };
+    m.message = Some(Message { text, error: !ok });
+    clear_message_later(cx.app(), m, model, ui);
 }
 
 /// One key press, from the keyboard or from a tap on a footer hint (`app/mouse.rs`). A tap sends the hint's own
@@ -78,6 +94,22 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
         repaint_after_layout(cx.app(), model, ui);
         return;
     }
+    // While a database's filter line is open, its plain keys and field edits edit the filter before any command.
+    if database::filtering(&m) && prompt_takes(named.key()) {
+        cx.stop_propagation();
+        database::filter_key(&mut m, named.key());
+        paint(cx.app(), &mut m, &mut ui.borrow_mut());
+        repaint_after_layout(cx.app(), model, ui);
+        return;
+    }
+    // The SQL page takes `Ctrl+s`, and in its editor every plain key.
+    if database::sql_takes(&m, named.key()) {
+        cx.stop_propagation();
+        database::sql_key(&mut m, named.key());
+        paint(cx.app(), &mut m, &mut ui.borrow_mut());
+        repaint_after_layout(cx.app(), model, ui);
+        return;
+    }
     let Step::Done(action) = m.parser.feed(named.key(), state) else {
         paint(cx.app(), &mut m, &mut ui.borrow_mut());
         return;
@@ -100,7 +132,17 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
         }
     }
     let table = m.table_focus();
+    let in_database = m.focus == Focus::Reader && m.shown.database().is_some() && !body;
+    // A database takes its own keys first. With text selected, `y` copies the text and `Esc` drops the selection.
+    let taken = in_database
+        && (!matches!(action, Action::Copy | Action::Escape) || cx.app().selected_text().is_none())
+        && database::press(&mut m, action);
     match action {
+        _ if taken => {
+            if database::deliver(cx.app(), &mut m) {
+                clear_message_later(cx.app(), &mut m, model, ui);
+            }
+        }
         Action::Quit => return cx.quit(),
         Action::Help => reader::toggle_keys(&mut m, &ui.borrow()),
         Action::OpenSettings => settings::open(&mut m),
@@ -187,10 +229,7 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
         Action::BulkCreate if (m.focus == Focus::List || table) && m.changes.is_none() => bulk::open_create(&mut m),
         Action::CopyName => {
             if let Some(name) = folder::name_text(&m) {
-                let ok = cx.app().copy_to_clipboard(&name);
-                let text = if ok { fmc::text::copied_summary(&name) } else { scroll::COPY_FAILED.into() };
-                m.message = Some(Message { text, error: !ok });
-                clear_message_later(cx.app(), &mut m, model, ui);
+                copy_name(cx, &mut m, model, ui, &name);
             }
         }
         Action::JumpBack | Action::JumpForward if m.loading => {

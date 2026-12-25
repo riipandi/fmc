@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use super::poll::{self, Chain, Tick};
-use super::{Model, folder, gutter};
+use super::{Model, database, folder, gutter};
 use crate::services;
 use crate::services::git::GitDirs;
 use crate::ui::footer::Message;
@@ -67,6 +67,13 @@ fn wanted(m: &Model, root: &Path) -> Vec<(PathBuf, bool)> {
     {
         wanted.push((folder.to_path_buf(), false));
     }
+    // A database behind a link has its `-wal` beside the target.
+    if let Some(shown) = database::covered(m) {
+        let folders = [&shown.path, &shown.file].into_iter().filter_map(|file| file.parent());
+        wanted.extend(
+            folders.filter(|folder| !folder.as_os_str().is_empty()).map(|folder| (folder.to_path_buf(), false)),
+        );
+    }
     if let Some(dirs) = git_dirs(m, root) {
         wanted.push((dirs.common.join("refs"), true));
         if dirs.common != dirs.dir {
@@ -103,9 +110,14 @@ fn is_git_change(dirs: &GitDirs, path: &Path) -> bool {
 /// a git change refreshes the marks and the branch; the shown folder's table re-lists; the open document re-reads. A
 /// rescan refreshes all. Since v0.16.0.
 pub fn changed(m: &mut Model, paths: &[PathBuf], rescan: bool) {
+    if m.watch.is_none() {
+        return;
+    }
+    // A shown database stays through the changes screen and a file that is opening, so it does not miss a change.
+    database::changed(m, paths, rescan);
     // The browse poll skips the changes screen and a file that is opening, so events do the same; leaving the screen
     // refreshes the tree.
-    if m.watch.is_none() || m.changes.is_some() || m.loading {
+    if m.changes.is_some() || m.loading {
         return;
     }
     let root = m.browser.tree.root().to_path_buf();

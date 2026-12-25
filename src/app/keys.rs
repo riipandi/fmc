@@ -77,6 +77,7 @@ pub fn hint_presses(key: &str) -> Option<Vec<Named>> {
     Some(match key {
         "Enter" => vec![press("return", "\r", false)],
         "Tab" => vec![press("tab", "\t", false)],
+        "Backspace" => vec![press("backspace", "", false)],
         "Esc" => vec![press("escape", "\x1b", false)],
         "↑ ↓" => vec![press("up", "", false)],
         "j k" => vec![press("j", "j", false)],
@@ -86,7 +87,12 @@ pub fn hint_presses(key: &str) -> Option<Vec<Named>> {
         "Ctrl+d Ctrl+u" => vec![press("d", "d", true)],
         "Ctrl+o Alt+i" => vec![press("o", "o", true)],
         "Ctrl+/" => vec![press("/", "/", true)],
-        single if single.chars().count() == 1 => vec![press(single, single, false)],
+        "Ctrl+s" => vec![press("s", "s", true)],
+        // A capital arrives from a terminal as its lowercase name with Shift.
+        single if single.chars().count() == 1 => {
+            let shift = single.chars().all(char::is_uppercase);
+            vec![Named { shift, ..press(&single.to_lowercase(), single, false) }]
+        }
         _ => return None,
     })
 }

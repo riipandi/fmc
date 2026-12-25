@@ -8,6 +8,7 @@
 //! thumb drawn under it. The crate's slider does the pointer maths; the glyphs stay ours.
 
 use std::cell::RefCell;
+use std::ops::Range;
 
 use fmc::theme::{Hex, Palette};
 use opentui::prelude::*;
@@ -70,16 +71,18 @@ impl ScrollBar {
         self.track.clone()
     }
 
-    /// Draws the thumb for `total` rows of text in a `viewport`-row view scrolled to `top`. The bar
-    /// shows only when `show` and the text is taller than the view.
-    pub fn paint(&self, app: &App, total: usize, viewport: usize, top: usize, show: bool, p: &Palette) {
+    /// Draws the thumb for `total` rows of text scrolled to `top`, in a view that takes the lines `rows` of the pane:
+    /// lines above them do not scroll with it. The bar shows only when `show` and the text is taller than the view.
+    pub fn paint(&self, app: &App, total: usize, rows: Range<usize>, top: usize, show: bool, p: &Palette) {
+        let (above, viewport) = (rows.start, rows.len());
         let height = viewport;
+        self.track.position(Edge::Top, Length::Cells(above as f32));
         self.root.visible(show && total > viewport && height > 0);
         sync(&self.track, total, viewport, top);
         let glyphs = thumb(total, viewport, top, height);
         let mut cells = self.cells.borrow_mut();
         let width = self.gap as u32 + 1;
-        while cells.len() < height {
+        while cells.len() < above + height {
             let cell = Text::new(app, "").height(1).width(width).wrap(WrapMode::None).selectable(false);
             self.root.add(&cell);
             cells.push(cell);
@@ -87,10 +90,11 @@ impl ScrollBar {
         // The gap is blank; its foreground is a fixed white, so no theme color shows in it.
         let gap = Seg::new(" ".repeat(self.gap), Hex::new("#ffffff"));
         for (index, cell) in cells.iter().enumerate() {
-            // Cells past `height` are left from a taller frame; shown, they would squeeze the column (`ui/tree.rs`).
-            cell.visible(index < height);
-            let thumb = glyphs
-                .get(index)
+            // Cells past the bar are left from a taller frame; shown, they would squeeze the column (`ui/tree.rs`).
+            cell.visible(index < above + height);
+            let thumb = index
+                .checked_sub(above)
+                .and_then(|row| glyphs.get(row))
                 .copied()
                 .flatten()
                 .map_or_else(|| Seg::new(" ", Hex::new("#ffffff")), |g| Seg::new(g, p.muted));

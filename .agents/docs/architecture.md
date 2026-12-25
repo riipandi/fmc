@@ -1,6 +1,6 @@
 # Architecture
 
-updated: 2026-12-25T07:05:43+07:00
+updated: 2026-12-25T07:27:22+07:00
 
 The architecture and the reasoning behind it. The layout lives in `shape.md`; the binding rules derived from these decisions live in `rules.md` and `rust.md`. The records keep the why, so a settled decision is not re-litigated.
 
@@ -256,3 +256,24 @@ Finding names and text.
 - Approved deviation: the finder can match fuzzily, from `find_mode` and `Ctrl+F`
 - Decision: the finder searches the whole tree, up to 2 000 000 entries or 30 s
 - Decision: the finder's walk streams its count, and its list waits for the end
+
+### `architecture/database.md`
+
+The SQLite viewer: the crate, the open rule, the guards, and how rows are read.
+
+- Decision: SQLite itself reads a database, through rusqlite with a bundled build
+- Decision: a database is opened from its header and sidecar files, so nothing is written beside it
+- Decision: a read-only connection is guarded by an authorizer
+- Decision: each database job opens its own short connection
+- Decision: a file has one shared descriptor, and a read another program wrote under is not answered
+- Decision: rows are read in blocks of 256, by rowid
+- Decision: a grid column widens for a longer value and never narrows
+- Decision: a filter or a sort lists the rowids, then reads rows by rowid
+- Decision: the grid's filter is a text in any value, kept per table
+- Decision: a source that cannot be paged is held, up to 10,000 rows
+- Decision: a value past 1 MiB is shown in part and never copied in part
+- Decision: a database is found by its first bytes, not by its name
+- Decision: a changed database is read again in place
+- Decision: a user's query runs only when asked, as one guarded job
+- Decision: a database's pages live in the reader pane
+- Decision: tables are counted only while the reader has the focus

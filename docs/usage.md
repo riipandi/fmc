@@ -70,6 +70,32 @@ The hex view shows each row's offset, its bytes in hex, and the same bytes as AS
 
 The scroll keys move the view by rows. `gg` and `G` go to the start and the end. `:` followed by an offset jumps there: `:0x1f40` in hex, `:8000` in decimal, or `:50%` for halfway. `/` searches the whole file for a string and ignores the case of ASCII letters. `Enter` finds the next hit and `Shift+Enter` the one before, wrapping at the ends. Each hit is marked in both columns, and the footer shows its position or `no matches`. `Esc` closes the prompt and keeps the search, so `n` and `N` step through the hits. A search of a large file runs in the background, and the view keeps scrolling meanwhile.
 
+## SQLite databases
+
+A SQLite database opens as a list of its tables and views. fmc finds it by its first bytes, so the name does not matter: `.db`, `.sqlite`, `.gpkg`, and a file with no extension all open. An empty or encrypted file shows as it did before.
+
+Each row names a table or a view, its kind, its number of columns, and its number of rows. A preview from the file list counts no rows. Once the reader has the focus, fmc counts the tables one by one; a table that takes more than 2 seconds shows `–`, and so does a view, which is never counted. Leaving the reader stops the counts.
+
+`Enter`, or a second click, opens the table as a grid of its rows. `j` `k` move a row and `h` `l` a column (`H` `L` five); `gg` and `G` go to the first and last row, and `120G` to row 120. The header stays while the rows scroll, and the line under the grid gives the value under the cursor with its type and size. `[` and `]` belong to the row page below.
+
+`Enter` again opens the row on a page of its own, one field a line, with each value whole and wrapped: the way to read a wide table, or any table on a phone. `j` `k` move between fields, the page keys and the wheel scroll, and `[` `]` go to the previous and next row. A value past 1 MiB shows its first part and says how much.
+
+`y` copies the value under the cursor, and `Y` the row as JSON: numbers stay numbers, `NULL` becomes `null`, and a blob becomes its size (`{"blob_bytes": 1234}`). A value past 1 MiB, or a blob, is not copied. `Space` or a right click opens a menu with the page's actions.
+
+`f` or `/` filters: on the list of tables by name, and in a grid by a text in any value of a row, whatever the case of its ASCII letters. The rows narrow as you type, and the first ones show while a long table is still searched. `Enter` or `Esc` closes the filter's line and keeps the filter, and `Esc` again clears it. The `Space` menu also filters by the value under the cursor.
+
+`,s` sorts the grid by the column under the cursor, `,S` the other way, `,n` goes back to the table's own order, and a click on a column's header sorts by it. A filter and a sort cover the whole table, then list up to 1,000,000 rows of the answer. Each database keeps its filter and sort until you quit.
+
+A table with a rowid is read as you go, so millions of rows stay quick. A view, a virtual table, and a table without a rowid are read once, up to 10,000 rows, and a `first 10,000 rows` label shows when there are more.
+
+`m` shows the schema of the table under the cursor, or of the open one: its columns with their types and keys, its indexes, its foreign keys, and its `CREATE` text. `m` returns. `Backspace` goes up one page, and from the list back to the file list. On a narrow terminal `‹` does the same, and the bottom bar's `Schema` button switches to the schema and back with a tap. `r` reads the database again, and `X` and `t` still show the file's bytes.
+
+`Q` opens a page where you write a query. `Ctrl+s` runs it, one statement at a time, and its rows show in a grid under the text. `Esc` leaves the text for the rows, where the grid keys, the row page, `y`, `Y`, `f`, and the sort work as they do on a table; `Q` goes back to the text, and `r` runs the query again and keeps the filter and the sort. A second `Esc` leaves the page, which also stops a query that still runs. The text is kept until you quit, and nothing runs until you press `Ctrl+s` or `r`. Only reading is allowed: a statement that would change anything is refused. A result holds up to 10,000 rows, and a sort or a grouping that needs more than 256 MiB of memory stops with a message. On a database that uses a rollback journal, another program may be unable to commit while your query runs.
+
+While another program writes the database, the list and the grid follow it, and the cursor stays on its row. Row counts are taken again at most every 5 seconds. On a database that uses a rollback journal a count holds off the other program's commits, so fmc also waits 100 times as long as the last count took: 30 seconds for a count of 0.3 seconds. A count that may be old shows `~` before it, as in `~5,000,000`, and `r` counts at once. A filtered or sorted grid, a view, and a query's result keep their rows and take a `changed` label; `r` builds them again.
+
+fmc never changes a database and leaves no file beside it. A database in WAL mode whose `-wal` file cannot be read without writing shows the rows of its last checkpoint, with a `WAL not read` label. While fmc reads a database that uses a rollback journal, another program's commit can wait until the read ends, or fail if that program does not wait for locks. Such a database is read again at most once a second while it is written; counting a very large table takes longest. A sort, a filter, or a query holds that wait for as long as it runs, once. When another program changes the database during a read, fmc reads it again, or says `database is locked`, and `r` reads again.
+
 ## Markdown
 
 Markdown files open rendered: headings, emphasis, links, lists, task boxes, quotes, tables, and code blocks on a panel. Headings keep their `#` markers in the heading colour, so the level shows without a larger font. `m` switches to the source, with line numbers, and back. Alerts, badges, simple HTML, and image tables are described in [Markdown](markdown.md).

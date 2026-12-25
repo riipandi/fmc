@@ -158,6 +158,8 @@ pub enum Task {
         acts: Vec<Act>,
         folder: PathBuf,
     },
+    /// The menu of a database page: its rows' actions (`app/database.rs`). Since v0.21.0.
+    Database(Vec<super::database::Choice>),
     /// A number row of the Settings page: the dialog's text is the new value (`app/settings.rs`).
     Setting(fmc::settings::Row),
     /// The entries to trash, each with its device and inode when the dialog opened (an entry swapped since then is not
@@ -259,6 +261,11 @@ pub(super) fn show(m: &mut Model, cell: (u16, u16), rows: &[(Act, String, bool)]
             rule: index > 0 && rows[index - 1].0.group() != act.group(),
         })
         .collect();
+    show_items(m, cell, items, task);
+}
+
+/// Opens a menu of `items` at `cell`, which `task` acts on. Since v0.21.0.
+pub(super) fn show_items(m: &mut Model, cell: (u16, u16), items: Vec<Item>, task: Task) {
     m.overlay_at = cell;
     m.overlay = Some(Overlay::Menu(Menu::scrolled(items, open::shown_rows(m.rows))));
     m.overlay_task = Some(task);
@@ -390,7 +397,7 @@ fn copy_paths(app: &App, m: &mut Model, relative_to_root: bool) {
         return refuse(m, "Nothing to copy: no row is selected.");
     };
     let summary = if count == 1 { "Copied path.".to_owned() } else { format!("Copied {count} paths.") };
-    m.message = Some(if app.copy_to_clipboard(&text) {
+    m.message = Some(if m.copy_text(app, &text) {
         Message { text: summary, error: false }
     } else {
         Message { text: super::scroll::COPY_FAILED.into(), error: true }
@@ -641,6 +648,13 @@ pub fn pick(app: &App, m: &mut Model, ui: &Ui, index: usize) {
                 super::folder_menu::start(app, m, ui, *act, &folder);
             }
         }
+        Some(Task::Database(choices)) => {
+            overlay::close(app, m);
+            if let Some(choice) = choices.get(index) {
+                super::database::choose(m, *choice);
+                super::database::deliver(app, m);
+            }
+        }
         Some(task) => submit(app, m, ui, task, index),
         None => overlay::close(app, m),
     }
@@ -675,7 +689,7 @@ fn submit(app: &App, m: &mut Model, ui: &Ui, task: Task, index: usize) {
         Task::Delete { items, next } => return delete(app, m, &root, items, next.clone()),
         Task::Duplicate { source, dir } => return duplicate(app, m, &root, &typed, source, dir),
         Task::Setting(row) => return settings::submit(app, m, *row, &typed),
-        Task::Menu(_) | Task::Open(_) | Task::Folder { .. } => return overlay::close(app, m),
+        Task::Menu(_) | Task::Open(_) | Task::Folder { .. } | Task::Database(_) => return overlay::close(app, m),
     };
     match done {
         Ok((folder, target)) => {

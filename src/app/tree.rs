@@ -267,6 +267,7 @@ pub fn apply(m: &mut Model, ui: &Ui, event: &Event) {
             }
         },
         Event::Selected { path, result } => preview::read(m, ui, path, result),
+        Event::Database { path, generation, answer } => super::database::answer(m, path, *generation, answer),
         Event::Headers { path, serial, headers } => super::picture::apply(m, ui, path, *serial, headers),
         Event::Picture { path, result } => super::picture::opened(m, ui, path, result),
         Event::Reread { path, result } => reader::reread(m, ui, path, result.clone()),
@@ -284,6 +285,7 @@ pub fn apply(m: &mut Model, ui: &Ui, event: &Event) {
                 }
                 Ok(fs::Opened::Image { info, bytes }) => reader::show_image(m, ui, path, info.clone(), bytes),
                 Ok(fs::Opened::Binary { size, refusal }) => reader::show_binary(m, path, *size, *refusal),
+                Ok(fs::Opened::Database { size }) => super::database::show(m, path, *size),
                 Ok(fs::Opened::Lossy { document, size }) => reader::show_lossy(m, ui, path, document.clone(), *size),
                 Err(text) => {
                     m.focus_reader_on_open = false;

@@ -4,18 +4,20 @@ use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::ops::Range;
-use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::{FileExt, MetadataExt};
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 use std::time::SystemTime;
 
 use fmc::explorer::folder::{ITEMS_CAP, Modified, Row, Sort, sort_rows};
 use fmc::explorer::{Entry, Kind, is_dotfile, is_noise, sort_entries};
+use fmc::reader::database;
 use fmc::reader::document::{self, Document};
 use fmc::reader::image;
 use fmc::settings::Settings;
 use imagesize::ImageType;
 
+use crate::services::database::lease;
 use crate::services::users;
 
 /// What opening an entry found: a folder's listing, a text document, an image's header facts and bytes, or the size
@@ -23,6 +25,11 @@ use crate::services::users;
 #[derive(Clone, Debug)]
 pub enum Opened {
     Folder(Vec<Entry>),
+    /// A SQLite database of `size` bytes, found by its first bytes; the reader reads it through short jobs of its own
+    /// (`services/database.rs`). Since v0.21.0.
+    Database {
+        size: u64,
+    },
     /// A text document and its stamp (`stamp`), which a poll compares with the file's stamp now.
     Text {
         document: Document,
@@ -74,6 +81,10 @@ fn open_with(
     if metadata.is_dir() {
         return list(path, loop_parents, settings).map(Opened::Folder);
     }
+    // By content, whatever the name says, so this comes before the extension's say.
+    if metadata.is_file() && is_database(path) {
+        return Ok(Opened::Database { size: metadata.len() });
+    }
     if image::is_image_path(path) {
         return read_image(path, &metadata);
     }
@@ -82,6 +93,15 @@ fn open_with(
         return Err("Only regular text files can be viewed.".into());
     }
     read(path, &metadata, limits, preview)
+}
+
+/// Whether the regular file at `path` starts as a SQLite database does. A file that cannot be read is not one: the
+/// read that follows says why.
+fn is_database(path: &Path) -> bool {
+    let mut start = [0; database::HEADER_BYTES as usize];
+    // The shared descriptor: a database job may hold locks on this very file.
+    let read = lease(path).and_then(|file| file.read_at(&mut start, 0));
+    read.is_ok_and(|read| database::is_database(&start[..read]))
 }
 
 /// A file's stamp: its modification time and size, which change when its text does.

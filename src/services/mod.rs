@@ -2,6 +2,7 @@
 
 pub mod bulk;
 pub mod changes;
+pub mod database;
 pub mod find;
 pub mod fs;
 pub mod git;
@@ -130,6 +131,8 @@ pub fn lock_folder(folder: &Path) -> Option<File> {
 /// What a worker found, for the app to apply on the UI thread.
 #[derive(Clone, Debug)]
 pub enum Event {
+    /// An answer of a database job, for the showing `generation` of `path` (`app/database.rs`). Since v0.21.0.
+    Database { path: PathBuf, generation: u64, answer: database::Answer },
     /// A folder listed for the tree (startup, reveal, going up).
     Listed { path: PathBuf, result: Result<Vec<Entry>, String> },
     /// A user's open of an entry: a folder to expand, or a file.

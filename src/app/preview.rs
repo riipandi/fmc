@@ -11,7 +11,7 @@ use fmc::keys::Focus;
 use opentui::prelude::*;
 
 use super::reader;
-use super::{Model, Ui, folder, tree};
+use super::{Model, Ui, database, folder, tree};
 use crate::services::{self, Event, fs};
 use crate::ui::footer::Message;
 
@@ -76,6 +76,7 @@ pub fn read(m: &mut Model, ui: &Ui, path: &Path, result: &Result<fs::Opened, Str
         Ok(fs::Opened::Image { info, bytes }) => reader::show_image(m, ui, path, info.clone(), bytes),
         Ok(fs::Opened::Binary { size, refusal }) => reader::show_binary(m, path, *size, *refusal),
         Ok(fs::Opened::Lossy { document, size }) => reader::show_lossy(m, ui, path, document.clone(), *size),
+        Ok(fs::Opened::Database { size }) => database::show(m, path, *size),
         Ok(fs::Opened::Folder(_)) => {}
         Err(text) => tree::show_error(m, text),
     }
