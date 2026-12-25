@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - On Linux, an app that `editor` or the app picker starts as a program is no longer stopped after 15 seconds.
 - A `git` or other command that hangs is stopped with every process it started, so the changes view and the git marks no longer wait past 15 seconds.
+- Bookmarks and per-folder choices of other folders are no longer erased when fmc's state file grows past 1 MiB or cannot be read for a moment.
 
 ## [0.21.0] - 2026-12-25
 

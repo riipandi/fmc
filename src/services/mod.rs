@@ -60,17 +60,20 @@ pub enum ReadError {
     NotText,
 }
 
-/// The text of a config file, read up to `MAX_CONFIG_BYTES`. A FIFO or a device is refused before it is opened, so a
-/// read at startup cannot block on it.
+/// The text of a config file, read up to `MAX_CONFIG_BYTES`.
 pub fn read_config(file: &Path) -> Result<String, ReadError> {
+    read_text(file, MAX_CONFIG_BYTES)
+}
+
+/// The text of a file, read up to `most` bytes. A FIFO or a device is refused before it is opened, so a read at startup
+/// cannot block on it.
+fn read_text(file: &Path, most: u64) -> Result<String, ReadError> {
     if std::fs::metadata(file).is_ok_and(|meta| !meta.is_file()) {
         return Err(ReadError::Io(io::Error::new(ErrorKind::InvalidInput, "it is not a regular file")));
     }
     let mut bytes = Vec::new();
-    File::open(file)
-        .and_then(|handle| handle.take(MAX_CONFIG_BYTES + 1).read_to_end(&mut bytes))
-        .map_err(ReadError::Io)?;
-    if bytes.len() as u64 > MAX_CONFIG_BYTES {
+    File::open(file).and_then(|handle| handle.take(most + 1).read_to_end(&mut bytes)).map_err(ReadError::Io)?;
+    if bytes.len() as u64 > most {
         return Err(ReadError::TooLarge);
     }
     String::from_utf8(bytes).map_err(|_| ReadError::NotText)

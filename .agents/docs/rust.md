@@ -1,6 +1,6 @@
 # Rust
 
-updated: 2026-12-25T16:45:48+07:00
+updated: 2026-12-25T16:47:27+07:00
 
 Rust contracts and traps for the `fmc` crate. Gates and commands: `shape.md`. Cross-area rules: `rules.md`.
 

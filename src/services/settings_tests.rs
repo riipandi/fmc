@@ -320,3 +320,21 @@ fn link_schema_in_a_read_only_folder_is_a_notice_and_the_file_keeps_its_bytes() 
     assert!(notice.unwrap().starts_with("settings.json could not be linked to its schema"));
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "{\"git_gutter\": false}");
 }
+
+#[test]
+fn a_schema_link_waits_for_a_save_of_another_instance_and_keeps_its_value() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("settings.json");
+    fs::write(&file, "{}").unwrap();
+    let lock = crate::services::lock_folder(&dir.path().join("meta")).unwrap();
+    let linking = std::thread::spawn({
+        let file = file.clone();
+        move || link_schema(&file)
+    });
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    fs::write(&file, r#"{ "tab_width": 2 }"#).unwrap();
+    drop(lock);
+    assert_eq!(linking.join().unwrap(), None);
+    let text = fs::read_to_string(&file).unwrap();
+    assert!(text.contains("$schema") && text.contains("\"tab_width\": 2"), "{text}");
+}

@@ -255,6 +255,20 @@ pub fn json(roots: &Roots) -> String {
     text + "\n"
 }
 
+/// The file's text for `roots`, with visits dropped until it is at most `most` bytes: all of a root's at a time, the
+/// least recently used root's first. Visits only rank the frequent folders, so the bookmarks and the values stay, even
+/// when they alone are longer.
+pub fn fit(roots: &mut Roots, most: usize) -> String {
+    loop {
+        let text = json(roots);
+        let oldest = roots.values_mut().filter(|root| !root.marks.visits.is_empty()).min_by_key(|root| root.used);
+        match oldest {
+            Some(root) if text.len() > most => root.marks.visits.clear(),
+            _ => return text,
+        }
+    }
+}
+
 /// The marks an entry's object writes: `bookmarks` in path order, and `visits` by folder, each only when it holds
 /// something. Since v0.19.0.
 fn marks_object(marks: &Marks, object: &mut Map<String, Value>) {

@@ -136,3 +136,40 @@ fn a_saved_file_is_owner_only_even_over_an_existing_wider_file() {
     save(&file, LIBRARY, changed, changed, &Changes::default()).unwrap();
     assert_eq!(fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
 }
+
+#[test]
+fn a_file_past_the_written_cap_keeps_every_bookmark_and_drops_the_oldest_visits() {
+    use fmc::state::{MAX_ROOTS, merge};
+    use fmc::visits::{MAX_VISITS, Visit};
+    let (_dir, file) = config();
+    let mut roots = Roots::new();
+    for root in 0..MAX_ROOTS {
+        let mut changes = Changes::default();
+        changes.bookmarks.insert("dumbledore".into(), true);
+        for folder in 0..MAX_VISITS {
+            let name = format!("packages/hogwarts/src/houses/gryffindor/{folder:03}");
+            changes.visits.insert(name, Some(Visit { count: 3, last: 1_766_000_000 }));
+        }
+        merge(&mut roots, &format!("/srv/{root:02}"), State::default(), State::default(), &changes, root as u64 + 1);
+    }
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(&file, state::json(&roots)).unwrap();
+    assert!(fs::metadata(&file).unwrap().len() > MAX_WRITTEN as u64);
+    save(&file, "/srv/49", State::default(), State::default(), &Changes::default()).unwrap();
+    let kept = load(&file);
+    assert!(fs::metadata(&file).unwrap().len() <= MAX_WRITTEN as u64);
+    assert_eq!(kept.len(), MAX_ROOTS);
+    assert!(kept.values().all(|root| root.marks.bookmarks.contains("dumbledore")));
+    assert!(kept["/srv/00"].marks.visits.is_empty(), "the least recently used root gives its visits first");
+    assert_eq!(kept["/srv/49"].marks.visits.len(), MAX_VISITS);
+}
+
+#[test]
+fn a_save_over_a_file_that_cannot_be_read_is_refused_and_leaves_it() {
+    let (_dir, file) = config();
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    File::create(&file).unwrap().set_len(MAX_READ + 1).unwrap();
+    let error = save(&file, LIBRARY, State::default(), State::default(), &Changes::default()).unwrap_err();
+    assert_eq!(error, "meta/state.json could not be read: it is too large.");
+    assert_eq!(fs::metadata(&file).unwrap().len(), MAX_READ + 1);
+}

@@ -37,7 +37,11 @@ pub fn ensure_schema(path: &Path) -> Option<String> {
 /// Adds `"$schema"` to an existing `settings.json` that has none, at the start. Only that key is inserted
 /// (`settings::linked`); every value and the layout stay. A missing file, a file that does not parse, or one with its
 /// own `$schema` is left alone; `load` reports a file it cannot read. A failed write is the notice the footer shows.
+/// The insert takes the lock `update` takes and reads the file under it, so a save of another instance is kept; a file
+/// that needs no insert takes no lock.
 pub fn link_schema(path: &Path) -> Option<String> {
+    settings::linked(&super::read_config(path).ok()?)?;
+    let _lock = path.parent().and_then(|dir| super::lock_folder(&dir.join("meta")));
     let text = super::read_config(path).ok()?;
     let linked = settings::linked(&text)?;
     super::save_atomic(path, &linked)
