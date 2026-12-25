@@ -90,6 +90,8 @@ A table with a rowid is read as you go, so millions of rows stay quick. A view, 
 
 `m` shows the schema of the table under the cursor, or of the open one: its columns with their types and keys, its indexes, its foreign keys, and its `CREATE` text. `m` returns. `Backspace` goes up one page, and from the list back to the file list. On a narrow terminal `‹` does the same, and the bottom bar's `Schema` button switches to the schema and back with a tap. `r` reads the database again, and `X` and `t` still show the file's bytes.
 
+While another program writes the database, the list and the grid follow it, and the cursor stays on its row. Row counts are taken again at most every 5 seconds. A filtered or sorted grid and a view keep their rows and take a `changed` label; `r` builds them again.
+
 fmc never changes a database and leaves no file beside it. A database in WAL mode whose `-wal` file cannot be read without writing shows the rows of its last checkpoint, with a `WAL not read` label. While fmc reads a database that uses a rollback journal, another program's commit can wait until the read ends.
 
 ## Markdown

@@ -409,6 +409,9 @@ pub fn badges(shown: &Shown, wrap: bool, max_mib: u32) -> Vec<Badge> {
             if database.wal_unread() {
                 badges.push(Badge { text: "WAL not read".into(), kind: BadgeKind::Pill });
             }
+            if database.changed() {
+                badges.push(Badge { text: "changed".into(), kind: BadgeKind::Pill });
+            }
             if let Some(rows) = database.capped() {
                 let text = format!("first {} rows", fmc::text::grouped(rows));
                 badges.push(Badge { text, kind: BadgeKind::Pill });

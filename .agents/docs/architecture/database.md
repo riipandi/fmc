@@ -211,3 +211,22 @@ Consequences:
 Alternatives considered:
 
 - Counting every table at once — rejected: a busy machine, and in rollback-journal mode a long shared lock.
+
+## Decision: a changed database is read again in place
+
+Context: another program writes the database that shows, and fmc's own reads must not count as a change.
+
+Decision: a file event for the database, its `-wal`, or its `-journal` asks for a check, and the poll asks for one each tick while file events are off. The check compares the identity, size, and time of the file and its `-wal`, and reads nothing when they are as before (`services/database.rs` `stamp`). When they differ, one job reads the list of tables, the shown schema, and the blocks of the grid, around the cursor's rowid (`app/database/refresh.rs`, `Database::around`). One refresh runs at a time and at most one waits. The cursor follows its row, and keeps its place number when the row is gone. The rows are counted at most every 5 s; between counts the place number stays, except at the table's start, where the rows before the cursor settle it. A filtered or sorted list and a held source keep their rows and take a `changed` pill until `r`. A lock error keeps what shows and reads again after 1 s (plan-00034, D12).
+
+Consequences:
+
+- (positive) An open table follows a writer, and an event with no write behind it costs two `stat` calls.
+- (negative) With a rollback journal a refresh holds a shared lock. In the writer test (100 commits a second, no busy timeout on the writer) about 1 commit in 35 failed with `database is locked`; in WAL mode none did.
+- (negative) Between counts the row numbers away from the table's start can be off.
+- (negative) macOS reports writes to a `-wal` that stays open only now and then, so a busy writer's table is read about once a second there.
+
+Alternatives considered:
+
+- Ignoring `-journal` events — rejected: macOS reports no write to a database another program keeps open, so a rollback database would not refresh until that program closed it.
+- Rebuilding a filter or a sort on each event — rejected: a busy writer would keep a core at work.
+- Keeping one connection and watching `data_version` — rejected with D5: an open snapshot blocks checkpoints.

@@ -174,3 +174,32 @@ fn a_list_orders_by_the_rowid_in_the_sorts_direction() {
     let sql = held_sql("post", &columns, &sorted(false));
     assert!(sql.ends_with(r#"FROM "post" ORDER BY "post"."house" LIMIT ?1"#), "{sql}");
 }
+
+#[test]
+fn a_refresh_reads_the_whole_blocks_around_the_cursor() {
+    // The cursor on row 700, ten lines down a view of 20: blocks 2 (512 to 767).
+    assert_eq!(around(700, 10, 20), (188, 68));
+    // A view across a block's edge reads both.
+    assert_eq!(around(520, 10, 20), (520 - 256, 768 - 520));
+    // The table's start, and a cursor scrolled out of view.
+    assert_eq!(around(0, 0, 20), (0, 256));
+    assert_eq!(around(900, 900, 20), (900, 124));
+}
+
+#[test]
+fn a_refreshs_rows_fill_the_blocks_they_cover() {
+    let read = |count: i64| Block {
+        columns: vec!["id".into()],
+        rowids: (0..count).collect(),
+        rows: (0..count).map(|row| vec![Cell::Integer(row)]).collect(),
+    };
+    let held = |found: Vec<(u64, Block)>| -> Vec<(u64, i64, usize)> {
+        found.into_iter().map(|(number, block)| (number, block.rowids[0], block.rows.len())).collect()
+    };
+    assert_eq!(held(blocks(0, read(600), false)), [(0, 0, 256), (1, 256, 256)]);
+    assert_eq!(held(blocks(0, read(600), true)), [(0, 0, 256), (1, 256, 256), (2, 512, 88)]);
+    // Rows that start inside a block do not fill it.
+    assert_eq!(held(blocks(200, read(400), false)), [(1, 56, 256)]);
+    assert_eq!(held(blocks(200, read(10), true)), []);
+    assert_eq!(blocks(0, Block { columns: vec!["id".into()], ..Block::default() }, true).len(), 1);
+}

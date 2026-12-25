@@ -1,7 +1,7 @@
 ---
 status: in-progress
 created: 2026-12-25T07:08:23+07:00
-updated: 2026-12-25T11:00:00+07:00
+updated: 2026-12-25T08:55:00+07:00
 phases:
     - id: 1
       title: The read-only database service
@@ -21,8 +21,8 @@ phases:
       note: "As in the folder table, Esc closes the filter's line and keeps the filter, and a second Esc clears it. Filter by this value filters every column by the cell's text. The list of tables filters by a part of the name in any case. On 5,000,000 rows: a text sort lists 1,000,000 rows in 2.7 s with the first at 2.6 s, a filter's first row shows at 2 ms, and a stop ends either within 5 ms."
     - id: 5
       title: File events
-      status: pending
-      note: —
+      status: done
+      note: "A -journal event also asks for the check, against D12's text: macOS reports no write to a database another program keeps open. The check compares the stamps of the database and its -wal, so nothing is read unless one changed. Writer test, 500 commits at 100 a second with no busy timeout: WAL 0 locked, rollback journal 14 locked."
     - id: 6
       title: The SQL page
       status: pending
@@ -138,6 +138,8 @@ D1 to D12 are accepted, and O1 to O3 are answered as recommended (owner, 2026-12
 - **D11: the pages live in the reader pane.** Overview, grid, row, schema, and SQL are pages of one shown file, with a breadcrumb in the header; the tree stays where it is, and one pane works on a phone. Backspace goes up one page, and so does `‹` in the compact tier; from the overview it goes back to the list. The table, the cell, the filter, and the sort of each database are kept for the session. Rejected: a table list as a third pane — no room at 80 columns. Rejected: tables as rows of the file tree — the tree's file operations would then apply to rows that are not files.
 
 - **D12: a changed database refreshes in place.** An event for the file or its `-wal` re-reads the visible blocks and keeps the cursor on its rowid; `-shm` and `-journal` are ignored. One refresh runs at a time and at most one waits. The count is repeated at most every 5 s. A built sort or filter list is not rebuilt: a `changed` pill shows, and `r` rebuilds it. Rejected: rebuilding on each event — a busy writer would keep a core at work.
+
+  **Amendment, 2026-12-25 (awaiting the owner's confirmation).** A `-journal` event also asks for a check, and the check reads nothing unless the database or its `-wal` changed. With the event ignored, a rollback database that another program keeps open never refreshed on macOS, which reports no write to it until it is closed.
 
 #### Limits the plan accepts
 

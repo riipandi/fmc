@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use fmc::keys::{Action, Focus};
 use fmc::line_edit::Line;
-use fmc::reader::database::{At, HELD_ROWS, Kind, OpenMode, Query, Schema, Table};
+use fmc::reader::database::{At, HELD_ROWS, OpenMode, Query, Schema, Table};
 use fmc::reader::motion::{HALF_PAGE, PAGE};
 use fmc::text::{display_label, grouped};
 use fmc::theme::Palette;
@@ -28,6 +28,7 @@ mod actions;
 mod grid;
 mod overview;
 mod query;
+mod refresh;
 
 use grid::Fetch;
 
@@ -35,16 +36,21 @@ pub use actions::{Choice, choose, click, deliver};
 use actions::{anchor, copy, copy_row, open_menu};
 use query::{clear_filter, open_filter, sort};
 pub use query::{filter_key, filtering};
+use refresh::Refresh;
+pub use refresh::{changed, check, recount};
 
 /// How long one table's count on the list may take before it shows `–`.
 const COUNT_LIMIT: Duration = Duration::from_secs(2);
 
-/// What is known of a table's row count. A view's is never asked: a view can be any query. Since v0.21.0.
+/// What is known of a table's row count. A view's is never asked: a view can be any query. A count taken before the
+/// database changed stays on screen while it is taken again. Since v0.21.0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Count {
     NotAsked,
     Pending,
     Known(u64),
+    Stale(u64),
+    Recounting(u64),
     Unknown,
 }
 
@@ -54,7 +60,9 @@ impl Count {
         match self {
             Count::NotAsked => String::new(),
             Count::Pending => "…".into(),
-            Count::Known(rows) => grouped(usize::try_from(rows).unwrap_or(usize::MAX)),
+            Count::Known(rows) | Count::Stale(rows) | Count::Recounting(rows) => {
+                grouped(usize::try_from(rows).unwrap_or(usize::MAX))
+            }
             Count::Unknown => "–".into(),
         }
     }
@@ -86,6 +94,11 @@ struct Page {
 pub struct Database {
     pub path: PathBuf,
     pub size: u64,
+    /// The file that is read, links resolved, once the list is in.
+    pub file: PathBuf,
+    refresh: Refresh,
+    /// When the tables' counts were last asked for.
+    counted_at: Option<Instant>,
     /// Which showing this is: an answer for another one is dropped.
     serial: u64,
     mode: Option<OpenMode>,
@@ -120,6 +133,9 @@ impl Database {
         Self {
             path: path.to_path_buf(),
             size,
+            file: PathBuf::new(),
+            refresh: Refresh::default(),
+            counted_at: None,
             serial,
             mode: None,
             tables: Vec::new(),
@@ -190,6 +206,33 @@ impl Database {
         self.mode == Some(OpenMode::WalUnread)
     }
 
+    /// Whether the database changed since the shown filter, sort, or held rows were read. Since v0.21.0.
+    pub fn changed(&self) -> bool {
+        self.grid.as_ref().is_some_and(|grid| grid.changed)
+    }
+
+    /// Puts back the counts that were running.
+    fn revert_counts(&mut self) {
+        for (_, count) in &mut self.tables {
+            *count = match *count {
+                Count::Pending => Count::NotAsked,
+                Count::Recounting(rows) => Count::Stale(rows),
+                count => count,
+            };
+        }
+    }
+
+    /// Asks every count again, the old ones staying on screen.
+    fn expire_counts(&mut self) {
+        self.counting = None;
+        self.revert_counts();
+        for (_, count) in &mut self.tables {
+            if let Count::Known(rows) = *count {
+                *count = Count::Stale(rows);
+            }
+        }
+    }
+
     /// The scroll's row in the page that shows.
     fn set_top(&mut self, top: usize) {
         match (&mut self.page, &mut self.grid) {
@@ -213,7 +256,7 @@ impl Database {
     fn list(&self, proxy: &AppProxy) {
         let (path, generation, stop) = (self.path.clone(), self.serial, self.stop.0.clone());
         services::spawn(proxy, move || {
-            let answer = Answer::Tables(database::run(&path, &stop, |database| database.tables()));
+            let answer = Answer::Tables(database::list_tables(&path, &stop));
             Event::Database { path, generation, answer }
         });
     }
@@ -270,11 +313,7 @@ impl Database {
     fn count(&mut self, proxy: &AppProxy, reading: bool) {
         if !reading {
             if self.counting.take().is_some() {
-                for (_, count) in &mut self.tables {
-                    if *count == Count::Pending {
-                        *count = Count::NotAsked;
-                    }
-                }
+                self.revert_counts();
             }
             return;
         }
@@ -283,11 +322,13 @@ impl Database {
             return;
         }
         let mut wanted = Vec::new();
-        for (index, (table, count)) in self.tables.iter_mut().enumerate() {
-            if *count == Count::NotAsked {
-                *count = Count::Pending;
-                wanted.push((index, table.name.clone()));
-            }
+        for (table, count) in &mut self.tables {
+            *count = match *count {
+                Count::NotAsked => Count::Pending,
+                Count::Stale(rows) => Count::Recounting(rows),
+                _ => continue,
+            };
+            wanted.push(table.name.clone());
         }
         if wanted.is_empty() {
             return;
@@ -295,13 +336,26 @@ impl Database {
         let stop = Stop::default();
         let flag = stop.0.clone();
         self.counting = Some(stop);
+        self.counted_at = Some(Instant::now());
         let (path, generation) = (self.path.clone(), self.serial);
         services::stream(proxy, move |send| {
             database::count_each(&path, &wanted, &flag, COUNT_LIMIT, |table, rows| {
-                let answer = Answer::Rows { table, rows };
+                let answer = Answer::Rows { table: table.to_string(), rows };
                 send(Event::Database { path: path.clone(), generation, answer });
             });
         });
+    }
+}
+
+/// The database on screen, or under the key page. Since v0.21.0.
+pub fn covered(m: &Model) -> Option<&Database> {
+    match &m.shown {
+        Shown::Database(database) => Some(database),
+        Shown::Keys { back, .. } => match &back.shown {
+            Shown::Database(database) => Some(database),
+            _ => None,
+        },
+        _ => None,
     }
 }
 
@@ -353,6 +407,12 @@ pub fn show(m: &mut Model, path: &Path, size: u64) {
 
 /// A job's answer. One for another showing is dropped. Since v0.21.0.
 pub fn answer(m: &mut Model, path: &Path, generation: u64, answer: &Answer) {
+    if let Answer::Refresh { page, cursor, result } = answer {
+        if covered_mut(m).is_some_and(|shown| shown.path == path && shown.serial == generation) {
+            refresh::answered(m, path, *page, *cursor, result);
+        }
+        return;
+    }
     let kept = m.database_places.get(path).and_then(|places| places.table.clone());
     let proxy = m.proxy.clone();
     let Some(shown) = covered_mut(m).filter(|shown| shown.path == path && shown.serial == generation) else { return };
@@ -360,30 +420,8 @@ pub fn answer(m: &mut Model, path: &Path, generation: u64, answer: &Answer) {
     let mut gone = false;
     let mut copy = None;
     match answer {
-        Answer::Tables(Ok((tables, mode))) => {
-            // The cursor stays on its table by name, across a reload and a showing left and come back to.
-            let at = shown.table().map(str::to_owned).or(kept);
-            shown.tables = tables
-                .iter()
-                .map(|table| {
-                    let count = if table.kind == Kind::View { Count::Unknown } else { Count::NotAsked };
-                    (table.clone(), count)
-                })
-                .collect();
-            shown.cursor = at.and_then(|at| tables.iter().position(|table| table.name == at)).unwrap_or(0);
-            shown.follow = true;
-            shown.mode = Some(*mode);
-            shown.listed = Some(Ok(()));
-            shown.counting = None;
-            // A page of a table that is gone closes, and says so; the schema of another is read again.
-            let open = shown.grid.as_ref().map(|grid| (&grid.table, Some(grid.keyed())));
-            let open = open.or_else(|| shown.page.as_ref().map(|page| (&page.table, None)));
-            if let Some((table, keyed)) = open
-                && !tables.iter().any(|new| new.name == *table && keyed.is_none_or(|keyed| keyed == new.keyed))
-            {
-                notice = Some(format!("The table {} is gone or changed.", display_label(table)));
-                (shown.grid, shown.page) = (None, None);
-            }
+        Answer::Tables(Ok(listed)) => {
+            notice = refresh::listed(shown, listed, kept);
             if let Some(page) = &shown.page {
                 let table = page.table.clone();
                 shown.read_schema(&proxy, table);
@@ -396,7 +434,7 @@ pub fn answer(m: &mut Model, path: &Path, generation: u64, answer: &Answer) {
             shown.listed = Some(Err(reason.clone()));
         }
         Answer::Rows { table, rows } => {
-            if let Some((_, count)) = shown.tables.get_mut(*table) {
+            if let Some((_, count)) = shown.tables.iter_mut().find(|(found, _)| found.name == *table) {
                 *count = rows.map_or(Count::Unknown, Count::Known);
             }
         }
@@ -428,6 +466,7 @@ pub fn answer(m: &mut Model, path: &Path, generation: u64, answer: &Answer) {
             }
         }
         Answer::Copy(result) => copy = Some(result.clone()),
+        Answer::Refresh { .. } => {}
         Answer::List { page, from, rowids, done } => {
             if let Some(grid) = shown.grid.as_mut().filter(|grid| grid.id == *page) {
                 grid.listed(*from, rowids, done.as_ref());
@@ -442,6 +481,10 @@ pub fn answer(m: &mut Model, path: &Path, generation: u64, answer: &Answer) {
     }
     if gone {
         reload(m);
+    }
+    // A change that came while the first list was read.
+    if matches!(answer, Answer::Tables(_)) {
+        refresh::resume(m);
     }
 }
 
@@ -635,7 +678,9 @@ fn reload(m: &mut Model) {
     let Some(database) = shown_mut(m) else { return };
     database.serial = serial;
     database.stop = Stop::default();
-    database.counting = None;
+    database.expire_counts();
+    database.counted_at = None;
+    database.refresh = Refresh::default();
     database.listed = None;
     if let Some(grid) = &mut database.grid {
         grid.reset(page);

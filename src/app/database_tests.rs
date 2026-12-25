@@ -5,7 +5,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use fmc::keys::Focus;
 use fmc::reader::database::{At, Block, Cell};
@@ -17,7 +17,7 @@ use super::grid::Fetch;
 use super::{Choice, Count, choose, click, grid, name_text};
 use crate::app::reader::Shown;
 use crate::services::database::PageRead;
-use crate::services::database::tests::create;
+use crate::services::database::tests::{Inserter, create};
 
 const LIBRARY: &str = "CREATE TABLE books(id INTEGER PRIMARY KEY, title TEXT NOT NULL, house TEXT DEFAULT 'none');
     CREATE UNIQUE INDEX books_title ON books(title);
@@ -53,6 +53,7 @@ fn browsing(columns: u16) -> Browsing {
             tree::apply(&mut model.borrow_mut(), &ui.borrow(), event);
             database::deliver(cx.app(), &mut model.borrow_mut());
             paint(cx.app(), &mut model.borrow_mut(), &mut ui.borrow_mut());
+            poll::schedule(cx.app(), &model, &ui);
         });
     }
     let entries = crate::services::fs::list(&root, &[], &Default::default()).unwrap();
@@ -543,4 +544,203 @@ fn a_list_past_its_cap_says_so() {
     b.press(&[",", "shift+s"]);
     b.await_screen("row 1 of 1,000,000 · column 1 of 1 · first 1,000,000");
     b.await_screen("1000001");
+}
+
+impl Browsing {
+    /// The platform's watcher, started as `run` starts it.
+    fn watch(&self) {
+        let proxy = self.app.app().proxy();
+        let watch = crate::services::watch::Watch::new(move |event| {
+            let _ = proxy.send(event);
+        });
+        self.model.borrow_mut().watch = Some(watch.unwrap());
+        watch::sync(&mut self.model.borrow_mut());
+    }
+
+    /// Runs the app, its clock in step with the real one, until `done` says so.
+    fn pump(&self, what: &str, mut done: impl FnMut() -> bool) {
+        let mut last = Instant::now();
+        let passed = self.app.wait_until(Duration::from_secs(30), || {
+            let now = Instant::now();
+            self.app.advance(now - last);
+            last = now;
+            done()
+        });
+        assert!(passed, "{what} never came:\n{}", self.screen());
+    }
+
+    fn database<T>(&self, read: impl FnOnce(&mut super::Database) -> T) -> T {
+        read(super::covered_mut(&mut self.model.borrow_mut()).expect("a database shows"))
+    }
+
+    fn grid<T>(&self, read: impl FnOnce(&mut grid::Grid) -> T) -> T {
+        self.database(|database| read(database.grid.as_mut().expect("a table shows")))
+    }
+
+    /// The refresh jobs sent, and the ones that read the database again.
+    fn refreshes(&self) -> (usize, usize) {
+        self.database(|database| (database.refresh.sent, database.refresh.applied))
+    }
+
+    fn check(&self) {
+        super::check(&mut self.model.borrow_mut(), false);
+    }
+
+    fn names(&self) -> Vec<String> {
+        let folder = self.library.parent().unwrap();
+        let mut names: Vec<String> =
+            fs::read_dir(folder).unwrap().map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
+        names.sort();
+        names
+    }
+}
+
+/// A writer inserts 100 rows a second above the cursor's row, for five seconds.
+fn follows_a_writer(journal: &str, files: &[&str]) {
+    let b = opened(100, &format!("PRAGMA journal_mode={journal}"), 0);
+    b.await_screen("row 1 of 1,200");
+    b.grid(|grid| grid.move_to(599));
+    b.await_screen("Volume 600");
+    b.watch();
+    let mut writer = Inserter::start(&b.library, 500);
+    let cursor_row = || b.grid(|grid| grid.cell().cloned());
+    b.pump("the writer's end", || {
+        assert!(matches!(cursor_row(), None | Some(Cell::Integer(600))), "the cursor left its row");
+        writer.done()
+    });
+    let (written, locked) = writer.report();
+    println!("{journal}: wrote {written} locked {locked}");
+    assert_eq!(written + locked, 500);
+    let rows = u64::from(written);
+    b.pump("the last count", || b.grid(|grid| (grid.total, grid.cursor)) == (Some(1200 + rows), 599 + rows));
+    assert_eq!(cursor_row(), Some(Cell::Integer(600)));
+    let (sent, applied) = b.refreshes();
+    println!("{journal}: {sent} refresh jobs, {applied} read again");
+    assert!((2..=60).contains(&applied), "{sent} {applied}");
+    assert_eq!(b.names(), files);
+}
+
+#[test]
+fn a_table_follows_a_writer_in_wal_mode() {
+    let files = ["library.db", "library.db-shm", "library.db-wal", "notes.txt"];
+    follows_a_writer("wal", &files);
+}
+
+#[test]
+fn a_table_follows_a_writer_with_a_rollback_journal() {
+    follows_a_writer("delete", &["library.db", "notes.txt"]);
+}
+
+#[test]
+fn one_refresh_runs_at_a_time_and_an_unchanged_file_is_not_read_again() {
+    let b = opened(100, "PRAGMA journal_mode=wal", 0);
+    b.await_screen("row 1 of 1,200");
+    for _ in 0..3 {
+        b.check();
+    }
+    assert_eq!(b.refreshes(), (1, 0), "the others wait, as one");
+    b.pump("the waiting one", || b.refreshes() == (2, 0));
+    // Events that no write is behind, as fmc's own reads would send, and then a quiet second.
+    b.watch();
+    let paths = [b.library.clone(), b.library.with_extension("db-wal")];
+    super::changed(&mut b.model.borrow_mut(), &paths, false);
+    let quiet = Instant::now();
+    b.pump("a quiet second", || quiet.elapsed() > Duration::from_secs(1));
+    assert_eq!(b.refreshes(), (3, 0));
+    // Its `-shm` says nothing, and its `-journal` only asks for the check.
+    super::changed(&mut b.model.borrow_mut(), &[b.library.with_extension("db-shm")], false);
+    assert_eq!(b.refreshes(), (3, 0));
+    super::changed(&mut b.model.borrow_mut(), &[b.library.with_extension("db-journal")], false);
+    let quiet = Instant::now();
+    b.pump("a quiet second", || quiet.elapsed() > Duration::from_secs(1));
+    assert_eq!(b.refreshes(), (4, 0));
+}
+
+#[test]
+fn a_dropped_table_goes_back_to_the_list_with_a_notice() {
+    let b = opened(100, "", 0);
+    b.await_screen("row 1 of 1,200");
+    create(&b.library, "DROP TABLE books");
+    b.check();
+    b.await_screen("2 tables and views");
+    assert_eq!(b.message(), "The table books is gone or changed.");
+}
+
+#[test]
+fn a_sorted_list_and_a_view_say_they_changed_and_r_builds_them_again() {
+    let b = opened(100, "", 0);
+    b.await_screen("Volume 1");
+    b.press(&["l", ",", "shift+s"]);
+    b.await_screen("Volume 999");
+    create(&b.library, "INSERT INTO books(id, title) VALUES (1201, 'Zonko')");
+    b.check();
+    b.await_screen("changed");
+    assert!(!b.screen().contains("Zonko"), "{}", b.screen());
+    b.press(&["r"]);
+    b.await_screen("Zonko");
+    assert!(!b.screen().contains("changed"), "{}", b.screen());
+
+    // A view is held, so it keeps what it read.
+    let b = opened(100, "INSERT INTO loans VALUES (1, 7)", 2);
+    b.await_screen("row 1 of 1");
+    create(&b.library, "INSERT INTO loans VALUES (2, 9)");
+    b.check();
+    b.await_screen("changed");
+    assert!(b.screen().contains("row 1 of 1"), "{}", b.screen());
+    b.press(&["r"]);
+    b.await_screen("row 1 of 2");
+}
+
+#[test]
+fn the_counts_stay_on_screen_until_new_ones_come() {
+    let b = browsing(100);
+    b.preview();
+    b.press(&["tab"]);
+    b.await_screen("1,200");
+    b.pump("the counts", || b.counts()[..2] == [Count::Known(1200), Count::Known(0)]);
+    create(&b.library, "INSERT INTO books(id, title) VALUES (1201, 'Zonko')");
+    // Within five seconds of the last count the numbers are kept and not asked again.
+    b.check();
+    b.pump("the refresh", || b.refreshes().1 == 1);
+    assert_eq!(b.counts()[..2], [Count::Known(1200), Count::Known(0)]);
+    b.database(|database| database.counted_at = Instant::now().checked_sub(Duration::from_secs(6)));
+    create(&b.library, "INSERT INTO books(id, title) VALUES (1202, 'Zonko again')");
+    b.check();
+    b.pump("the new count", || {
+        assert!(b.screen().contains("1,200") || b.screen().contains("1,202"), "{}", b.screen());
+        b.counts()[0] == Count::Known(1202)
+    });
+}
+
+#[test]
+fn the_poll_reads_a_changed_database_when_file_events_are_off() {
+    let b = opened(100, "", 0);
+    b.await_screen("Volume 1");
+    crate::app::watch::fall_back(&mut b.model.borrow_mut(), "OS file watch limit reached.");
+    poll::schedule(b.app.app(), &b.model, &b.ui);
+    create(&b.library, "INSERT INTO books(id, title) VALUES (-1, 'Zonko')");
+    // The cursor stays on its row, the second one now, and the new first row is above it.
+    b.pump("the poll", || b.grid(|grid| grid.cursor) == 1);
+    b.press(&["g"]);
+    b.await_screen("Zonko");
+}
+
+#[test]
+fn the_row_page_and_the_schema_page_show_what_changed() {
+    let b = opened(100, "", 0);
+    b.await_screen("Volume 1");
+    b.press(&["return"]);
+    b.await_screen("house");
+    create(&b.library, "UPDATE books SET title='The Lost Symbol' WHERE id=1");
+    b.check();
+    b.await_screen("The Lost Symbol");
+    // The row itself gone: the one now at its place shows.
+    create(&b.library, "DELETE FROM books WHERE id=1");
+    b.check();
+    b.await_screen("Volume 2");
+    b.press(&["backspace", "m"]);
+    b.await_screen("books_title");
+    create(&b.library, "CREATE INDEX books_house ON books(house)");
+    b.check();
+    b.await_screen("books_house");
 }

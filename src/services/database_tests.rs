@@ -28,6 +28,63 @@ fn writer_process() {
     std::process::exit(0);
 }
 
+const INSERTS: &str = "FMC_TEST_DATABASE_INSERTS";
+
+/// Not a test of its own: a writer process that inserts into `books` every 10 ms, below the ids there, with no wait for
+/// a lock, and reports how many of its commits failed.
+#[test]
+fn inserting_process() {
+    let (Ok(path), Ok(count)) = (std::env::var(WRITER_PATH), std::env::var(INSERTS)) else { return };
+    let connection = Connection::open(path).unwrap();
+    connection.busy_timeout(Duration::ZERO).unwrap();
+    println!("{READY}");
+    let (mut written, mut locked) = (0, 0);
+    for id in 1..=count.parse::<i64>().unwrap() {
+        match connection.execute("INSERT INTO books(id, title) VALUES (?1, 'Scroll ' || ?1)", [-id]) {
+            Ok(_) => written += 1,
+            Err(error) if error.to_string().contains("locked") => locked += 1,
+            Err(error) => panic!("{error}"),
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    println!("wrote {written} locked {locked}");
+    std::process::exit(0);
+}
+
+/// Starts `inserting_process` on `path`.
+pub(crate) struct Inserter {
+    child: Child,
+    lines: std::io::Lines<BufReader<std::process::ChildStdout>>,
+}
+
+impl Inserter {
+    pub(crate) fn start(path: &Path, count: u32) -> Inserter {
+        let module = module_path!().split_once("::").unwrap().1;
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &format!("{module}::inserting_process"), "--nocapture"])
+            .env(WRITER_PATH, path)
+            .env(INSERTS, count.to_string())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+        assert!(lines.any(|line| line.unwrap().contains(READY)), "the writer process failed");
+        Inserter { child, lines }
+    }
+
+    pub(crate) fn done(&mut self) -> bool {
+        self.child.try_wait().unwrap().is_some()
+    }
+
+    /// The rows written, and the commits that failed on a lock.
+    pub(crate) fn report(mut self) -> (u32, u32) {
+        assert!(self.child.wait().unwrap().success(), "the writer process failed");
+        let line = self.lines.map(Result::unwrap).find(|line| line.starts_with("wrote ")).unwrap();
+        let mut words = line.split(' ').filter_map(|word| word.parse().ok());
+        (words.next().unwrap(), words.next().unwrap())
+    }
+}
+
 impl Writer {
     fn start(path: &Path, sql: &str) -> Writer {
         let module = module_path!().split_once("::").unwrap().1;
@@ -416,14 +473,15 @@ fn counts_come_one_at_a_time_and_stop_at_the_limit_or_the_flag() {
     let (_folder, path) = folder();
     create(&path, "CREATE TABLE spells(id INTEGER PRIMARY KEY); CREATE VIEW broken AS SELECT * FROM spells;
         WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<100000) INSERT INTO spells SELECT i FROM n;");
-    let tables = [(0, "spells".to_string()), (1, "owls".to_string())];
+    let tables = ["spells".to_string(), "owls".to_string()];
     let counted = |stop: &Arc<AtomicBool>, limit| {
         let mut counts = Vec::new();
-        count_each(&path, &tables, stop, limit, |table, rows| counts.push((table, rows)));
+        count_each(&path, &tables, stop, limit, |table, rows| counts.push((table.to_string(), rows)));
         counts
     };
-    assert_eq!(counted(&flag(), Duration::from_secs(60)), [(0, Some(100_000)), (1, None)]);
-    assert_eq!(counted(&flag(), Duration::ZERO), [(0, None), (1, None)], "past the limit there is no count");
+    let named = |spells, owls| [("spells".to_string(), spells), ("owls".to_string(), owls)];
+    assert_eq!(counted(&flag(), Duration::from_secs(60)), named(Some(100_000), None));
+    assert_eq!(counted(&flag(), Duration::ZERO), named(None, None), "past the limit there is no count");
     assert_eq!(counted(&Arc::new(AtomicBool::new(true)), Duration::from_secs(60)), [], "a stopped job reports nothing");
 }
 
@@ -558,4 +616,98 @@ fn a_long_sort_and_filter_report_early_and_stop_quickly() {
             println!("  stopped at {after} ms: ended in {:?}, {}", set.elapsed(), ended.is_err());
         }
     }
+}
+
+/// Ids 1000 down to 2000, two apart, so rows can be put before, between, and after them.
+const ROSTER: &str = "CREATE TABLE owls(id INTEGER PRIMARY KEY, name TEXT);
+    WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<1000)
+    INSERT INTO owls SELECT i * 2, 'owl ' || i FROM n;";
+
+/// What a refresh reads with the cursor at `cursor` on the row `rowid`, ten lines down a view of twenty.
+fn around(path: &Path, cursor: u64, rowid: i64, count: bool) -> Fresh {
+    let again = Again::Around {
+        table: "owls".into(),
+        cursor,
+        rowid: Some(rowid),
+        offset: 10.min(cursor),
+        viewport: 20,
+        count,
+        row: true,
+    };
+    let reread = refresh(path, &flag(), None, None, &again).unwrap().unwrap();
+    reread.rows.unwrap()
+}
+
+/// The rowid a refresh's blocks hold at position `at`.
+fn rowid_at(fresh: &Fresh, at: u64) -> Option<i64> {
+    let block = fresh.blocks.iter().find(|(number, _)| *number == at / 256)?;
+    block.1.rowids.get((at % 256) as usize).copied()
+}
+
+#[test]
+fn a_refresh_keeps_the_cursor_on_its_row() {
+    let (_folder, path) = folder();
+    create(&path, ROSTER);
+    // Row 600 (id 1202) has ten new rows before it.
+    create(&path, "INSERT INTO owls(id) VALUES (1),(3),(5),(7),(9),(11),(13),(15),(17),(19)");
+    let counted = around(&path, 600, 1202, true);
+    assert_eq!((counted.cursor, counted.total, counted.counted), (610, Some(1010), true));
+    assert_eq!(rowid_at(&counted, 610), Some(1202));
+    assert_eq!(counted.row.as_ref().map(|(rowid, _)| *rowid), Some(Some(1202)));
+    // Without a count the place keeps its number, and the rows around it are still the ones beside it.
+    let kept = around(&path, 600, 1202, false);
+    assert_eq!((kept.cursor, kept.total), (600, None));
+    assert_eq!(
+        (rowid_at(&kept, 600), rowid_at(&kept, 599), rowid_at(&kept, 601)),
+        (Some(1202), Some(1200), Some(1204))
+    );
+}
+
+#[test]
+fn a_refresh_at_the_start_finds_the_rows_put_before_the_cursor() {
+    let (_folder, path) = folder();
+    create(&path, ROSTER);
+    create(&path, "INSERT INTO owls(id) VALUES (-3),(-2),(-1)");
+    // The cursor was on the first row: it is the fourth now, with no count asked for.
+    let fresh = around(&path, 0, 2, false);
+    assert_eq!((fresh.cursor, rowid_at(&fresh, 0), rowid_at(&fresh, 3)), (3, Some(-3), Some(2)));
+}
+
+#[test]
+fn a_refresh_of_a_row_that_is_gone_keeps_the_place() {
+    let (_folder, path) = folder();
+    create(&path, ROSTER);
+    create(&path, "DELETE FROM owls WHERE id=1202");
+    for count in [false, true] {
+        let fresh = around(&path, 600, 1202, count);
+        assert_eq!((fresh.cursor, rowid_at(&fresh, 600)), (600, Some(1204)), "count {count}");
+    }
+    // The last row gone leaves the cursor on the new last one.
+    create(&path, "DELETE FROM owls WHERE id=2000");
+    let fresh = around(&path, 998, 2000, false);
+    assert_eq!((fresh.cursor, fresh.total), (997, Some(998)));
+    // All of them gone.
+    create(&path, "DELETE FROM owls");
+    let fresh = around(&path, 997, 1998, false);
+    assert_eq!((fresh.cursor, fresh.total, fresh.row), (0, Some(0), None));
+}
+
+#[test]
+fn a_refresh_reads_nothing_until_the_files_change() {
+    let (folder, path) = folder();
+    create(&path, "PRAGMA journal_mode=wal; CREATE TABLE owls(id INTEGER PRIMARY KEY, name TEXT);");
+    let writer = Writer::start(&path, "INSERT INTO owls VALUES (1,'Hedwig')");
+    let listed = list_tables(&path, &flag()).unwrap();
+    let before = snapshot(folder.path());
+    let again = Again::Nothing;
+    assert!(refresh(&path, &flag(), Some(listed.stamp), None, &again).unwrap().is_none());
+    // A read changes no stamp, so it cannot set off another.
+    refresh(&path, &flag(), None, Some("owls"), &again).unwrap().unwrap();
+    assert_eq!(stamp(&path), listed.stamp);
+    assert_eq!(snapshot(folder.path()).keys().collect::<Vec<_>>(), before.keys().collect::<Vec<_>>());
+    drop(writer);
+    let writer = Writer::start(&path, "INSERT INTO owls VALUES (2,'Errol')");
+    let reread = refresh(&path, &flag(), Some(listed.stamp), Some("owls"), &again).unwrap().unwrap();
+    assert_eq!(reread.schema.map(|(table, _)| table), Some("owls".to_string()));
+    drop(writer);
 }

@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- A SQLite database opens in the reader as a list of its tables and views with their row counts. `Enter` browses a table's rows in a grid that stays quick on millions of them, `Enter` again shows one row on its own page, `y` and `Y` copy a value or the row as JSON, and `m` shows the schema. `f` filters the tables by name or a table's rows by any value, and `,s` `,S` or a click on a header sorts them, over the whole table. fmc finds the file by its content, never changes it, and leaves no file beside it.
+- A SQLite database opens in the reader as a list of its tables and views with their row counts. `Enter` browses a table's rows in a grid that stays quick on millions of them, `Enter` again shows one row on its own page, `y` and `Y` copy a value or the row as JSON, and `m` shows the schema. `f` filters the tables by name or a table's rows by any value, and `,s` `,S` or a click on a header sorts them, over the whole table. The page follows the database while another program writes it. fmc finds the file by its content, never changes it, and leaves no file beside it.
 
 ### Fixed
 

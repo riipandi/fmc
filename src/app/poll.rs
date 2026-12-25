@@ -10,7 +10,7 @@ use std::time::Duration;
 use fmc::settings::Settings;
 use opentui::prelude::App;
 
-use super::{Model, Ui, gutter, reader};
+use super::{Model, Ui, database, gutter, reader};
 use crate::services;
 
 /// The wait between polls, and the floor of the back-off: `poll_seconds` in `settings.json`. Since v0.14.0.
@@ -29,6 +29,8 @@ pub fn backoff(elapsed: Duration, base: Duration) -> Duration {
 pub enum Chain {
     Browse,
     Diff(u64),
+    /// A shown database's count that was not due yet, by its showing.
+    Recount(u64),
 }
 
 /// The next tick the model asks for; `schedule` runs it once, after `delay`.
@@ -50,6 +52,8 @@ pub fn schedule(app: &App, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) {
         match tick.chain {
             Chain::Browse => m.browse_timer = Some(timer),
             Chain::Diff(_) => m.diff_timer = Some(timer),
+            // Never cancelled: a tick for a showing that is gone does nothing.
+            Chain::Recount(_) => {}
         }
     }
 }
@@ -78,12 +82,15 @@ fn fire(app: &App, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>, chain: Chai
         match chain {
             Chain::Browse => browse_tick(&mut m),
             Chain::Diff(session) => diff_tick(&mut m, session),
+            Chain::Recount(serial) => database::recount(&mut m, serial),
         }
     }
     schedule(app, model, ui);
 }
 
 fn browse_tick(m: &mut Model) {
+    // With no file events, the shown database's stamp says whether to read it again.
+    database::check(m, false);
     // Nothing to refresh on the changes screen or while a file opens; the chain still goes on so polling resumes.
     if m.changes.is_some() || m.loading {
         m.ticks.push(Tick { chain: Chain::Browse, delay: interval(&m.settings.values) });

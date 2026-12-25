@@ -6,6 +6,7 @@ use std::ffi::c_int;
 use std::fs::{self, File};
 use std::io::Read;
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -34,16 +35,18 @@ const PRAGMAS: [&str; 6] =
 /// A database open for one job.
 pub struct Database {
     connection: Connection,
+    /// The file opened, links resolved.
+    file: PathBuf,
 }
 
 /// What a database job answers, for the showing that asked (`Event::Database`). Since v0.21.0.
 #[derive(Clone, Debug)]
 pub enum Answer {
-    /// The tables and views, and how the database was opened.
-    Tables(Result<(Vec<Table>, OpenMode), String>),
-    /// The row count of the table at `table` in that list, `None` when it took too long or cannot be read.
+    /// The tables and views.
+    Tables(Result<Listed, String>),
+    /// The row count of a table, `None` when it took too long or cannot be read.
     Rows {
-        table: usize,
+        table: String,
         rows: Option<u64>,
     },
     Schema {
@@ -72,6 +75,62 @@ pub enum Answer {
     },
     /// The text a copy takes with its notice, or why there is none.
     Copy(Result<(String, String), String>),
+    /// What a refresh of the showing read again: `None` when the files are as they were. `page` is the table's page
+    /// that asked, with its cursor then.
+    Refresh {
+        page: Option<u64>,
+        cursor: u64,
+        result: Result<Option<Box<Reread>>, String>,
+    },
+}
+
+/// The list of tables, how the database was opened, the file it resolves to, and its stamp from before the read. Since
+/// v0.21.0.
+#[derive(Clone, Debug)]
+pub struct Listed {
+    pub tables: Vec<Table>,
+    pub mode: OpenMode,
+    pub file: PathBuf,
+    pub stamp: Stamp,
+}
+
+/// The identity, size, and modification time of a database and of its `-wal`: a change to either changes it, and a read
+/// changes neither. Since v0.21.0.
+pub type Stamp = [Option<(u64, u64, i64, i64)>; 2];
+
+/// What a refresh reads of a table's page. Since v0.21.0.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Again {
+    /// No table's page shows, or one whose rows are held.
+    Nothing,
+    /// The blocks around the cursor of a table in rowid order. `rowid` is the cursor's row, when it is known, `offset`
+    /// its line in a view of `viewport`. `count` also counts the rows, and `row` also reads the cursor's row whole.
+    Around { table: String, cursor: u64, rowid: Option<i64>, offset: u64, viewport: u64, count: bool, row: bool },
+    /// The blocks on screen of a filtered or sorted list, by their rowids, and the cursor's row for the row page.
+    Listed { table: String, blocks: Vec<(u64, Vec<i64>)>, row: Option<i64> },
+}
+
+/// What a refresh read again. Since v0.21.0.
+#[derive(Clone, Debug)]
+pub struct Reread {
+    pub listed: Listed,
+    pub schema: Option<(String, Schema)>,
+    /// The rows of the table's page, unless its table is gone or its rows are held.
+    pub rows: Option<Fresh>,
+}
+
+/// The rows of a table's page, read again. Since v0.21.0.
+#[derive(Clone, Debug, Default)]
+pub struct Fresh {
+    pub blocks: Vec<(u64, Block)>,
+    /// Where the cursor's row is now; the place asked for when that row is gone.
+    pub cursor: u64,
+    /// The table's rows, when they were counted or the read reached their end.
+    pub total: Option<u64>,
+    /// Whether `total` and `cursor` come from a count.
+    pub counted: bool,
+    /// The cursor's row whole, with its rowid, for the row page.
+    pub row: Option<(Option<i64>, Vec<Cell>)>,
 }
 
 /// What a table's page reads: one block, one row for the row page, or a source held whole. Since v0.21.0.
@@ -93,21 +152,74 @@ pub fn run<T>(
     run_within(path, stop, None, job)
 }
 
-/// Counts each table of `tables` (its place in the list, and its name) in turn, at most `limit` each, and reports each
-/// count as it ends. Each count is its own job, so a lock is held for one table at a time. Since v0.21.0.
+/// What tells whether the database at `path` changed since it was last read. Since v0.21.0.
+pub fn stamp(path: &Path) -> Stamp {
+    let file = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let mut log = file.clone().into_os_string();
+    log.push("-wal");
+    let of = |path: &Path| {
+        let found = fs::metadata(path).ok()?;
+        Some((found.ino(), found.len(), found.mtime(), found.mtime_nsec()))
+    };
+    [of(&file), of(Path::new(&log))]
+}
+
+/// The list of tables of the database at `path`. Since v0.21.0.
+pub fn list_tables(path: &Path, stop: &Arc<AtomicBool>) -> Result<Listed, String> {
+    let stamp = stamp(path);
+    let ((tables, file), mode) = run(path, stop, |database| Ok((database.tables()?, database.file.clone())))?;
+    Ok(Listed { tables, mode, file, stamp })
+}
+
+/// Reads the list of tables, the schema of `schema`, and `again` of a table's page, unless the files are as `seen` had
+/// them. Since v0.21.0.
+pub fn refresh(
+    path: &Path,
+    stop: &Arc<AtomicBool>,
+    seen: Option<Stamp>,
+    schema: Option<&str>,
+    again: &Again,
+) -> Result<Option<Box<Reread>>, String> {
+    // Taken before the reads: a write during them is found by the next one.
+    let stamp = stamp(path);
+    if seen == Some(stamp) {
+        return Ok(None);
+    }
+    let ((tables, file, schema, rows), mode) = run(path, stop, |database| {
+        let tables = database.tables()?;
+        let listed = |name: &str| tables.iter().find(|table| table.name == name);
+        let schema = match schema.filter(|name| listed(name).is_some()) {
+            Some(name) => Some((name.to_string(), database.schema(name)?)),
+            None => None,
+        };
+        let paged = |name: &str| listed(name).is_some_and(|table| table.keyed);
+        let rows = match again {
+            Again::Around { table, .. } | Again::Listed { table, .. } if !paged(table) => None,
+            Again::Around { table, cursor, rowid, offset, viewport, count, row } => {
+                Some(database.around(table, *cursor, *rowid, (*offset, *viewport), *count, *row)?)
+            }
+            Again::Listed { table, blocks, row } => Some(database.relisted(table, blocks, *row)?),
+            Again::Nothing => None,
+        };
+        Ok((tables, database.file.clone(), schema, rows))
+    })?;
+    Ok(Some(Box::new(Reread { listed: Listed { tables, mode, file, stamp }, schema, rows })))
+}
+
+/// Counts each table of `tables` in turn, at most `limit` each, and reports each count as it ends. Each count is its own job, so a lock is held for one table at a time. Since v0.21.0.
 pub fn count_each(
     path: &Path,
-    tables: &[(usize, String)],
+    tables: &[String],
     stop: &Arc<AtomicBool>,
     limit: Duration,
-    mut report: impl FnMut(usize, Option<u64>),
+    mut report: impl FnMut(&str, Option<u64>),
 ) {
-    for (table, name) in tables {
+    for name in tables {
         let rows = run_within(path, stop, Some(limit), |database| database.count(name));
         if stop.load(Ordering::Relaxed) {
             return;
         }
-        report(*table, rows.ok().map(|(rows, _)| rows));
+        report(name, rows.ok().map(|(rows, _)| rows));
     }
 }
 
@@ -178,6 +290,11 @@ fn authorize(context: AuthContext<'_>) -> Authorization {
     }
 }
 
+/// Whether `reason` is another program's lock.
+pub fn locked(reason: &str) -> bool {
+    reason.contains("locked") || reason.contains("busy")
+}
+
 /// SQLite's own words for an error.
 fn message(error: rusqlite::Error) -> String {
     match error {
@@ -204,7 +321,7 @@ impl Database {
         connection.progress_handler(STOP_STEPS, Some(over))?;
         // Last, since it refuses the pragma above.
         connection.authorizer(Some(authorize))?;
-        Ok(Self { connection })
+        Ok(Self { connection, file: path.to_path_buf() })
     }
 
     /// The rows of a query, each through `row`.
@@ -240,6 +357,8 @@ impl Database {
                     table.columns = Some(shown.len());
                     table.keyed &= rules::rowid_alias(&names).is_some();
                 }
+                // A lock passes: it says nothing about the table.
+                Err(reason) if locked(&reason) => return Err(reason),
                 Err(_) => table.keyed = false,
             }
         }
@@ -389,6 +508,113 @@ impl Database {
         let column = columns.get(column).ok_or("The table has fewer columns now.")?.clone();
         let mut block = self.read(table, vec![column], key, at, 1, true)?;
         Ok(block.rows.pop().and_then(|mut row| row.pop()))
+    }
+
+    /// How many rows of a table come before `rowid`, walking only those.
+    fn count_before(&self, table: &str, key: &str, rowid: i64) -> Result<u64, String> {
+        let table = rules::quoted(table);
+        let sql = format!("SELECT count(*) FROM {table} WHERE {table}.{key}<?1");
+        self.connection.query_row(&sql, [rowid], |row| row.get::<_, i64>(0)).map(i64::cast_unsigned).map_err(message)
+    }
+
+    /// The blocks around the cursor of a table paged by rowid, after it changed. The cursor stays on the row `rowid`,
+    /// and on the place `cursor` when that row is gone. Without `count` the cursor keeps its place number, unless the
+    /// read reaches the table's start, which settles it.
+    fn around(
+        &self,
+        table: &str,
+        cursor: u64,
+        rowid: Option<i64>,
+        (offset, viewport): (u64, u64),
+        count: bool,
+        whole: bool,
+    ) -> Result<Fresh, String> {
+        let (_, key) = self.source(table)?;
+        let key = key.ok_or("The table has no rowid to page by.")?;
+        let (mut total, mut place) = (None, cursor);
+        if count {
+            let rows = self.count(table)?;
+            total = Some(rows);
+            place = match rowid {
+                Some(rowid) => self.count_before(table, key, rowid)?,
+                None => cursor.min(rows.saturating_sub(1)),
+            };
+        }
+        let most = |rows: u64| usize::try_from(rows).unwrap_or(usize::MAX);
+        // Once, so a program that keeps inserting cannot keep this reading.
+        let mut settle = !count;
+        loop {
+            let (above, below) = rules::around(place, offset, viewport);
+            // One row more before the cursor says whether the block at the start is the table's first.
+            let (mut read, present, at) = match rowid {
+                Some(rowid) => {
+                    let after = self.block(table, At::After(rowid.checked_sub(1)), most(below))?;
+                    let before = self.block(table, At::Before(Some(rowid)), most(above) + 1)?;
+                    (before, after.rowids.first() == Some(&rowid), Some(after))
+                }
+                None => (self.block(table, At::Offset(place - above), most(above + below))?, false, None),
+            };
+            let mut start = place - above;
+            let mut ends = read.rows.len() < most(above + below);
+            if let Some(after) = at {
+                let preceding = read.rows.len() as u64;
+                if preceding > above {
+                    if start == 0
+                        && std::mem::take(&mut settle)
+                        && let Some(rowid) = rowid
+                    {
+                        let before = self.count_before(table, key, rowid)?;
+                        if before != place {
+                            place = before;
+                            continue;
+                        }
+                    }
+                    read.rows.remove(0);
+                    read.rowids.remove(0);
+                } else if !count {
+                    // Every row before the cursor's is here, so its place is known.
+                    (place, start) = (preceding, 0);
+                } else {
+                    start = place.saturating_sub(preceding);
+                }
+                ends = after.rows.len() < most(below);
+                read.rowids.extend(after.rowids);
+                read.rows.extend(after.rows);
+            }
+            let past = start + read.rows.len() as u64;
+            // A row that is gone leaves the cursor at its place.
+            let cursor = if present { place } else { cursor };
+            let total = total.or_else(|| (ends && (past > 0 || start == 0)).then_some(past));
+            let cursor = total.map_or(cursor, |total| cursor.min(total.saturating_sub(1)));
+            let row = if whole && total != Some(0) {
+                let at = match rowid {
+                    Some(rowid) if present => At::Row(rowid),
+                    _ => At::Offset(cursor),
+                };
+                let mut found = self.row(table, at)?;
+                found.rows.pop().map(|cells| (found.rowids.first().copied(), cells))
+            } else {
+                None
+            };
+            let blocks = rules::blocks(start, read, ends);
+            return Ok(Fresh { blocks, cursor, total, counted: count, row });
+        }
+    }
+
+    /// The blocks of a filtered or sorted list by their rowids, with the row `row` whole.
+    fn relisted(&self, table: &str, blocks: &[(u64, Vec<i64>)], row: Option<i64>) -> Result<Fresh, String> {
+        let blocks = blocks
+            .iter()
+            .map(|(number, rowids)| Ok((*number, self.listed(table, rowids)?)))
+            .collect::<Result<_, String>>()?;
+        let row = match row {
+            Some(rowid) => {
+                let mut found = self.row(table, At::Row(rowid))?;
+                found.rows.pop().map(|cells| (Some(rowid), cells))
+            }
+            None => None,
+        };
+        Ok(Fresh { blocks, row, ..Fresh::default() })
     }
 
     /// The rows of a block query.
