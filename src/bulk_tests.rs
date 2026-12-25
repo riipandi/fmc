@@ -93,3 +93,10 @@ fn the_review_takes_enter_to_confirm_and_esc_back_to_the_lines() {
     assert_eq!(editor.key(key("escape", "\x1b")), Outcome::Stay, "Esc in the review goes back, and the lines stay");
     assert!(editor.review.is_none());
 }
+
+#[test]
+fn an_entry_follows_the_new_name_of_its_folder() {
+    let change = |path: &str, to: &str| Change { path: PathBuf::from(path), to: to.into() };
+    let batch = [change("/srv/vault", "gringotts"), change("/srv/vault/key.txt", "griphook.txt")];
+    assert_eq!(paths_after(&batch), [Path::new("/srv/gringotts"), Path::new("/srv/gringotts/griphook.txt")]);
+}

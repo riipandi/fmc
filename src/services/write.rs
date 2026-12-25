@@ -4,9 +4,9 @@
 
 use std::ffi::OsStr;
 use std::fmt;
-use std::fs::{self, OpenOptions};
+use std::fs::{self, DirBuilder, OpenOptions};
 use std::io;
-use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 
 /// What a worker does with one item of a run: a copy, a move, or a move to the Trash.
@@ -91,9 +91,14 @@ pub fn create_dir(root: &Path, parent: &Path, name: &str) -> Result<PathBuf, Err
     Ok(path)
 }
 
-/// Renames `path` to `name` in the same folder.
+/// Renames `path` to `name` in the same folder. On a volume that ignores letter case, a name that changes only its case
+/// finds the entry itself, which is not a taken name.
 pub fn rename(root: &Path, path: &Path, name: &str) -> Result<PathBuf, Error> {
-    let dest = plan(root, path, parent_of(path)?, name)?;
+    let folder = parent_of(path)?;
+    let dest = match plan(root, path, folder, name) {
+        Err(Error::Exists) if is_recased(path, &folder.join(name)) => folder.join(name),
+        planned => planned?,
+    };
     // shortcut: `plan` checks the name and `rename` acts on it in two calls, and std has no no-clobber rename (that
     // needs `renamex_np` through libc), so a file created in between is replaced; upgrade to RENAME_EXCL if it matters.
     fs::rename(path, &dest)?;
@@ -258,7 +263,8 @@ fn copy_seen(source: &Path, dest: &Path, metadata: &fs::Metadata) -> Result<(), 
         // shortcut: `read_dir` follows a link too, and it runs after the check above, so a folder swapped for a link in
         // that gap copies the outside folder's entries; upgrade by reading the children from the checked descriptor
         // (`fdopendir`, a libc call).
-        fs::create_dir(dest)?;
+        // Private until the source's mode is set below, so nobody else reads the copy while it is made.
+        DirBuilder::new().mode(0o700).create(dest)?;
         let copied = copy_children(source, dest)
             .and_then(|()| fs::set_permissions(dest, copied_mode(metadata)).map_err(Error::from));
         if let Err(error) = copied {
@@ -269,7 +275,7 @@ fn copy_seen(source: &Path, dest: &Path, metadata: &fs::Metadata) -> Result<(), 
         // shortcut: the kind check and the open are two calls, so a pipe swapped in between blocks the copy until a
         // writer opens it; `O_NONBLOCK` (a libc constant) closes that.
         let mut from = open_seen(source, metadata)?;
-        let mut to = OpenOptions::new().write(true).create_new(true).open(dest)?;
+        let mut to = create_private(dest)?;
         if let Err(error) = io::copy(&mut from, &mut to).and_then(|_| to.set_permissions(copied_mode(metadata))) {
             drop(to);
             let _ = fs::remove_file(dest);
@@ -279,6 +285,12 @@ fn copy_seen(source: &Path, dest: &Path, metadata: &fs::Metadata) -> Result<(), 
         return Err(Error::Unsupported);
     }
     Ok(())
+}
+
+/// Creates the file a copy writes, for its owner alone until the source's mode is set: an entry that others may not read
+/// is not readable through its unfinished copy.
+fn create_private(dest: &Path) -> io::Result<fs::File> {
+    OpenOptions::new().write(true).create_new(true).mode(0o600).open(dest)
 }
 
 /// Opens `source` and refuses it unless the file opened is the one `seen` was taken from. The open follows a link, so a
@@ -320,6 +332,21 @@ fn inside(root: &Path, dir: &Path) -> Result<(), Error> {
 
 fn parent_of(path: &Path) -> Result<&Path, Error> {
     path.parent().ok_or(Error::Outside)
+}
+
+/// Whether `other` is `path` itself under a name that differs only in letter case, as a volume that ignores case finds
+/// it. An entry listed under exactly that name is another one: a hard link on a volume that tells case apart.
+pub fn is_recased(path: &Path, other: &Path) -> bool {
+    let lower = |path: &Path| path.file_name().and_then(OsStr::to_str).map(str::to_lowercase);
+    let id = |path: &Path| fs::symlink_metadata(path).ok().map(|found| identity(&found));
+    let listed = |folder: &Path| {
+        let mut entries = fs::read_dir(folder).ok()?;
+        Some(entries.any(|entry| entry.is_ok_and(|entry| Some(entry.file_name().as_os_str()) == other.file_name())))
+    };
+    path.parent() == other.parent()
+        && lower(path).is_some_and(|name| lower(other) == Some(name))
+        && id(path).is_some_and(|found| id(other) == Some(found))
+        && other.parent().and_then(listed) == Some(false)
 }
 
 /// Fails when anything is at `path`, a dangling link included.

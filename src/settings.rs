@@ -332,7 +332,7 @@ pub fn schema() -> String {
             "type": "array",
             "items": { "type": "string", "enum": Column::ALL.map(Column::name) },
             "default": FOLDER_COLUMNS.map(Column::name),
-            "description": "The columns of a folder's table in the reader, in order, after its name: git, size, modified, permissions, owner, group, kind, or items. Names that do not fit the width are dropped from the end.",
+            "description": "The columns of a folder's table in the reader, in order, after its name: size, modified, permissions, owner, group, kind, or items. Names that do not fit the width are dropped from the end.",
         }),
     );
     properties.insert(

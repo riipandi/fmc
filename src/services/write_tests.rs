@@ -10,8 +10,8 @@ use std::process::Command;
 use tempfile::TempDir;
 
 use super::{
-    Error, copy, copy_entry, copy_seen, copy_then_remove, create_dir, create_file, free_name, move_to, move_with,
-    open_seen, paste, rename, trash_with,
+    Error, copy, copy_entry, copy_seen, copy_then_remove, create_dir, create_file, create_private, free_name, move_to,
+    move_with, open_seen, paste, rename, trash_with,
 };
 
 /// The browsed root, with Harry Potter and Dan Brown names, and a folder outside it that a link can point at.
@@ -510,4 +510,33 @@ fn paste_moves_a_cut_entry_under_its_own_name_when_the_folder_has_no_such_name()
     assert_eq!(moved, dest.join("sophie-neveu.md"));
     assert!(fs::symlink_metadata(&source).is_err(), "the source is gone");
     assert_eq!(fs::read_to_string(&moved).unwrap(), "Teabing\n");
+}
+
+#[test]
+fn a_rename_that_changes_only_letter_case_is_made() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    fs::write(root.join("hedwig.txt"), "owl").unwrap();
+    rename(&root, &root.join("hedwig.txt"), "Hedwig.txt").unwrap();
+    let names: Vec<_> = fs::read_dir(&root).unwrap().map(|entry| entry.unwrap().file_name()).collect();
+    assert_eq!(names, ["Hedwig.txt"]);
+}
+
+#[test]
+fn a_rename_to_the_same_name_or_a_hard_link_is_refused_as_taken() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let owl = root.join("hedwig.txt");
+    fs::write(&owl, "owl").unwrap();
+    fs::hard_link(&owl, root.join("errol.txt")).unwrap();
+    for name in ["hedwig.txt", "errol.txt"] {
+        assert!(matches!(rename(&root, &owl, name), Err(Error::Exists)), "{name}");
+    }
+}
+
+#[test]
+fn a_copy_is_private_from_the_moment_it_is_made() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = create_private(&dir.path().join("horcrux.key")).unwrap();
+    assert_eq!(file.metadata().unwrap().permissions().mode() & 0o777, 0o600);
 }

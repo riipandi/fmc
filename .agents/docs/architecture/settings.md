@@ -1,6 +1,6 @@
 # Architecture: Settings
 
-updated: 2026-12-25T00:58:40+07:00
+updated: 2026-12-25T16:47:27+07:00
 
 settings.json, its page, themes, and the remembered state. The record format and the list of every record: `../architecture.md`.
 
@@ -207,7 +207,7 @@ Alternatives considered:
 
 Context: The state file lists folder paths, which the flat file did not. Its size must stay bounded. A folder that is missing, such as one on an unmounted drive or a folder moved away, may be back later.
 
-Decision: `state::MAX_ROOTS` is 50. A save drops the least recently used entries past that count, by `used`. A folder whose path is missing keeps its entry, so an unmounted drive keeps its choices. `services::save_private` is the only writer of `state.json`, and it writes mode 0600 whatever the old file had. The settings file keeps its mode, since it lists no folder.
+Decision: `state::MAX_ROOTS` is 50. A save drops the least recently used entries past that count, by `used`. A folder whose path is missing keeps its entry, so an unmounted drive keeps its choices. `services::save_private` is the only writer of `state.json`, and it writes mode 0600 whatever the old file had. The settings file keeps its mode, since it lists no folder. A save writes at most 1 MiB: past it, visits are dropped, the least recently used root's first (`state::fit`), and bookmarks and values stay. A read takes up to 16 MiB. A file that is there but cannot be read refuses the save, since a save over it would erase the other roots (audit-00003, F-02).
 
 Consequences:
 

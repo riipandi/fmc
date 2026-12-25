@@ -99,3 +99,38 @@ fn a_create_makes_files_and_folders_and_skips_the_names_taken() {
     assert_eq!(fs::read_to_string(root.join("owls.txt")).unwrap(), "owls.txt", "nothing is overwritten");
     assert!(root.join("Gringotts").is_dir());
 }
+
+#[test]
+fn a_rename_that_changes_only_letter_case_is_made() {
+    let (_dir, root) = tree(&["hedwig.txt"]);
+    assert_eq!(rename(&root, &[change(&root, "hedwig.txt", "Hedwig.txt")]), Ok(1));
+    assert_eq!(names(&root), ["Hedwig.txt"]);
+}
+
+#[test]
+fn a_folder_and_entries_inside_it_are_renamed_in_one_batch() {
+    let (_dir, root) = tree(&[]);
+    fs::create_dir(root.join("vault")).unwrap();
+    fs::write(root.join("vault/key.txt"), "k").unwrap();
+    fs::write(root.join("vault/map.txt"), "m").unwrap();
+    let batch = [
+        change(&root, "vault", "gringotts"),
+        change(&root, "vault/key.txt", "map.txt"),
+        change(&root, "vault/map.txt", "key.txt"),
+    ];
+    assert_eq!(rename(&root, &batch), Ok(3));
+    assert_eq!(fs::read_to_string(root.join("gringotts/map.txt")).unwrap(), "k");
+    assert_eq!(fs::read_to_string(root.join("gringotts/key.txt")).unwrap(), "m");
+}
+
+#[test]
+fn a_failed_nested_batch_puts_every_entry_back() {
+    let (_dir, root) = tree(&[]);
+    fs::create_dir(root.join("vault")).unwrap();
+    fs::write(root.join("vault/key.txt"), "k").unwrap();
+    // The name is not valid, so the folder's own rename fails after the entry inside it has its new name.
+    let batch = [change(&root, "vault", "a\0b"), change(&root, "vault/key.txt", "griphook.txt")];
+    assert!(rename(&root, &batch).is_err());
+    assert_eq!(fs::read_to_string(root.join("vault/key.txt")).unwrap(), "k");
+    assert_eq!(names(&root), ["vault"]);
+}

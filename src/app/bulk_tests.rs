@@ -159,3 +159,17 @@ fn escape_closes_the_editor_and_writes_nothing() {
     assert!(b.model.borrow().overlay.is_none(), "Esc closes the editor");
     assert!(b.root.join("owls.txt").exists(), "nothing is renamed");
 }
+
+#[test]
+fn a_marked_name_that_is_not_utf8_refuses_the_editor_and_is_named() {
+    use std::os::unix::ffi::OsStrExt;
+    let b = browsing(&["owls.txt"]);
+    // APFS refuses such a name, so the mark alone names it.
+    let path = b.root.join(std::ffi::OsStr::from_bytes(b"Herm\xefone.txt"));
+    b.model.borrow_mut().browser.add_marks([b.root.join("owls.txt"), path]);
+    b.app.press("alt+r");
+    let m = b.model.borrow();
+    assert!(m.overlay.is_none(), "no line can hold the name");
+    let message = m.message.as_ref().map(|message| message.text.as_str());
+    assert_eq!(message, Some("Herm\u{fffd}one.txt: This name is not UTF-8, so fmc cannot rename it."));
+}

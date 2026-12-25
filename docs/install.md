@@ -90,7 +90,7 @@ GitHub allows 60 requests an hour from one address. A `GITHUB_TOKEN` in the envi
 
 ## Build from source
 
-See [Development](development.md#first-build). You need Rust 1.100 or newer and Zig 0.17.1.
+See [Development](development.md#first-build). You need Rust 1.101 or newer and Zig 0.17.1.
 
 ## Font and terminal
 

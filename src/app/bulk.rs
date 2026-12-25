@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use fmc::bulk::{Change, Editor, Purpose, create_plan, rename_plan};
+use fmc::bulk::{Change, Editor, Purpose, create_plan, paths_after, rename_plan};
 use fmc::overlay::Overlay;
 use opentui::prelude::*;
 
@@ -14,7 +14,8 @@ use crate::services::{self, Event, bulk as writes};
 use crate::ui::footer::Message;
 
 /// `Alt+r`: opens the editor with the marked entries' names, one per line in path order, or the row's name when nothing
-/// is marked. Since v0.19.0.
+/// is marked. A name the lines cannot hold as it is refuses the editor, since a save would rename it untouched. Since
+/// v0.19.0.
 pub fn open_rename(m: &mut Model) {
     let mut paths: Vec<PathBuf> = m.browser.marked().iter().cloned().collect();
     if paths.is_empty() {
@@ -25,6 +26,10 @@ pub fn open_rename(m: &mut Model) {
                 return;
             }
         }
+    }
+    if let Some((path, reason)) = paths.iter().find_map(|path| Some((path, write::rename_refusal(path)?))) {
+        m.message = Some(Message { text: format!("{}: {reason}", write::label(path)), error: true });
+        return;
     }
     let lines = paths.iter().map(|path| name_of(path)).collect();
     let folder = m.browser.tree.root().to_path_buf();
@@ -82,11 +87,10 @@ pub fn renamed(m: &mut Model, changes: &[Change], result: &Result<usize, String>
     match result {
         Ok(count) => {
             m.browser.remove_marks(changes.iter().map(|change| change.path.clone()));
-            m.browser.add_marks(
-                changes.iter().filter_map(|change| change.path.parent().map(|folder| folder.join(&change.to))),
-            );
+            let paths = paths_after(changes);
+            m.browser.add_marks(paths.iter().cloned());
             m.message = Some(Message { text: format!("Renamed {}.", entries(*count)), error: false });
-            for folder in folders(changes) {
+            for folder in folders(&paths) {
                 write::relist_shown(m, folder);
             }
         }
@@ -109,10 +113,10 @@ pub fn created(m: &mut Model, folder: PathBuf, result: &Result<Created, String>)
     }
 }
 
-/// The distinct folders of a batch, in order. Since v0.19.0.
-fn folders(changes: &[Change]) -> Vec<PathBuf> {
+/// The distinct folders `paths` are in, in order. Since v0.19.0.
+fn folders(paths: &[PathBuf]) -> Vec<PathBuf> {
     let mut folders: Vec<PathBuf> = Vec::new();
-    for folder in changes.iter().filter_map(|change| change.path.parent()) {
+    for folder in paths.iter().filter_map(|path| path.parent()) {
         if !folders.iter().any(|known| known == folder) {
             folders.push(folder.to_path_buf());
         }

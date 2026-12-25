@@ -2,6 +2,7 @@
 //! creates, which skips the names taken. Each step goes through `services/write.rs`, so a name is checked the same way
 //! a single rename or create checks it. Since v0.19.0.
 
+use std::cmp::Reverse;
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -20,12 +21,15 @@ pub struct Created {
 /// Renames the entries of `changes`, each to its new name in its folder, as one batch. Every changing entry first moves
 /// to a temporary name in its folder, and then to its new name, so a swap or a cycle never needs a name that an entry
 /// of the batch still holds. A new name taken by an entry the batch does not move refuses the batch before its first
-/// move. An error part way through undoes the moves made, in reverse. Returns the number of entries renamed. Since v0.19.0.
+/// move. A folder and entries inside it can be in one batch. An error part way through undoes the moves made, in reverse. Returns the number of entries renamed. Since v0.19.0.
 pub fn rename(root: &Path, changes: &[Change]) -> Result<usize, String> {
     let moved: HashSet<PathBuf> = changes.iter().map(|change| change.path.clone()).collect();
     for change in changes {
         let target = folder_of(&change.path)?.join(&change.to);
-        if fs::symlink_metadata(&target).is_ok() && !moved.contains(&target) {
+        if fs::symlink_metadata(&target).is_ok()
+            && !moved.contains(&target)
+            && !moved.iter().any(|path| write::is_recased(path, &target))
+        {
             return Err(format!("\"{}\" is taken, so nothing is renamed.", change.to));
         }
     }
@@ -41,18 +45,25 @@ pub fn rename(root: &Path, changes: &[Change]) -> Result<usize, String> {
     }
 }
 
-/// The two passes of a rename batch. `done` records each move as `(from, to)`, so a failure can undo it.
+/// The two passes of a rename batch, made for the deepest entries first and then a level up, so a path stands until its
+/// own turn: a folder moves only once the entries inside it have their names. `done` records each move as `(from, to)`,
+/// so a failure can undo it.
 fn move_all(root: &Path, changes: &[Change], done: &mut Vec<(PathBuf, PathBuf)>) -> Result<(), String> {
-    let mut temps = Vec::with_capacity(changes.len());
-    for (index, change) in changes.iter().enumerate() {
-        let folder = folder_of(&change.path)?;
-        let temp = write::rename(root, &change.path, &temp_name(folder, index)).map_err(|error| error.to_string())?;
-        done.push((change.path.clone(), temp.clone()));
-        temps.push(temp);
-    }
-    for (change, temp) in changes.iter().zip(&temps) {
-        let to = write::rename(root, temp, &change.to).map_err(|error| error.to_string())?;
-        done.push((temp.clone(), to));
+    let depth = |change: &Change| change.path.components().count();
+    let mut order: Vec<&Change> = changes.iter().collect();
+    order.sort_by_key(|change| Reverse(depth(change)));
+    for level in order.chunk_by(|a, b| depth(a) == depth(b)) {
+        let mut temps = Vec::with_capacity(level.len());
+        for (index, change) in level.iter().enumerate() {
+            let name = temp_name(folder_of(&change.path)?, index);
+            let temp = write::rename(root, &change.path, &name).map_err(|error| error.to_string())?;
+            done.push((change.path.clone(), temp.clone()));
+            temps.push(temp);
+        }
+        for (change, temp) in level.iter().zip(&temps) {
+            let to = write::rename(root, temp, &change.to).map_err(|error| error.to_string())?;
+            done.push((temp.clone(), to));
+        }
     }
     Ok(())
 }

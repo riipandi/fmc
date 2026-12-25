@@ -1,6 +1,6 @@
 # Architecture: Database
 
-updated: 2026-12-25T09:30:00+07:00
+updated: 2026-12-25T16:49:43+07:00
 
 The SQLite viewer. The record format and the list of every record: `../architecture.md`. Measurements: `../research/sqlite-viewer-spike.md`.
 
@@ -257,7 +257,7 @@ Alternatives considered:
 
 Context: the SQL page runs text the user writes against a file fmc must not change. A query can be endless or very large, and a statement kept from before, or a pasted one, must not run by itself.
 
-Decision: `Q` opens the page and only `Ctrl+s` and `r` run it; opening a database, a paste, and a file change run nothing. The text runs through the same connection guards as every read (`services/database.rs` `Database::query`): one statement, with text after it or a NUL refused, and `readonly()` asked beside the authorizer. Its rows are held as a source without a key, with each value whole up to 1 MiB and a row's values to 64 MiB together. A filter or a sort runs the statement again inside a `WITH` clause whose columns are named by their places, so repeated names do not clash. SQLite's heap is capped at 256 MiB, and a table's sort that meets it says the same as a query does. A query's rows are read one past the cap and no further. The job stops through the progress handler when the page is left, the view is closed, or the query runs again (plan-00034, D4, D8, O3). An error belongs to the text that ran: an edit takes it away, as does an answer that arrives for a text already changed, and a page without rows offers no row action. While the editor has the keys the result marks no row, so one place looks ready for typing (owner, 2026-12-25).
+Decision: `Q` opens the page and only `Ctrl+s` and `r` run it; opening a database, a paste, and a file change run nothing. The text runs through the same connection guards as every read (`services/database.rs` `Database::query`): one statement, with text after it or a NUL refused, and `readonly()` asked beside the authorizer. Its rows are held as a source without a key, with each value whole up to 1 MiB and a row's values to 64 MiB together. A filter or a sort runs the statement again inside a `WITH` clause whose columns are named by their places, so repeated names do not clash, and whose own name does not appear in the statement, so it hides no table the statement reads. SQLite's heap is capped at 256 MiB, and a table's sort that meets it says the same as a query does. A query's rows are read one past the cap and no further. The job stops through the progress handler when the page is left, the view is closed, or the query runs again (plan-00034, D4, D8, O3). An error belongs to the text that ran: an edit takes it away, as does an answer that arrives for a text already changed, and a page without rows offers no row action. While the editor has the keys the result marks no row, so one place looks ready for typing (owner, 2026-12-25).
 
 Consequences:
 

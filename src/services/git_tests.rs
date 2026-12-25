@@ -514,3 +514,57 @@ fn a_copy_folder_left_by_an_earlier_process_is_skipped() {
     }
     copies().retain(|dir| dir != &first && dir != &next);
 }
+
+#[test]
+fn a_read_runs_no_hook_of_the_repository() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let git = |args: &[&str]| {
+        let mut git = Command::new("git");
+        git.arg("-C").arg(&root).args(["-c", "user.name=Langdon", "-c", "user.email=langdon@example.com"]).args(args);
+        let done = git.output().unwrap();
+        assert!(done.status.success(), "{done:?}");
+    };
+    git(&["init", "-q"]);
+    let vault = root.join("vault.txt");
+    fs::write(&vault, "one\n").unwrap();
+    git(&["add", "."]);
+    git(&["commit", "-qm", "init"]);
+    let hook = root.join(".git/hooks/post-index-change");
+    fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    fs::write(&hook, format!("#!/bin/sh\ntouch '{}'\n", root.join("ran").display())).unwrap();
+    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+    // The same content under another time: git refreshes the entry and writes the index copy.
+    File::options()
+        .write(true)
+        .open(&vault)
+        .unwrap()
+        .set_modified(SystemTime::now() - Duration::from_secs(60))
+        .unwrap();
+    marks(&root).unwrap();
+    assert!(!root.join("ran").exists(), "browsing the folder ran its hook");
+}
+
+#[test]
+fn a_call_drops_the_variables_that_name_another_repository() {
+    let removed = |index| {
+        let command = command(Path::new("/srv/hogwarts"), index, &["status"]);
+        let named = command.get_envs().map(|(name, value)| (name.to_owned(), value.map(ToOwned::to_owned)));
+        named.collect::<std::collections::HashMap<_, _>>()
+    };
+    let none = removed(None);
+    assert!(REPOSITORY_ENV.iter().all(|name| none.get(std::ffi::OsStr::new(name)) == Some(&None)));
+    let index = removed(Some(Path::new("/tmp/index")));
+    assert_eq!(index[std::ffi::OsStr::new("GIT_INDEX_FILE")], Some("/tmp/index".into()), "fmc's own index stays");
+}
+
+#[test]
+fn the_folder_of_an_index_copy_is_the_owners_alone() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = create_copy_dir().unwrap();
+    let mode = fs::metadata(&dir).unwrap().permissions().mode() & 0o777;
+    fs::remove_dir(&dir).unwrap();
+    copies().retain(|copy| copy != &dir);
+    assert_eq!(mode, 0o700);
+}
