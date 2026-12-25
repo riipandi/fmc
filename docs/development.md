@@ -4,7 +4,7 @@ fmc builds on macOS (Apple silicon and Intel) and on Linux (x86_64 and aarch64).
 
 ## Prerequisites
 
-- Rust 1.100 or newer. `rustup` installs the pinned toolchain from `rust-toolchain.toml` the first time you run `cargo`.
+- Rust 1.101 or newer. `rustup` installs the pinned toolchain from `rust-toolchain.toml` the first time you run `cargo`.
 - Zig 0.17.1, exactly. fmc uses Zig once per OpenTUI version to build the native library, and the build stops on any other version. `brew install zig` may not install that version, so check with `zig version`.
 - [kache](https://github.com/kunobi-ninja/kache) (`cargo install kache --locked`), the compiler cache that the just tasks use. Optional with `KACHE=false`.
 - Git.

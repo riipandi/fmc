@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-[![Rust](https://img.shields.io/badge/rust-v1.100-orange.svg?logo=rust)](https://www.rust-lang.org/)
+[![Rust](https://img.shields.io/badge/rust-v1.101-orange.svg?logo=rust)](https://www.rust-lang.org/)
 [![Release](https://img.shields.io/github/v/release/riipandi/fmc?logo=github)](https://github.com/riipandi/fmc/releases)
 [![CI](https://github.com/riipandi/fmc/actions/workflows/ci.yml/badge.svg)](https://github.com/riipandi/fmc/actions/workflows/ci.yml)
 [![Release build](https://github.com/riipandi/fmc/actions/workflows/release.yml/badge.svg)](https://github.com/riipandi/fmc/actions/workflows/release.yml)
