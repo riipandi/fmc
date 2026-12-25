@@ -37,6 +37,8 @@ const READ_ONLY: &str = "Only a query that reads can run here.";
 const PRAGMAS: [&str; 6] =
     ["table_list", "table_xinfo", "index_list", "index_info", "foreign_key_list", "data_version"];
 
+mod around;
+
 /// A database open for one job.
 pub struct Database {
     connection: Connection,
@@ -301,10 +303,15 @@ pub fn locked(reason: &str) -> bool {
     reason.contains("locked") || reason.contains("busy")
 }
 
+/// The filter's pattern, and the filter as a number when it is one.
+fn filter_params(query: &Query) -> impl Iterator<Item = Value> {
+    query.pattern().map(Value::Text).into_iter().chain(query.number().map(Value::Real))
+}
+
 /// The parameters of `rules::held_sql`: the most rows, one more than are held to say whether there is more, and the
 /// filter's pattern.
 fn held_params(query: &Query) -> impl Iterator<Item = Value> {
-    std::iter::once(Value::Integer(rules::HELD_ROWS as i64 + 1)).chain(query.pattern().map(Value::Text))
+    std::iter::once(Value::Integer(rules::HELD_ROWS as i64 + 1)).chain(filter_params(query))
 }
 
 /// The rows of `found`, each read by `read`, up to `HELD_ROWS` rows or `HELD_BYTES`, and whether it has more.
@@ -547,8 +554,7 @@ impl Database {
     pub fn list(&self, table: &str, query: &Query, mut report: impl FnMut(Vec<i64>)) -> Result<bool, String> {
         let (columns, key) = self.source(table)?;
         let sql = rules::list_sql(table, &columns, key.ok_or("The table has no rowid to page by.")?, query);
-        let params = std::iter::once(Value::Integer(rules::LIST_ROWS as i64 + 1));
-        let params = params.chain(query.pattern().map(Value::Text));
+        let params = std::iter::once(Value::Integer(rules::LIST_ROWS as i64 + 1)).chain(filter_params(query));
         let mut statement = self.connection.prepare(&sql).map_err(message)?;
         let mut found = statement.query(params_from_iter(params)).map_err(message)?;
         let (mut batch, mut listed, mut reported) = (Vec::new(), 0, None::<Instant>);
@@ -592,119 +598,34 @@ impl Database {
         self.read(table, columns, key, at, 1, true)
     }
 
+    /// The row at place `at` of a source that cannot be paged, listed as `held` lists it under `query`, with its values
+    /// whole. Such a source names no row, so the one at that place is taken only while it reads as `shown` did.
+    pub fn held_row(&self, table: &str, query: &Query, at: u64, shown: &[Cell]) -> Result<Block, String> {
+        let (columns, _) = self.source(table)?;
+        // The statement `held` ran, so rows with equal sort values come in the same order.
+        let sql = rules::held_sql(table, &columns, query, true);
+        let mut statement = self.connection.prepare(&sql).map_err(message)?;
+        let mut found = statement.query(params_from_iter(held_params(query))).map_err(message)?;
+        let mut place = 0;
+        while let Some(row) = found.next().map_err(message)? {
+            if place == at {
+                let cells = cells(row, columns.len(), 0, rules::VALUE_BYTES)?;
+                if !rules::same_row(shown, &cells) {
+                    break;
+                }
+                return Ok(Block { columns, rowids: Vec::new(), rows: vec![cells] });
+            }
+            place += 1;
+        }
+        Err("This row changed or moved. Press r to read again.".into())
+    }
+
     /// One value of one row, up to `VALUE_BYTES`, or `None` when the row is gone. Since v0.21.0.
     pub fn value(&self, table: &str, at: At, column: usize) -> Result<Option<Cell>, String> {
         let (columns, key) = self.source(table)?;
         let column = columns.get(column).ok_or("The table has fewer columns now.")?.clone();
         let mut block = self.read(table, vec![column], key, at, 1, true)?;
         Ok(block.rows.pop().and_then(|mut row| row.pop()))
-    }
-
-    /// How many rows of a table come before `rowid`, walking only those.
-    fn count_before(&self, table: &str, key: &str, rowid: i64) -> Result<u64, String> {
-        let table = rules::quoted(table);
-        let sql = format!("SELECT count(*) FROM {table} WHERE {table}.{key}<?1");
-        self.connection.query_row(&sql, [rowid], |row| row.get::<_, i64>(0)).map(i64::cast_unsigned).map_err(message)
-    }
-
-    /// The blocks around the cursor of a table paged by rowid, after it changed. The cursor stays on the row `rowid`,
-    /// and on the place `cursor` when that row is gone. Without `count` the cursor keeps its place number, unless the
-    /// read reaches the table's start, which settles it.
-    fn around(
-        &self,
-        table: &str,
-        cursor: u64,
-        rowid: Option<i64>,
-        (offset, viewport): (u64, u64),
-        count: bool,
-        whole: bool,
-    ) -> Result<Fresh, String> {
-        let (_, key) = self.source(table)?;
-        let key = key.ok_or("The table has no rowid to page by.")?;
-        let (mut total, mut place) = (None, cursor);
-        if count {
-            let rows = self.count(table)?;
-            total = Some(rows);
-            place = match rowid {
-                Some(rowid) => self.count_before(table, key, rowid)?,
-                None => cursor.min(rows.saturating_sub(1)),
-            };
-        }
-        let most = |rows: u64| usize::try_from(rows).unwrap_or(usize::MAX);
-        // Once, so a program that keeps inserting cannot keep this reading.
-        let mut settle = !count;
-        loop {
-            let (above, below) = rules::around(place, offset, viewport);
-            // One row more before the cursor says whether the block at the start is the table's first.
-            let (mut read, present, at) = match rowid {
-                Some(rowid) => {
-                    let after = self.block(table, At::After(rowid.checked_sub(1)), most(below))?;
-                    let before = self.block(table, At::Before(Some(rowid)), most(above) + 1)?;
-                    (before, after.rowids.first() == Some(&rowid), Some(after))
-                }
-                None => (self.block(table, At::Offset(place - above), most(above + below))?, false, None),
-            };
-            let mut start = place - above;
-            let mut ends = read.rows.len() < most(above + below);
-            if let Some(after) = at {
-                let preceding = read.rows.len() as u64;
-                if preceding > above {
-                    if start == 0
-                        && std::mem::take(&mut settle)
-                        && let Some(rowid) = rowid
-                    {
-                        let before = self.count_before(table, key, rowid)?;
-                        if before != place {
-                            place = before;
-                            continue;
-                        }
-                    }
-                    read.rows.remove(0);
-                    read.rowids.remove(0);
-                } else if !count {
-                    // Every row before the cursor's is here, so its place is known.
-                    (place, start) = (preceding, 0);
-                } else {
-                    start = place.saturating_sub(preceding);
-                }
-                ends = after.rows.len() < most(below);
-                read.rowids.extend(after.rowids);
-                read.rows.extend(after.rows);
-            }
-            let past = start + read.rows.len() as u64;
-            // A row that is gone leaves the cursor at its place.
-            let cursor = if present { place } else { cursor };
-            let total = total.or_else(|| (ends && (past > 0 || start == 0)).then_some(past));
-            let cursor = total.map_or(cursor, |total| cursor.min(total.saturating_sub(1)));
-            let row = if whole && total != Some(0) {
-                let at = match rowid {
-                    Some(rowid) if present => At::Row(rowid),
-                    _ => At::Offset(cursor),
-                };
-                let mut found = self.row(table, at)?;
-                found.rows.pop().map(|cells| (found.rowids.first().copied(), cells))
-            } else {
-                None
-            };
-            let blocks = rules::blocks(start, read, ends);
-            return Ok(Fresh { blocks, cursor, total, counted: count, row });
-        }
-    }
-
-    /// The blocks of a filtered or sorted list by their rowids, with the row `row` whole.
-    fn relisted(&self, table: &str, blocks: &[(u64, Vec<i64>)], row: Option<i64>) -> Result<Fresh, String> {
-        let blocks = blocks
-            .iter()
-            .map(|(number, rowids)| Ok((*number, self.listed(table, rowids)?)))
-            .collect::<Result<_, String>>()?;
-        let row = match row {
-            Some(rowid) => {
-                let mut found = self.row(table, At::Row(rowid))?;
-                found.rows.pop().map(|cells| (Some(rowid), cells))
-            }
-            None => None,
-        };
-        Ok(Fresh { blocks, row, ..Fresh::default() })
     }
 
     /// The rows of a block query.

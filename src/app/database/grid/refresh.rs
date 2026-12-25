@@ -73,7 +73,11 @@ impl Grid {
                 cache.insert(number, block, &keep);
             }
         }
-        (self.error, self.measured) = (None, BTreeSet::new());
+        // A list that failed is as short as it was: its reason stays until `r`.
+        if !self.list.as_ref().is_some_and(|list| list.failed) {
+            self.error = None;
+        }
+        self.measured = BTreeSet::new();
         if let Some(page) = &mut self.row {
             match fresh.row {
                 Some((rowid, cells)) if self.cursor == cursor => {

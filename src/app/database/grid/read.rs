@@ -2,11 +2,13 @@
 
 use super::*;
 
-/// What a read asks the database for: rows from a place, at most so many, or the rows with these rowids.
+/// What a read asks the database for: rows from a place, at most so many, the rows with these rowids, or the row of a
+/// source without a key, by its place and the values it showed.
 #[derive(Debug, PartialEq)]
 pub enum Fetch {
     At(At, usize),
     Rows(Vec<i64>),
+    Held(u64, Vec<Cell>),
 }
 
 impl Grid {
@@ -21,7 +23,7 @@ impl Grid {
             // A result's row page draws from the held rows.
             return None;
         } else if let Some(page) = &self.row {
-            (PageRead::Row(self.cursor), Fetch::At(self.row_place(page)?, 1))
+            (PageRead::Row(self.cursor), self.row_place(page)?)
         } else if let Rows::Keyed(cache) = &self.rows {
             match &self.list {
                 Some(list) => {
@@ -39,6 +41,7 @@ impl Grid {
         let asked = match &fetch {
             Fetch::At(_, limit) => *limit,
             Fetch::Rows(rowids) => rowids.len(),
+            Fetch::Held(..) => 1,
         };
         self.loading = Some((read, asked));
         Some((read, fetch))
@@ -58,7 +61,7 @@ impl Grid {
     }
 
     /// Where the row page reads its row from, or `None` when it has it.
-    fn row_place(&self, page: &RowPage) -> Option<At> {
+    fn row_place(&self, page: &RowPage) -> Option<Fetch> {
         let cursor = self.cursor;
         let last = page.read.as_ref();
         if last.is_some_and(|(at, ..)| *at == cursor) {
@@ -66,7 +69,7 @@ impl Grid {
         }
         // A list names the row; the rows beside it by rowid are not the ones beside it on screen.
         if self.list.is_some() {
-            return Some(self.at_cursor()).filter(|at| matches!(at, At::Row(_)));
+            return self.cursor_row();
         }
         // Beside the row last read, its rowid finds this one without counting rows.
         let beside = last.and_then(|&(at, rowid, _)| {
@@ -77,10 +80,10 @@ impl Grid {
                 (cursor.checked_add(1) == Some(at)).then_some(At::Before(Some(rowid)))
             }
         });
-        Some(match (&self.rows, beside) {
-            (Rows::Keyed(cache), Some(beside)) if cache.rowid(cursor).is_none() => beside,
-            _ => self.at_cursor(),
-        })
+        match (&self.rows, beside) {
+            (Rows::Keyed(cache), Some(beside)) if cache.rowid(cursor).is_none() => Some(Fetch::At(beside, 1)),
+            _ => self.cursor_row(),
+        }
     }
 
     /// The blocks of the rows in view and of the cursor's row.

@@ -41,6 +41,8 @@ struct List {
     done: bool,
     /// The list was cut at its cap.
     capped: bool,
+    /// The list ended in an error, which holds until the rows are read anew.
+    failed: bool,
 }
 
 /// One open table. Since v0.21.0.
@@ -191,7 +193,7 @@ impl Grid {
         list.done = true;
         match done {
             Ok(capped) => list.capped = *capped,
-            Err(reason) => self.error = Some(reason.clone()),
+            Err(reason) => (list.failed, self.error) = (true, Some(reason.clone())),
         }
         let found = list.rowids.len() as u64;
         if std::mem::take(&mut self.to_end) {
@@ -239,18 +241,27 @@ impl Grid {
         self.values(self.cursor)?.get(self.column)
     }
 
-    /// The row under the cursor as a query reads it: by its rowid when that is known. Since v0.21.0.
-    pub fn at_cursor(&self) -> At {
+    /// How the row under the cursor is read whole, by its rowid when that is known, or `None` when there is no row there:
+    /// no rows at all, or a list or a source not read that far. Since v0.21.0.
+    pub fn cursor_row(&self) -> Option<Fetch> {
         match &self.rows {
             Rows::Keyed(cache) => match &self.list {
                 Some(list) => {
                     let rowid = usize::try_from(self.cursor).ok().and_then(|at| list.rowids.get(at));
-                    rowid.map_or(At::Offset(self.cursor), |&rowid| At::Row(rowid))
+                    rowid.map(|&rowid| Fetch::At(At::Row(rowid), 1))
                 }
-                None => cache.row_read(self.cursor),
+                None => {
+                    let there = self.total.is_none_or(|total| self.cursor < total);
+                    there.then(|| Fetch::At(cache.row_read(self.cursor), 1))
+                }
             },
-            Rows::Held(_) => At::Offset(self.cursor),
+            Rows::Held(_) => Some(Fetch::Held(self.cursor, self.values(self.cursor)?.to_vec())),
         }
+    }
+
+    /// Why there is nothing to copy while `cursor_row` is `None`. Since v0.21.0.
+    pub fn no_row(&self) -> &'static str {
+        if self.end() == Some(0) { "Nothing to copy." } else { "The row is still being read." }
     }
 
     /// Puts the cursor on `row`, within the rows there are. Since v0.21.0.

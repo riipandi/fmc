@@ -129,7 +129,7 @@ Alternatives considered:
 
 Context: the reader filters before it knows the columns, and a phone has no room for a form of conditions.
 
-Decision: a grid's filter keeps the rows whose values hold the typed text in any column (`LIKE`, with `%`, `_`, and `\` matching themselves, so ASCII case is ignored); a blob is never matched. The list of tables filters by name, a part in any case. `Enter` and `Esc` close the filter's line and keep the filter, and a second `Esc` clears it, as in the folder table. "Filter by this value" in the menu puts the cell's text in the same filter. Each database keeps its list's filter, and each table its filter and sort, for the session (plan-00034, D11).
+Decision: a grid's filter keeps the rows whose values hold the typed text in any column (`LIKE`, with `%`, `_`, and `\` matching themselves, so ASCII case is ignored); a blob is never matched. A filter that reads as a number also keeps the reals equal to it, since SQLite writes a large or a small real in another shape than the grid does. The list of tables filters by name, a part in any case. `Enter` and `Esc` close the filter's line and keep the filter, and a second `Esc` clears it, as in the folder table. "Filter by this value" in the menu puts the cell's text in the same filter. Each database keeps its list's filter, and each table its filter and sort, for the session (plan-00034, D11).
 
 Consequences:
 
@@ -140,7 +140,7 @@ Consequences:
 
 Context: a view, a virtual table, a `WITHOUT ROWID` table, and a table whose columns hide every rowid name have no key to page by, and a view can be any query.
 
-Decision: such a source is read once, at most 10,000 rows or 64 MiB (`Database::held`), and the page pages through what is held. A `first 10,000 rows` pill shows when there are more. The list of tables says which tables are paged (`Table::keyed`).
+Decision: such a source is read once, at most 10,000 rows or 64 MiB (`Database::held`), and the page pages through what is held. A row's whole values, for the row page and a copy, come from the same statement under the same filter and sort, stepped to the row's place, and only while that row still reads as it was shown (`Database::held_row`); otherwise the page says the row changed or moved. A list filtered to nothing, or not read that far, has no row under the cursor (`Grid::cursor_row`). A `first 10,000 rows` pill shows when there are more. The list of tables says which tables are paged (`Table::keyed`).
 
 Consequences:
 

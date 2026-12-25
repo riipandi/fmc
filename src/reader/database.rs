@@ -303,6 +303,20 @@ impl Cell {
     }
 }
 
+/// Whether `whole`, a row read with its values whole, is the one a grid showed as `shown`, whose long texts are cut.
+pub fn same_row(shown: &[Cell], whole: &[Cell]) -> bool {
+    shown.len() == whole.len()
+        && shown.iter().zip(whole).all(|pair| match pair {
+            (Cell::Text { text, bytes, cut: true }, Cell::Text { text: all, bytes: size, cut: long }) => {
+                // A value cut in both reads says its size twice; the second cut can also be the shorter, when the row
+                // as a whole is past what is held.
+                all.starts_with(text.as_str()) && (!long || bytes == size) || *long && text.starts_with(all.as_str())
+            }
+            (Cell::Text { text, .. }, Cell::Text { text: all, .. }) => text == all,
+            (shown, whole) => shown == whole,
+        })
+}
+
 /// A real as SQLite writes it: with its point, `8.0` for a whole one.
 fn real(number: f64) -> String {
     format!("{number:?}")

@@ -32,6 +32,13 @@ impl Query {
         !self.filter.trim().is_empty()
     }
 
+    /// The filter as a number, when it is one. A real is also matched by its value: SQLite writes a large or a small one
+    /// in another shape than the grid does, so its text alone would not find the value it was taken from.
+    pub fn number(&self) -> Option<f64> {
+        let number = self.filters().then(|| self.filter.trim().parse::<f64>().ok()).flatten();
+        number.filter(|number| !number.is_nan())
+    }
+
     /// The `LIKE` pattern of the filter, in which `%`, `_`, and `\` match themselves. Since v0.21.0.
     pub fn pattern(&self) -> Option<String> {
         self.filters().then(|| {
@@ -48,9 +55,10 @@ impl Query {
     }
 }
 
-/// The `WHERE` of the filter, whose pattern is `?2`, over every column of `table`. A blob is never matched, and never
+/// The `WHERE` of the filter, whose pattern is `?2`, over every column of `table`, and with `number` the reals that equal
+/// `?3`. A blob is never matched, and never
 /// loaded.
-fn kept(table: &str, columns: &[String]) -> String {
+fn kept(table: &str, columns: &[String], number: bool) -> String {
     // The arms of a `CASE` are a list; a chain of `OR` as long as a wide table is deeper than SQLite takes.
     let arms: String = columns
         .iter()
@@ -59,7 +67,15 @@ fn kept(table: &str, columns: &[String]) -> String {
             format!(" WHEN typeof({column})<>'blob' AND {column} LIKE ?2 ESCAPE '\\' THEN 1")
         })
         .collect();
-    format!(" WHERE CASE{arms} ELSE 0 END")
+    let reals: String = columns
+        .iter()
+        .filter(|_| number)
+        .map(|name| {
+            let column = format!("{table}.{}", quoted(name));
+            format!(" WHEN typeof({column})='real' AND {column}=?3 THEN 1")
+        })
+        .collect();
+    format!(" WHERE CASE{arms}{reals} ELSE 0 END")
 }
 
 /// The terms of the sort, and then `key`, the rowid, in the same direction, so equal values keep one order.
@@ -76,7 +92,7 @@ fn order(table: &str, query: &Query, key: Option<&str>) -> String {
 /// `key` is the rowid's name. Since v0.21.0.
 pub fn list_sql(table: &str, columns: &[String], key: &str, query: &Query) -> String {
     let table = quoted(table);
-    let kept = if query.filters() { kept(&table, columns) } else { String::new() };
+    let kept = if query.filters() { kept(&table, columns, query.number().is_some()) } else { String::new() };
     format!("SELECT {table}.{key} FROM {table}{kept}{} LIMIT ?1", order(&table, query, Some(key)))
 }
 
@@ -86,7 +102,7 @@ pub fn held_sql(table: &str, columns: &[String], query: &Query, whole: bool) -> 
     let mut sql = select_sql(table, columns, None, whole);
     let table = quoted(table);
     if query.filters() {
-        sql.push_str(&kept(&table, columns));
+        sql.push_str(&kept(&table, columns, query.number().is_some()));
     }
     sql.push_str(&order(&table, query, None));
     sql.push_str(" LIMIT ?1");

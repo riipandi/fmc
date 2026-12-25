@@ -599,5 +599,7 @@ impl Browsing {
 
 #[path = "database/refresh_tests.rs"]
 mod refreshing;
+#[path = "database/rows_tests.rs"]
+mod rows;
 #[path = "database/sql_tests.rs"]
 mod sql;

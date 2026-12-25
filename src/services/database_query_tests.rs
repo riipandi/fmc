@@ -140,3 +140,42 @@ fn one_row_that_names_a_large_value_in_every_column_is_held_within_the_bound() {
     assert_eq!(block.rows[0].len(), 200);
     assert!(weight < rules::HELD_BYTES + (1 << 20), "{weight}");
 }
+
+#[test]
+fn filtering_by_a_real_value_finds_its_row_whatever_its_size() {
+    let (_folder, path) = folder();
+    create(
+        &path,
+        "CREATE TABLE p(id INTEGER PRIMARY KEY, r REAL);
+        INSERT INTO p VALUES (1,1e100), (2,1.5e-7), (3,0.1+0.2), (4,2.5), (5,1e16), (6,1e15), (7,-9e999);",
+    );
+    let block = run(&path, &flag(), |database| database.block("p", At::After(None), 256)).unwrap().0;
+    for (id, row) in block.rowids.iter().zip(&block.rows) {
+        let query = Query { filter: row[1].copied().unwrap(), sort: None };
+        let mut found = Vec::new();
+        run(&path, &flag(), |database| database.list("p", &query, |rowids| found.extend(rowids))).unwrap();
+        assert!(found.contains(id), "{:?} finds {found:?}", query.filter);
+    }
+}
+
+#[test]
+fn a_row_without_a_key_is_read_by_the_same_query_and_refused_once_it_changed() {
+    let (_folder, path) = folder();
+    create(
+        &path,
+        "CREATE TABLE w(k TEXT PRIMARY KEY, n) WITHOUT ROWID;
+        INSERT INTO w VALUES ('a',3), ('b',1), ('c',2); CREATE INDEX wn ON w(n);",
+    );
+    let query = Query { filter: String::new(), sort: Some(Sorted { column: "n".into(), desc: false }) };
+    let held = run(&path, &flag(), |database| database.held("w", &query)).unwrap().0.0;
+    for (place, shown) in held.rows.iter().enumerate() {
+        let read = run(&path, &flag(), |database| database.held_row("w", &query, place as u64, shown));
+        assert_eq!(read.unwrap().0.rows, std::slice::from_ref(shown));
+    }
+    // Another row is at the first place now, and no row is at the fourth.
+    create(&path, "UPDATE w SET n=9 WHERE k='b';");
+    for place in [0, 3] {
+        let read = run(&path, &flag(), |database| database.held_row("w", &query, place, &held.rows[0]));
+        assert!(read.map(|_| ()).is_err_and(|reason| reason.contains("changed or moved")), "{place}");
+    }
+}

@@ -59,6 +59,7 @@ impl Database {
         let sql = grid.sql.clone();
         self.ask(proxy, move |path| {
             let result = database::run(path, &stop, |database| match &fetch {
+                Fetch::Held(at, shown) => database.held_row(&table, &query, *at, shown).map(|block| (block, false)),
                 Fetch::Rows(rowids) => database.listed(&table, rowids).map(|block| (block, false)),
                 Fetch::At(..) if read == PageRead::Held => match &sql {
                     Some(sql) => database.query(sql, &query),

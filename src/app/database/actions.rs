@@ -3,12 +3,13 @@
 use std::time::Instant;
 
 use fmc::keys::{Action, Focus};
-use fmc::reader::database::{At, Cell, row_json};
+use fmc::reader::database::{Cell, row_json};
 use fmc::text::{copied_summary, display_label};
 use opentui::prelude::*;
 
 use super::super::folder::DOUBLE_CLICK;
 use super::super::{Model, layout, write};
+use super::grid::Fetch;
 use super::query::{filter_by_value, sort_by_header};
 use super::{Database, name_text, open, press, remember, shown_mut};
 use crate::services::database::{self, Answer};
@@ -35,19 +36,34 @@ fn copied_row(columns: &[String], cells: &[Cell]) -> Result<(String, String), St
 /// Reads the row under the cursor whole on a worker, for a copy of it or of one of its values.
 fn copy_whole(database: &Database, proxy: &AppProxy, column: Option<usize>) {
     let Some(grid) = &database.grid else { return };
-    let (table, stop, at): (_, _, At) = (grid.table.clone(), grid.stop.0.clone(), grid.at_cursor());
+    let Some(place) = grid.cursor_row() else { return };
+    let (table, query, stop) = (grid.table.clone(), grid.query.clone(), grid.stop.0.clone());
     database.ask(proxy, move |path| {
         let gone = || "This row is gone. Press r to read again.".to_string();
-        let result = database::run(path, &stop, |database| match column {
-            Some(column) => database.value(&table, at, column)?.ok_or_else(gone).and_then(|cell| copied(&cell)),
-            None => {
-                let mut block = database.row(&table, at)?;
-                let cells = block.rows.pop().ok_or_else(gone)?;
-                copied_row(&block.columns, &cells)
+        let result = database::run(path, &stop, |database| {
+            let mut block = match (&place, column) {
+                // By its rowid, one value is read alone.
+                (Fetch::At(at, _), Some(column)) => {
+                    return database.value(&table, *at, column)?.ok_or_else(gone).and_then(|cell| copied(&cell));
+                }
+                (Fetch::At(at, _), None) => database.row(&table, *at)?,
+                (Fetch::Held(at, shown), _) => database.held_row(&table, &query, *at, shown)?,
+                (Fetch::Rows(_), _) => return Err(gone()),
+            };
+            let cells = block.rows.pop().ok_or_else(gone)?;
+            match column {
+                Some(column) => cells.get(column).ok_or_else(gone).and_then(copied),
+                None => copied_row(&block.columns, &cells),
             }
         });
         Answer::Copy(result.map(|(text, _)| text))
     });
+}
+
+/// Why the grid that shows has no row to copy, when its cursor is on none.
+fn no_row(database: &Database) -> Option<&'static str> {
+    let grid = database.grid.as_ref().filter(|grid| database.page.is_none() && grid.row.is_none())?;
+    grid.cursor_row().is_none().then(|| grid.no_row())
 }
 
 /// `y`: the value under the cursor, or the table's name on a page with no values. A value the grid cut is read whole
@@ -59,6 +75,10 @@ pub(super) fn copy(m: &mut Model) {
     // A query that has not run, or failed, has no value.
     if database.sql.is_some() && database.grid.as_ref().is_none_or(|grid| !grid.has_rows()) {
         m.database_copy = Some(Err("Nothing to copy.".into()));
+        return;
+    }
+    if let Some(reason) = no_row(database) {
+        m.database_copy = Some(Err(reason.into()));
         return;
     }
     let result = match database.grid.as_ref().filter(|_| database.page.is_none()) {
@@ -83,6 +103,10 @@ pub(super) fn copy_row(m: &mut Model) {
     let proxy = m.proxy.clone();
     let Some(database) = shown_mut(m) else { return };
     let Some(grid) = database.grid.as_ref().filter(|_| database.page.is_none()) else { return };
+    if let Some(reason) = no_row(database) {
+        m.database_copy = Some(Err(reason.into()));
+        return;
+    }
     match grid.record().or_else(|| grid.held_row().filter(|_| grid.sql.is_some())) {
         Some(cells) => m.database_copy = Some(copied_row(&grid.columns, cells)),
         None if grid.sql.is_none() => copy_whole(database, &proxy, None),
@@ -108,7 +132,10 @@ pub(super) fn anchor(m: &Model) -> (u16, u16) {
     let line = m.shown.database().and_then(|database| match (&database.page, &database.grid) {
         (Some(_), _) => None,
         (None, Some(grid)) => grid.cursor_line().map(|line| line + database.above()),
-        (None, None) => database.cursor.checked_sub(database.top).map(|line| line + 2),
+        (None, None) => {
+            let at = database.visible().iter().position(|&at| at == database.cursor);
+            at.and_then(|at| at.checked_sub(database.top)).map(|line| line + 2)
+        }
     });
     let line = u16::try_from(line.unwrap_or(0)).unwrap_or(0);
     (layout::width(m, m.columns) + 5, LIST_TOP + line)
@@ -246,8 +273,9 @@ pub fn click(m: &mut Model, x: usize, line: usize, menu: Option<(u16, u16)>) {
                 }
             }
             None => {
+                // The lines are of the tables the name filter keeps.
                 let at = line.checked_sub(2).filter(|&line| line < database.viewport).map(|line| database.top + line);
-                if let Some(at) = at.filter(|&at| at < database.tables.len()) {
+                if let Some(at) = at.and_then(|at| database.visible().get(at).copied()) {
                     double =
                         database.last_click.is_some_and(|(last, when)| last == at && when.elapsed() <= DOUBLE_CLICK);
                     database.last_click = (!double).then(|| (at, Instant::now()));
