@@ -255,3 +255,22 @@ fn a_press_moves_the_keys_between_the_editor_and_the_rows() {
     click(&mut b.model.borrow_mut(), 8, 0, None);
     assert!(editing());
 }
+
+#[test]
+fn the_result_has_no_row_cursor_while_the_query_is_edited() {
+    let b = browsing(100);
+    b.sql();
+    b.app.paste("SELECT title FROM books ORDER BY id");
+    b.press(&["ctrl+s"]);
+    b.await_screen("Volume 1");
+    // The bracketed cell, and the accent bar before the row's number.
+    let marked = |screen: &str| screen.contains("│[") || screen.contains("││▎");
+    assert!(!marked(&b.screen()), "{}", b.screen());
+    b.press(&["escape"]);
+    assert!(b.screen().contains("│[") && b.screen().contains("││▎"), "{}", b.screen());
+    b.press(&["shift+q"]);
+    assert!(!marked(&b.screen()), "the editor took the keys back:\n{}", b.screen());
+    // The tree takes the keys from the editor.
+    b.press(&["tab"]);
+    assert!(marked(&b.screen()), "{}", b.screen());
+}

@@ -707,7 +707,11 @@ pub fn sync(
     if !reading {
         database.filter_line = None;
     }
-    if database.sql.is_some() {
+    if let Some(sql) = &database.sql {
+        let typing = reading && sql.editing;
+        if let Some(grid) = &mut database.grid {
+            grid.no_cursor = typing;
+        }
         return Some(database.draw_sql(ui, width, viewport, p, measure, &proxy));
     }
     if database.page.is_none()

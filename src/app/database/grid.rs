@@ -83,6 +83,8 @@ pub struct Grid {
     /// Why the rows cannot be read.
     error: Option<String>,
     pub row: Option<RowPage>,
+    /// The keys go to something else, a query's editor, so no row is marked. Since v0.21.0.
+    pub no_cursor: bool,
     last_click: Option<(u64, usize, Instant)>,
     /// Stops the page's reads and its count when the page ends.
     pub stop: Stop,
@@ -120,6 +122,7 @@ impl Grid {
             left: 0,
             viewport: 0,
             follow: true,
+            no_cursor: false,
             to_end: false,
             loading: None,
             error: None,
@@ -465,7 +468,10 @@ impl Grid {
             sort: self.sorted(),
             left: self.left,
             rows: &rows,
-            cursor: (self.cursor.checked_sub(self.top).map(|line| line as usize), self.column),
+            cursor: (
+                self.cursor.checked_sub(self.top).filter(|_| !self.no_cursor).map(|line| line as usize),
+                self.column,
+            ),
             number,
             note,
             detail,
