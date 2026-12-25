@@ -3,10 +3,10 @@
 
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions};
 use std::io;
 use std::ops::Deref;
-use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -63,15 +63,21 @@ fn identity(metadata: &fs::Metadata) -> Identity {
 /// or one of its sidecar files, goes through this. Since v0.21.0.
 pub fn lease(path: &Path) -> io::Result<Lease> {
     let mut held = held();
-    // By `stat` first: a held file must not be opened again. It also keeps a FIFO's open from waiting for a writer.
+    let refused = || io::Error::other("Not a regular file.");
+    // By `stat` first: a held file must not be opened again.
     let found = fs::metadata(path)?;
     if !found.is_file() {
-        return Err(io::Error::other("Not a regular file."));
+        return Err(refused());
     }
     let mut named = identity(&found);
     if !held.contains_key(&named) {
-        let file = File::open(path)?;
-        named = identity(&file.metadata()?);
+        // Another kind of file may have taken the name since. A pipe's open would wait for a writer with the mutex held.
+        let file = OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(path)?;
+        let opened = file.metadata()?;
+        if !opened.is_file() {
+            return Err(refused());
+        }
+        named = identity(&opened);
         match held.entry(named) {
             // Another file took the name between the two calls, and it is one held already.
             Entry::Occupied(mut entry) => entry.get_mut().spare.push(file),

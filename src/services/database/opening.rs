@@ -69,8 +69,7 @@ fn watched(file: &Path, mode: OpenMode, held: Option<&Lease>) -> Option<Mark> {
     if mode != OpenMode::SharedWal {
         return mark(held?, COUNTED_BYTES).ok();
     }
-    // SQLite locks nothing of the log, so it takes a descriptor of its own.
-    let log = File::open(beside(file, "-wal")).and_then(|log| mark(&log, SALTED_BYTES)).ok()?;
+    let log = lease(&beside(file, "-wal")).and_then(|log| mark(&log, SALTED_BYTES)).ok()?;
     Some(Mark { written: (0, 0, 0), ..log })
 }
 
