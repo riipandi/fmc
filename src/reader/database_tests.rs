@@ -171,7 +171,7 @@ fn a_list_orders_by_the_rowid_in_the_sorts_direction() {
     let sorted = |desc| Query { filter: String::new(), sort: Some(Sorted { column: "house".into(), desc }) };
     let sql = list_sql("owls", &columns, "rowid", &sorted(true));
     assert_eq!(sql, r#"SELECT "owls".rowid FROM "owls" ORDER BY "owls"."house" DESC,"owls".rowid DESC LIMIT ?1"#);
-    let sql = held_sql("post", &columns, &sorted(false));
+    let sql = held_sql("post", &columns, &sorted(false), false);
     assert!(sql.ends_with(r#"FROM "post" ORDER BY "post"."house" LIMIT ?1"#), "{sql}");
 }
 

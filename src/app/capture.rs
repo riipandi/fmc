@@ -6,11 +6,19 @@ use fmc::line_edit::edit_of;
 
 use super::*;
 
+/// Wires the keys, and a terminal's paste, which only the SQL page's editor takes.
 pub fn wire(app: &App, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui>>) {
-    let (model, ui) = (model.clone(), ui.clone());
+    let (keyed, painted) = (model.clone(), ui.clone());
     app.on_key_capture(move |cx, event| {
         let Some(named) = keys::name(event) else { return };
-        press_key(cx, &model, &ui, &named);
+        press_key(cx, &keyed, &painted, &named);
+    });
+    let (model, ui) = (model.clone(), ui.clone());
+    app.on_paste(move |cx, text| {
+        if database::paste(&mut model.borrow_mut(), text) {
+            cx.stop_propagation();
+            paint(cx.app(), &mut model.borrow_mut(), &mut ui.borrow_mut());
+        }
     });
 }
 
@@ -90,6 +98,14 @@ pub fn press_key(cx: &mut Cx<'_>, model: &Rc<RefCell<Model>>, ui: &Rc<RefCell<Ui
     if database::filtering(&m) && prompt_takes(named.key()) {
         cx.stop_propagation();
         database::filter_key(&mut m, named.key());
+        paint(cx.app(), &mut m, &mut ui.borrow_mut());
+        repaint_after_layout(cx.app(), model, ui);
+        return;
+    }
+    // The SQL page takes `Ctrl+s`, and in its editor every plain key.
+    if database::sql_takes(&m, named.key()) {
+        cx.stop_propagation();
+        database::sql_key(&mut m, named.key());
         paint(cx.app(), &mut m, &mut ui.borrow_mut());
         repaint_after_layout(cx.app(), model, ui);
         return;

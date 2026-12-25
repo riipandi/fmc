@@ -132,6 +132,8 @@ pub enum Action {
     SortColumn(bool),
     /// A database grid: back to the table's own order. Since v0.21.0.
     SortNone,
+    /// `Q` in a database: the SQL page, where a read-only query is written and run. Since v0.21.0.
+    OpenQuery,
     /// `o` on a tree row or in the reader: opens the row, or the shown file, with the default app.
     OpenDefault,
     /// `O` in the tree or the reader: lists the apps for the row or the shown file, and picks one.
@@ -275,9 +277,10 @@ pub const KEY_SECTIONS: &[(&str, &[KeyRow])] = &[
             ("H L", "five columns"),
             ("[ ]", "previous / next row, on a row's page"),
             ("f /", "filter the tables by name, or the rows by any value"),
-            ("Esc", "clear the filter"),
+            ("Esc", "clear the filter; on the SQL page, leave the editor, then the page"),
             (",s ,S ,n", "sort by this column, up or down; the table's own order"),
             ("m", "the table's schema; m again returns"),
+            ("Q", "the SQL page, or its editor again; Ctrl+s there runs the query"),
             ("Backspace -", "up one page; from the tables, back to the file list"),
             ("r", "read the database again"),
             ("y", "copy the value, or the table's name in the list"),
@@ -394,6 +397,7 @@ const ROW_ACTIONS: &[(&str, &str, &[Action])] = &[
     ("Database", "f /", &[Action::FilterTable]),
     ("Database", ",s ,S ,n", &[Action::SortColumn(false), Action::SortColumn(true), Action::SortNone]),
     ("Database", "m", &[Action::ToggleMarkdown]),
+    ("Database", "Q", &[Action::OpenQuery]),
     ("Database", "Backspace -", &[Action::DatabaseBack]),
     ("Database", "r", &[Action::Reload]),
     ("Database", "y", &[Action::Copy]),

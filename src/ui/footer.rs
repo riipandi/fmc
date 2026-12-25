@@ -231,12 +231,19 @@ impl FooterState {
         let mut segments = bars::page_segments(self.page, self.mode == Mode::Diff, all_files, self.selection);
         // A database has nothing to search: its page offers the schema, and the way back from it.
         if let (Page::Reader, Some(page), false) = (self.page, self.database, self.selection) {
-            let label = match page {
-                DatabasePage::Schema { rows: true } => "Rows",
-                DatabasePage::Schema { rows: false } => "Tables",
-                _ => "Schema",
+            let (label, key) = match page {
+                DatabasePage::Schema { rows: true } => ("Rows", "m"),
+                DatabasePage::Schema { rows: false } => ("Tables", "m"),
+                DatabasePage::Results { .. } => ("Edit", "Q"),
+                _ => ("Schema", "m"),
             };
-            segments[1] = bars::Segment { label: label.into(), key: "m" };
+            segments[1] = bars::Segment { label: label.into(), key };
+            // The editor takes a plain key as text, so its bar has only keys that are not.
+            if page == DatabasePage::Editor {
+                segments = [("Done", "Esc"), ("Run", "Ctrl+s")]
+                    .map(|(label, key)| bars::Segment { label: label.into(), key })
+                    .into();
+            }
         }
         // Its key is empty, so a tap on the count does nothing: `S` clears the marks from the keyboard.
         if self.marked > 0 && self.page == Page::Files {

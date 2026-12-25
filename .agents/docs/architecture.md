@@ -273,5 +273,6 @@ The SQLite viewer: the crate, the open rule, the guards, and how rows are read.
 - Decision: a value past 1 MiB is shown in part and never copied in part
 - Decision: a database is found by its first bytes, not by its name
 - Decision: a changed database is read again in place
+- Decision: a user's query runs only when asked, as one guarded job
 - Decision: a database's pages live in the reader pane
 - Decision: tables are counted only while the reader has the focus

@@ -81,9 +81,9 @@ pub fn list_sql(table: &str, columns: &[String], key: &str, query: &Query) -> St
 }
 
 /// The query of the rows of a source that cannot be paged by rowid, filtered and sorted: `?1` is the most rows, and
-/// `?2` the filter's pattern. Since v0.21.0.
-pub fn held_sql(table: &str, columns: &[String], query: &Query) -> String {
-    let mut sql = select_sql(table, columns, None, false);
+/// `?2` the filter's pattern. `whole` reads each value as the row page does (`block_sql`). Since v0.21.0.
+pub fn held_sql(table: &str, columns: &[String], query: &Query, whole: bool) -> String {
+    let mut sql = select_sql(table, columns, None, whole);
     let table = quoted(table);
     if query.filters() {
         sql.push_str(&kept(&table, columns));

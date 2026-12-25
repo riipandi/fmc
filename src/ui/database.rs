@@ -10,9 +10,11 @@ use super::folder::Piece;
 use super::styled::{Measure, fit_middle, fit_start};
 
 mod grid;
+mod sql;
 pub use grid::{
     GRID_CHROME, GridPage, RowLine, grid, notice, number_width, placed, row_lines, row_window, scroll_left,
 };
+pub use sql::{editor, said};
 
 /// The lines the list of tables takes beside its tables: the header, its rule, a blank line, and the summary.
 /// Since v0.21.0.

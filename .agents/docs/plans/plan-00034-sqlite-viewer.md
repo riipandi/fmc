@@ -1,7 +1,7 @@
 ---
 status: in-progress
 created: 2026-12-25T07:08:23+07:00
-updated: 2026-12-25T09:20:00+07:00
+updated: 2026-12-25T10:21:52+07:00
 phases:
     - id: 1
       title: The read-only database service
@@ -25,8 +25,8 @@ phases:
       note: "A -journal event also asks for the check, against D12's text: macOS reports no write to a database another program keeps open. The check compares the stamps of the database and its -wal, so nothing is read unless one changed. Writer test, 500 commits at 100 a second with no busy timeout: WAL 0 locked, rollback journal 0 to 2 locked once it is read at most once a second."
     - id: 6
       title: The SQL page
-      status: pending
-      note: O3 approved
+      status: done
+      note: "Its own modules, app/database/sql.rs and ui/database/sql.rs, with a small line editor rather than the bulk editor's box; no SQL highlighting. Ctrl+s and r run; SQLite's heap is capped at 256 MiB and a row's values at 64 MiB. One long step (a bare count, one function call) is not interrupted, a PRAGMA or EXPLAIN result cannot be filtered, and a running query holds a rollback database's lock. At 80 columns the footer has no room for the Q hint on the list and the grid; ? and Space name it."
     - id: 7
       title: Docs sync, ledger close, handover
       status: pending

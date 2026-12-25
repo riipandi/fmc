@@ -57,7 +57,7 @@ impl Database {
         match &self.grid {
             _ if self.page.is_some() => None,
             Some(grid) => grid.row.is_none().then_some(grid.query.filter.as_str()),
-            None => Some(&self.filter),
+            None => self.sql.is_none().then_some(&self.filter),
         }
     }
 

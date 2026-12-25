@@ -231,3 +231,23 @@ Alternatives considered:
 - Ignoring `-journal` events — rejected: macOS reports no write to a database another program keeps open, so a rollback database would not refresh until that program closed it.
 - Rebuilding a filter or a sort on each event — rejected: a busy writer would keep a core at work.
 - Keeping one connection and watching `data_version` — rejected with D5: an open snapshot blocks checkpoints.
+
+## Decision: a user's query runs only when asked, as one guarded job
+
+Context: the SQL page runs text the user writes against a file fmc must not change. A query can be endless or very large, and a statement kept from before, or a pasted one, must not run by itself.
+
+Decision: `Q` opens the page and only `Ctrl+s` and `r` run it; opening a database, a paste, and a file change run nothing. The text runs through the same connection guards as every read (`services/database.rs` `Database::query`): one statement, with text after it or a NUL refused, and `readonly()` asked beside the authorizer. Its rows are held as a source without a key, with each value whole up to 1 MiB and a row's values to 64 MiB together. A filter or a sort runs the statement again inside a `WITH` clause whose columns are named by their places, so repeated names do not clash. SQLite's heap is capped at 256 MiB. The job stops through the progress handler when the page is left, the view is closed, or the query runs again (plan-00034, D4, D8, O3).
+
+Consequences:
+
+- (positive) An endless query, with rows or with none, stops with the page.
+- (negative) A sort or a grouping that needs more than 256 MiB fails with a message. The cap is SQLite's for the whole process.
+- (negative) One long step, such as a bare `count(*)` or a single function call, is not interrupted until it ends.
+- (negative) A result of `PRAGMA` or `EXPLAIN` cannot be filtered or sorted, since it cannot stand in a `WITH` clause; the error shows in its place.
+- (negative) A query that runs on a rollback database keeps its shared lock, so another program's commit waits or fails until it ends or the page is left.
+
+Alternatives considered:
+
+- Several statements in one run — rejected: one grid shows one result.
+- Paging a result with `LIMIT` and `OFFSET` — rejected: each page would run the query again.
+- Running again when the database changes — rejected: a heavy query would keep a core at work.

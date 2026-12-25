@@ -88,6 +88,8 @@ pub struct Grid {
     pub counted_at: Option<Instant>,
     /// The database changed since the filter or sort was built, or since a held source was read.
     pub changed: bool,
+    /// Some when the rows are a query's result: the statement that ran. A sort or a filter runs it again.
+    pub sql: Option<String>,
 }
 
 impl Grid {
@@ -120,7 +122,23 @@ impl Grid {
             stop: Stop::default(),
             counted_at: None,
             changed: false,
+            sql: None,
         }
+    }
+
+    /// The page of the rows `sql` gives, held as a source that cannot be paged is. Since v0.21.0.
+    pub fn result(sql: String, id: u64) -> Self {
+        Self { sql: Some(sql), ..Self::new(String::new(), false, id, None, (0, 0)) }
+    }
+
+    /// Why the rows cannot be read. Since v0.21.0.
+    pub fn error(&self) -> Option<&str> {
+        self.error.as_deref()
+    }
+
+    /// The values of the row under the cursor, as the grid holds them. Since v0.21.0.
+    pub fn held_row(&self) -> Option<&[Cell]> {
+        self.values(self.cursor)
     }
 
     /// Forgets what was read, for `r`: the cursor, the pages, and the filter and sort stay. Since v0.21.0.
@@ -132,9 +150,10 @@ impl Grid {
         let (columns, widths) = (std::mem::take(&mut self.columns), std::mem::take(&mut self.widths));
         let numeric = std::mem::take(&mut self.numeric);
         let query = std::mem::take(&mut self.query);
+        let sql = self.sql.take();
         // The count shows until the new one is in.
         let grid = Grid::new(std::mem::take(&mut self.table), self.keyed, id, self.total, place);
-        *self = Grid { row, top, columns, widths, numeric, query, ..grid };
+        *self = Grid { row, top, columns, widths, numeric, query, sql, ..grid };
     }
 
     /// Reads the rows again under `query`, from the first one. The table's count stays. Since v0.21.0.
@@ -341,6 +360,10 @@ impl Grid {
     /// `row 120 of 5,000,000 · column 2 of 6`, without the count until it is known, then what a filter or a sort adds:
     /// that it still runs or was cut, and the filter's text. A line longer than `room` cells leaves out the column.
     fn summary(&self, room: usize, measure: Measure<'_>) -> String {
+        // A result has no place until its rows are in.
+        if self.sql.is_some() && self.end().is_none() {
+            return String::new();
+        }
         let number = |row: u64| grouped(usize::try_from(row).unwrap_or(usize::MAX));
         let mut text = match self.end() {
             Some(0) => "0 rows".into(),
@@ -404,6 +427,7 @@ impl Grid {
             Some(reason) => Some((display_label(reason), p.error)),
             None if self.end() == Some(0) && self.query.filters() => Some(("No row matches.".to_string(), p.muted)),
             None if self.end() == Some(0) => Some(("No rows.".to_string(), p.muted)),
+            None if !known && self.sql.is_some() => Some(("running… leaving the page stops it.".to_string(), p.muted)),
             None if !known => Some(("reading…".to_string(), p.muted)),
             None => None,
         };

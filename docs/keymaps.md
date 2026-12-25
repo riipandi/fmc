@@ -148,11 +148,12 @@ The filter narrows the list or the rows as you type. `Enter` and `Esc` close its
 | five columns | `H` `L` |
 | previous / next row, on a row's page | `[` `]` |
 | filter the tables by name, or the rows by any value | `f` `/` |
-| clear the filter | `Esc` |
+| clear the filter; on the SQL page, leave the editor, then the page | `Esc` |
 | sort by this column, up or down; the table's own order | `,s` `,S` `,n` |
 | the table's schema; m again returns | `m` |
 | up one page; from the tables, back to the file list | `Backspace` `-` |
 | read the database again | `r` |
+| the SQL page, or its editor again; Ctrl+s there runs the query | `Q` |
 | copy the value, or the table's name in the list | `y` |
 | copy the row as JSON | `Y` |
 | the actions of the page | `space` |
@@ -320,6 +321,7 @@ The names are fixed; a name that changes is a breaking change to the file. A def
 | `sort_column` | `, s` |
 | `sort_column_desc` | `, S` |
 | `sort_none` | `, n` |
+| `open_query` | `Q` |
 | `database_back` | `backspace` `-` |
 | `column_previous` | `h` `left` |
 | `column_next` | `l` `right` |

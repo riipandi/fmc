@@ -765,3 +765,6 @@ fn a_rollback_database_is_read_at_most_once_a_second_and_a_wal_one_is_not_held()
         assert_eq!(read.elapsed() > Duration::from_millis(500), paced, "{journal}: {:?}", read.elapsed());
     }
 }
+
+#[path = "database/sql_tests.rs"]
+mod sql;

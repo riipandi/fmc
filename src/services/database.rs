@@ -27,7 +27,12 @@ const LIST_WAIT: Duration = Duration::from_millis(100);
 const STOP_STEPS: c_int = 1000;
 /// The largest value a connection reads, and the longest statement it takes.
 const MAX_VALUE: i32 = 64 << 20;
-const MAX_SQL: i32 = 1 << 20;
+pub const MAX_SQL: i32 = 1 << 20;
+/// The most memory SQLite takes, over all of fmc's connections: a query's sort or grouping is built in memory, and
+/// fails past this.
+const MAX_HEAP: i64 = 256 << 20;
+/// What a statement that would do more than read is answered with.
+const READ_ONLY: &str = "Only a query that reads can run here.";
 /// The pragmas that only describe the schema, and `data_version`, which FTS5 runs inside its queries.
 const PRAGMAS: [&str; 6] =
     ["table_list", "table_xinfo", "index_list", "index_info", "foreign_key_list", "data_version"];
@@ -295,6 +300,61 @@ pub fn locked(reason: &str) -> bool {
     reason.contains("locked") || reason.contains("busy")
 }
 
+/// The parameters of `rules::held_sql`: the most rows, one more than are held to say whether there is more, and the
+/// filter's pattern.
+fn held_params(query: &Query) -> impl Iterator<Item = Value> {
+    std::iter::once(Value::Integer(rules::HELD_ROWS as i64 + 1)).chain(query.pattern().map(Value::Text))
+}
+
+/// The rows of `found`, each read by `read`, up to `HELD_ROWS` rows or `HELD_BYTES`, and whether it has more.
+fn hold(
+    mut found: rusqlite::Rows<'_>,
+    mut read: impl FnMut(&rusqlite::Row<'_>) -> Result<Vec<Cell>, String>,
+) -> Result<(Vec<Vec<Cell>>, bool), String> {
+    let (mut rows, mut weight, mut over) = (Vec::new(), 0, false);
+    while let Some(row) = found.next().map_err(refusal)? {
+        let cells = read(row)?;
+        weight += cells.iter().map(Cell::weight).sum::<usize>();
+        rows.push(cells);
+        if weight > rules::HELD_BYTES {
+            over = true;
+            break;
+        }
+    }
+    let more = over || rows.len() > rules::HELD_ROWS;
+    rows.truncate(rules::HELD_ROWS);
+    Ok((rows, more))
+}
+
+/// `names` with a number after each that came before, as SQLite renames them in a subquery.
+fn unique(names: impl Iterator<Item = String>) -> Vec<String> {
+    let mut taken: Vec<String> = Vec::new();
+    for name in names {
+        let mut free = name.clone();
+        let mut number = 0;
+        while taken.contains(&free) {
+            number += 1;
+            free = format!("{name}:{number}");
+        }
+        taken.push(free);
+    }
+    taken
+}
+
+/// A refusal of a user's statement in plainer words where SQLite's say little.
+fn refusal(error: rusqlite::Error) -> String {
+    match error {
+        rusqlite::Error::MultipleStatement => "Run one statement at a time.".into(),
+        rusqlite::Error::InvalidParameterCount(..) => "A query takes no parameters.".into(),
+        rusqlite::Error::Empty => "Nothing to run.".into(),
+        error => match message(error) {
+            reason if reason.contains("not authorized") || reason.contains("readonly database") => READ_ONLY.into(),
+            reason if reason == "out of memory" => "The query needs more than 256 MiB of memory.".into(),
+            reason => reason,
+        },
+    }
+}
+
 /// SQLite's own words for an error.
 fn message(error: rusqlite::Error) -> String {
     match error {
@@ -314,6 +374,7 @@ impl Database {
         connection.set_db_config(DbConfig::SQLITE_DBCONFIG_TRUSTED_SCHEMA, false)?;
         // A sort in memory leaves no temporary file.
         connection.pragma_update(None, "temp_store", "MEMORY")?;
+        connection.pragma_update(None, "hard_heap_limit", MAX_HEAP)?;
         connection.set_limit(Limit::SQLITE_LIMIT_LENGTH, MAX_VALUE)?;
         connection.set_limit(Limit::SQLITE_LIMIT_SQL_LENGTH, MAX_SQL)?;
         let stop = stop.clone();
@@ -431,25 +492,53 @@ impl Database {
     /// `HELD_BYTES`, and whether it has more. Since v0.21.0.
     pub fn held(&self, table: &str, query: &Query) -> Result<(Block, bool), String> {
         let (columns, _) = self.source(table)?;
-        let sql = rules::held_sql(table, &columns, query);
-        // One row more than is held says whether there is more.
-        let params = std::iter::once(Value::Integer(rules::HELD_ROWS as i64 + 1));
-        let params = params.chain(query.pattern().map(Value::Text));
+        let sql = rules::held_sql(table, &columns, query, false);
         let mut statement = self.connection.prepare(&sql).map_err(message)?;
-        let mut found = statement.query(params_from_iter(params)).map_err(message)?;
-        let (mut rows, mut weight, mut over) = (Vec::new(), 0, false);
-        while let Some(row) = found.next().map_err(message)? {
-            let cells = cells(row, columns.len(), 0, rules::BLOCK_VALUE_BYTES)?;
-            weight += cells.iter().map(Cell::weight).sum::<usize>();
-            rows.push(cells);
-            if weight > rules::HELD_BYTES {
-                over = true;
-                break;
-            }
-        }
-        let more = over || rows.len() > rules::HELD_ROWS;
-        rows.truncate(rules::HELD_ROWS);
+        let found = statement.query(params_from_iter(held_params(query))).map_err(message)?;
+        let (rows, more) = hold(found, |row| cells(row, columns.len(), 0, rules::BLOCK_VALUE_BYTES))?;
         Ok((Block { columns, rowids: Vec::new(), rows }, more))
+    }
+
+    /// The rows of one statement the user wrote, filtered and sorted by `query`, held as a source that cannot be paged
+    /// is, with each value whole up to `VALUE_BYTES`. Text after the statement refuses it, and so does anything but a
+    /// read: nothing of a refused text runs. Since v0.21.0.
+    pub fn query(&self, sql: &str, query: &Query) -> Result<(Block, bool), String> {
+        // SQLite stops reading at a NUL, so what follows would be left out without a word.
+        if sql.contains('\0') {
+            return Err("The query holds a NUL character.".into());
+        }
+        let mut statement = self.prepare_read(sql)?;
+        let columns = unique(statement.column_names().map(str::to_owned));
+        let count = columns.len();
+        if query.is_empty() {
+            let found = statement.query([]).map_err(refusal)?;
+            let (rows, more) = hold(found, |row| {
+                bounded(count, rules::VALUE_BYTES, |column, most| Ok(cell(row.get_ref(column)?, ValueRef::Null, most)))
+            })?;
+            return Ok((Block { columns, rowids: Vec::new(), rows }, more));
+        }
+        // The statement as SQLite took it, without what follows it, named so a filter and a sort reach each column.
+        let inner = statement.expanded_sql().ok_or("The query is too long to filter or sort.")?;
+        let inner = inner.trim_end().trim_end_matches(';');
+        let names: Vec<String> = (0..count).map(|column| column.to_string()).collect();
+        let listed = names.iter().map(|name| rules::quoted(name)).collect::<Vec<_>>().join(",");
+        let mut query = query.clone();
+        if let Some(sort) = &mut query.sort {
+            let at = columns.iter().position(|name| *name == sort.column).ok_or("The sorted column is gone.")?;
+            sort.column.clone_from(&names[at]);
+        }
+        let held = rules::held_sql("q", &names, &query, true);
+        let mut statement = self.prepare_read(&format!("WITH \"q\"({listed}) AS (\n{inner}\n) {held}"))?;
+        let found = statement.query(params_from_iter(held_params(&query))).map_err(refusal)?;
+        let (rows, more) = hold(found, |row| cells(row, count, 0, rules::VALUE_BYTES))?;
+        Ok((Block { columns, rowids: Vec::new(), rows }, more))
+    }
+
+    /// One statement that only reads, or why `sql` is not one.
+    fn prepare_read(&self, sql: &str) -> Result<rusqlite::Statement<'_>, String> {
+        let statement = self.connection.prepare(sql).map_err(refusal)?;
+        // The authorizer refuses a write already; SQLite's own word on the statement is asked too.
+        if statement.readonly() { Ok(statement) } else { Err(READ_ONLY.into()) }
     }
 
     /// Lists the rowids of the rows `query` keeps, in its order, up to `LIST_ROWS`, and says whether there are more.
@@ -652,11 +741,26 @@ impl Database {
 /// The `count` values of a result row, from its column `first` (`rules::block_sql`).
 fn cells(row: &rusqlite::Row<'_>, count: usize, first: usize, most: usize) -> Result<Vec<Cell>, String> {
     let step = if rules::marked(count) { 2 } else { 1 };
+    bounded(count, most, |column, most| {
+        let at = first + step * column;
+        let mark = if step == 2 { row.get_ref(at + 1)? } else { ValueRef::Null };
+        Ok(cell(row.get_ref(at)?, mark, most))
+    })
+}
+
+/// The `count` values of one row, each up to `most` bytes and together up to `HELD_BYTES`: one row of a view or a
+/// query can name the same large value in every column.
+fn bounded(
+    count: usize,
+    most: usize,
+    mut read: impl FnMut(usize, usize) -> rusqlite::Result<Cell>,
+) -> Result<Vec<Cell>, String> {
+    let mut left = rules::HELD_BYTES;
     (0..count)
         .map(|column| {
-            let at = first + step * column;
-            let mark = if step == 2 { row.get_ref(at + 1)? } else { ValueRef::Null };
-            Ok(cell(row.get_ref(at)?, mark, most))
+            let value = read(column, most.min(left))?;
+            left = left.saturating_sub(value.weight());
+            Ok(value)
         })
         .collect::<rusqlite::Result<Vec<Cell>>>()
         .map_err(message)

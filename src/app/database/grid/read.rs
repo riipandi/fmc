@@ -17,6 +17,9 @@ impl Grid {
         }
         let (read, fetch) = if matches!(self.rows, Rows::Held(None)) {
             (PageRead::Held, Fetch::At(At::After(None), 0))
+        } else if self.sql.is_some() {
+            // A result's row page draws from the held rows.
+            return None;
         } else if let Some(page) = &self.row {
             (PageRead::Row(self.cursor), Fetch::At(self.row_place(page)?, 1))
         } else if let Rows::Keyed(cache) = &self.rows {

@@ -266,8 +266,10 @@ impl Cell {
             Cell::Integer(number) => number.to_string(),
             Cell::Real(number) => real(*number),
             Cell::Text { text, cut, .. } => {
-                let mut line = display_text(text).replace('\n', "↵").replace('\t', " ");
-                if *cut {
+                // No line of the screen holds more than a block's share of a value.
+                let start = &text[..text.floor_char_boundary(BLOCK_VALUE_BYTES)];
+                let mut line = display_text(start).replace('\n', "↵").replace('\t', " ");
+                if *cut || start.len() < text.len() {
                     line.push('…');
                 }
                 line

@@ -87,6 +87,7 @@ pub fn hint_presses(key: &str) -> Option<Vec<Named>> {
         "Ctrl+d Ctrl+u" => vec![press("d", "d", true)],
         "Ctrl+o Alt+i" => vec![press("o", "o", true)],
         "Ctrl+/" => vec![press("/", "/", true)],
+        "Ctrl+s" => vec![press("s", "s", true)],
         single if single.chars().count() == 1 => vec![press(single, single, false)],
         _ => return None,
     })

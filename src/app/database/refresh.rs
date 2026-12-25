@@ -149,6 +149,8 @@ pub(super) fn answered(
                 shown.expire_counts();
                 shown.counted_at = None;
             }
+            // A forced read of unchanged files marks nothing.
+            let moved = shown.refresh.stamp != Some(reread.listed.stamp);
             notice = listed(shown, &reread.listed, kept);
             if let Some(schema) = shown.page.as_mut()
                 && let Some((table, found)) = &reread.schema
@@ -164,7 +166,8 @@ pub(super) fn answered(
                         counted = fresh.counted;
                         grid.reread(id, cursor, fresh.clone());
                     }
-                    None => grid.mark_changed(),
+                    None if moved => grid.mark_changed(),
+                    None => {}
                 }
             }
             // A count that fell due while this read ran is owed at once.
@@ -229,7 +232,8 @@ pub(super) fn listed(shown: &mut Database, listed: &Listed, kept: Option<String>
     shown.file.clone_from(&listed.file);
     shown.refresh.stamp = Some(listed.stamp);
     shown.listed = Some(Ok(()));
-    let open = shown.grid.as_ref().map(|grid| (&grid.table, Some(grid.keyed())));
+    // A query's result is no table's page.
+    let open = shown.grid.as_ref().filter(|grid| grid.sql.is_none()).map(|grid| (&grid.table, Some(grid.keyed())));
     let open = open.or_else(|| shown.page.as_ref().map(|page| (&page.table, None)));
     if let Some((table, keyed)) = open
         && !listed.tables.iter().any(|new| new.name == *table && keyed.is_none_or(|keyed| keyed == new.keyed))

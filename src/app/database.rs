@@ -1,6 +1,6 @@
 //! The database view on the UI thread: a SQLite file's tables as a list, one table's rows, one row, a table's schema,
-//! and the worker jobs that read them. Every read is a short job (`services/database.rs`), stopped with the page or the
-//! showing that asked for it. The list counts nothing until the reader takes the focus. Since v0.21.0.
+//! and the page of a query. Every read is a short job (`database/jobs.rs`), stopped with the page or the showing that
+//! asked for it. The list counts nothing until the reader takes the focus. Since v0.21.0.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -8,17 +8,15 @@ use std::time::{Duration, Instant};
 
 use fmc::keys::{Action, Focus};
 use fmc::line_edit::Line;
-use fmc::reader::database::{At, HELD_ROWS, OpenMode, Query, Schema, Table};
+use fmc::reader::database::{HELD_ROWS, OpenMode, Query, Schema, Table};
 use fmc::reader::motion::{HALF_PAGE, PAGE};
 use fmc::text::{display_label, grouped};
 use fmc::theme::Palette;
-use opentui::prelude::AppProxy;
 
 use super::hex::Stop;
 use super::reader::{self, Shown};
 use super::{Model, Ui};
-use crate::services::database::{self, Answer, PageRead};
-use crate::services::{self, Event};
+use crate::services::database::Answer;
 use crate::ui::database as view;
 use crate::ui::footer::Message;
 use crate::ui::hints::DatabasePage;
@@ -26,9 +24,11 @@ use crate::ui::styled::Measure;
 
 mod actions;
 mod grid;
+mod jobs;
 mod overview;
 mod query;
 mod refresh;
+mod sql;
 
 use grid::Fetch;
 
@@ -38,6 +38,8 @@ use query::{clear_filter, open_filter, sort};
 pub use query::{filter_key, filtering};
 use refresh::Refresh;
 pub use refresh::{changed, check, held, recount};
+use sql::Sql;
+pub use sql::{key as sql_key, paste, takes as sql_takes};
 
 /// How long one table's count on the list may take before it shows `–`.
 const COUNT_LIMIT: Duration = Duration::from_secs(2);
@@ -76,6 +78,8 @@ pub struct Places {
     filter: String,
     cells: HashMap<String, (u64, usize)>,
     queries: HashMap<String, Query>,
+    /// The SQL page's text.
+    sql: String,
 }
 
 /// The schema page of one table. Since v0.21.0.
@@ -122,6 +126,8 @@ pub struct Database {
     grid: Option<Box<grid::Grid>>,
     /// Some while the schema page shows.
     page: Option<Page>,
+    /// Some while the SQL page shows; `grid` then holds its result.
+    sql: Option<Sql>,
     /// Stops the list and schema reads when the showing ends.
     stop: Stop,
     /// Stops the counts: with the showing, and when the reader loses the focus.
@@ -150,6 +156,7 @@ impl Database {
             last_click: None,
             grid: None,
             page: None,
+            sql: None,
             stop: Stop::default(),
             counting: None,
         }
@@ -157,6 +164,9 @@ impl Database {
 
     /// The table of the page that shows, else the one under the cursor.
     fn table(&self) -> Option<&str> {
+        if self.sql.is_some() {
+            return None;
+        }
         match (&self.page, &self.grid) {
             (Some(page), _) => Some(&page.table),
             (None, Some(grid)) => Some(&grid.table),
@@ -169,18 +179,21 @@ impl Database {
 
     /// The breadcrumb of a page under the list, after the file's name. Since v0.21.0.
     pub fn trail(&self) -> Option<Vec<String>> {
+        let row = |cursor: u64| grouped(usize::try_from(cursor.saturating_add(1)).unwrap_or(usize::MAX));
+        let file = display_label(&self.path.file_name().unwrap_or_default().to_string_lossy());
+        if self.sql.is_some() {
+            let cursor = self.grid.as_ref().filter(|grid| grid.row.is_some()).map(|grid| row(grid.cursor));
+            return Some([file, "SQL".into()].into_iter().chain(cursor).collect());
+        }
         let table = display_label(match (&self.page, &self.grid) {
             (Some(page), _) => &page.table,
             (None, Some(grid)) => &grid.table,
             (None, None) => return None,
         });
-        let file = display_label(&self.path.file_name().unwrap_or_default().to_string_lossy());
         let mut trail = vec![file, table];
         match (&self.page, &self.grid) {
             (Some(_), _) => trail.push("schema".into()),
-            (None, Some(grid)) if grid.row.is_some() => {
-                trail.push(grouped(usize::try_from(grid.cursor.saturating_add(1)).unwrap_or(usize::MAX)));
-            }
+            (None, Some(grid)) if grid.row.is_some() => trail.push(row(grid.cursor)),
             _ => {}
         }
         Some(trail)
@@ -188,6 +201,10 @@ impl Database {
 
     /// Which page shows, for the footer's keys. Since v0.21.0.
     pub fn shown_page(&self) -> DatabasePage {
+        if let Some(sql) = &self.sql {
+            let row = self.grid.as_ref().is_some_and(|grid| grid.row.is_some());
+            return if sql.editing { DatabasePage::Editor } else { DatabasePage::Results { row } };
+        }
         match (&self.page, &self.grid) {
             (Some(_), grid) => DatabasePage::Schema { rows: grid.is_some() },
             (None, Some(grid)) if grid.row.is_some() => DatabasePage::Row,
@@ -235,6 +252,9 @@ impl Database {
 
     /// The scroll's row in the page that shows.
     fn set_top(&mut self, top: usize) {
+        if self.sql.is_some() && self.grid.is_none() {
+            return;
+        }
         match (&mut self.page, &mut self.grid) {
             (Some(page), _) => {
                 let lines = page.lines.as_ref().map_or(0, |(_, lines)| lines.len());
@@ -251,99 +271,6 @@ impl Database {
             (None, Some(grid)) => usize::try_from(grid.top()).unwrap_or(usize::MAX),
             (None, None) => self.top,
         }
-    }
-
-    fn list(&self, proxy: &AppProxy) {
-        let (path, generation, stop) = (self.path.clone(), self.serial, self.stop.0.clone());
-        services::spawn(proxy, move || {
-            let answer = Answer::Tables(database::list_tables(&path, &stop));
-            Event::Database { path, generation, answer }
-        });
-    }
-
-    fn read_schema(&self, proxy: &AppProxy, table: String) {
-        let (path, generation, stop) = (self.path.clone(), self.serial, self.stop.0.clone());
-        services::spawn(proxy, move || {
-            let result = database::run(&path, &stop, |database| database.schema(&table)).map(|(schema, _)| schema);
-            Event::Database { path, generation, answer: Answer::Schema { table, result } }
-        });
-    }
-
-    /// Runs `job` on a worker for the table's page, stopped when the page ends.
-    fn ask(&self, proxy: &AppProxy, job: impl FnOnce(&Path) -> Answer + Send + 'static) {
-        let (path, generation) = (self.path.clone(), self.serial);
-        services::spawn(proxy, move || {
-            let answer = job(&path);
-            Event::Database { path, generation, answer }
-        });
-    }
-
-    /// Counts the shown table, with no limit: the end of a long one is worth waiting for.
-    fn count_table(&self, proxy: &AppProxy) {
-        let Some(grid) = self.grid.as_ref().filter(|grid| grid.keyed()) else { return };
-        let (page, table, stop) = (grid.id, grid.table.clone(), grid.stop.0.clone());
-        self.ask(proxy, move |path| {
-            let found = database::run(path, &stop, |database| {
-                Ok((database.count(&table)?, database.block(&table, At::Before(None), 1)?))
-            });
-            let (rows, last) = found.ok().map(|((rows, last), _)| (rows, last)).unzip();
-            Answer::Total { page, rows, last }
-        });
-    }
-
-    /// Sends the read the table's page needs now, if it needs one and none is in flight.
-    fn read_rows(&mut self, proxy: &AppProxy) {
-        let Some(grid) = &mut self.grid else { return };
-        let Some((read, fetch)) = grid.next_read() else { return };
-        let (page, table, query, stop) = (grid.id, grid.table.clone(), grid.query.clone(), grid.stop.0.clone());
-        self.ask(proxy, move |path| {
-            let result = database::run(path, &stop, |database| match &fetch {
-                Fetch::Rows(rowids) => database.listed(&table, rowids).map(|block| (block, false)),
-                Fetch::At(..) if read == PageRead::Held => database.held(&table, &query),
-                Fetch::At(at, _) if matches!(read, PageRead::Row(_)) => {
-                    database.row(&table, *at).map(|block| (block, false))
-                }
-                Fetch::At(at, limit) => database.block(&table, *at, *limit).map(|block| (block, false)),
-            });
-            Answer::Page { page, read, result: result.map(|(answer, _)| answer) }
-        });
-    }
-
-    /// Counts the tables not yet counted while `reading`, on one worker, and stops it when the reader is left.
-    fn count(&mut self, proxy: &AppProxy, reading: bool) {
-        if !reading {
-            if self.counting.take().is_some() {
-                self.revert_counts();
-            }
-            return;
-        }
-        // Not while the list is read: a count is reported by its table's place, which a new list may move.
-        if self.counting.is_some() || !matches!(self.listed, Some(Ok(()))) {
-            return;
-        }
-        let mut wanted = Vec::new();
-        for (table, count) in &mut self.tables {
-            *count = match *count {
-                Count::NotAsked => Count::Pending,
-                Count::Stale(rows) => Count::Recounting(rows),
-                _ => continue,
-            };
-            wanted.push(table.name.clone());
-        }
-        if wanted.is_empty() {
-            return;
-        }
-        let stop = Stop::default();
-        let flag = stop.0.clone();
-        self.counting = Some(stop);
-        self.counted_at = Some(Instant::now());
-        let (path, generation) = (self.path.clone(), self.serial);
-        services::stream(proxy, move |send| {
-            database::count_each(&path, &wanted, &flag, COUNT_LIMIT, |table, rows| {
-                let answer = Answer::Rows { table: table.to_string(), rows };
-                send(Event::Database { path: path.clone(), generation, answer });
-            });
-        });
     }
 }
 
@@ -429,7 +356,7 @@ pub fn answer(m: &mut Model, path: &Path, generation: u64, answer: &Answer) {
         }
         Answer::Tables(Err(reason)) => {
             shown.tables.clear();
-            (shown.grid, shown.page) = (None, None);
+            (shown.grid, shown.page, shown.sql) = (None, None, None);
             shown.counting = None;
             shown.listed = Some(Err(reason.clone()));
         }
@@ -446,7 +373,9 @@ pub fn answer(m: &mut Model, path: &Path, generation: u64, answer: &Answer) {
         }
         Answer::Page { page, read, result } => {
             if let Some(grid) = shown.grid.as_mut().filter(|grid| grid.id == *page) {
-                gone = result.as_ref().is_err_and(|reason| reason.starts_with("no such table"));
+                // A query's own mistake stays with its result.
+                let missing = result.as_ref().is_err_and(|reason| reason.starts_with("no such table"));
+                gone = missing && grid.sql.is_none();
                 if gone {
                     notice = Some(format!("The table {} is gone.", display_label(&grid.table)));
                     shown.grid = None;
@@ -496,7 +425,7 @@ fn remember(m: &mut Model) {
     if let Some((table, _)) = database.tables.get(database.cursor) {
         places.table = Some(table.name.clone());
     }
-    if let Some(grid) = &database.grid {
+    if let Some(grid) = database.grid.as_ref().filter(|grid| grid.sql.is_none()) {
         places.cells.insert(grid.table.clone(), (grid.cursor, grid.column));
         places.queries.insert(grid.table.clone(), grid.query.clone());
     }
@@ -507,6 +436,9 @@ pub fn press(m: &mut Model, action: Action) -> bool {
     match action {
         Action::ToggleMarkdown => schema(m),
         Action::DatabaseBack => back(m),
+        Action::OpenQuery => sql::open(m),
+        // On the SQL page, reading again runs the query again.
+        Action::Reload if covered(m).is_some_and(|shown| shown.sql.is_some()) => sql::run(m, true),
         Action::Reload => reload(m),
         Action::Toggle => open(m),
         Action::ContextMenu => {
@@ -519,8 +451,8 @@ pub fn press(m: &mut Model, action: Action) -> bool {
         Action::FilterTable => open_filter(m),
         Action::SortColumn(desc) => sort(m, Some(desc)),
         Action::SortNone => sort(m, None),
-        // With no filter, `Esc` keeps what it does elsewhere.
-        Action::Escape => return clear_filter(m),
+        // With no filter, `Esc` leaves the SQL page, and elsewhere keeps what it does there.
+        Action::Escape => return clear_filter(m) || shown_mut(m).is_some_and(|shown| shown.sql.is_some()) && up(m),
         Action::Scroll(_)
         | Action::Page(_)
         | Action::HalfPage(_)
@@ -540,6 +472,9 @@ pub fn press(m: &mut Model, action: Action) -> bool {
 fn motion(m: &mut Model, action: Action) {
     let Some(database) = shown_mut(m) else { return };
     let viewport = database.viewport.max(1) as f64;
+    if database.sql.is_some() && database.grid.is_none() {
+        return;
+    }
     if database.page.is_none()
         && let Some(grid) = &mut database.grid
     {
@@ -590,7 +525,8 @@ fn open(m: &mut Model) {
     }
     match &mut database.grid {
         Some(grid) => grid.open_row(),
-        None => open_table(m),
+        None if database.sql.is_none() => open_table(m),
+        None => {}
     }
 }
 
@@ -623,7 +559,7 @@ fn open_table(m: &mut Model) {
 fn schema(m: &mut Model) {
     let proxy = m.proxy.clone();
     let Some(database) = shown_mut(m) else { return };
-    if database.page.take().is_some() {
+    if database.sql.is_some() || database.page.take().is_some() {
         return;
     }
     let Some(table) = database.table().map(str::to_owned) else { return };
@@ -635,6 +571,13 @@ fn schema(m: &mut Model) {
 pub fn up(m: &mut Model) -> bool {
     remember(m);
     let Some(database) = shown_mut(m) else { return false };
+    if database.sql.is_some() {
+        match &mut database.grid {
+            Some(grid) if grid.row.is_some() => grid.row = None,
+            _ => sql::leave(m),
+        }
+        return true;
+    }
     if database.page.take().is_some() {
         return true;
     }
@@ -676,6 +619,12 @@ fn reload(m: &mut Model) {
     m.serial += 2;
     let (serial, page) = (m.serial - 1, m.serial);
     let Some(database) = shown_mut(m) else { return };
+    // The SQL page's query runs only when asked: the list alone is read again, and a query that runs goes on.
+    if database.sql.is_some() {
+        database.expire_counts();
+        database.counted_at = None;
+        return database.list(&proxy);
+    }
     database.serial = serial;
     database.stop = Stop::default();
     database.expire_counts();
@@ -723,9 +672,12 @@ pub fn sync(
     let reading = m.focus == Focus::Reader && m.changes.is_none() && m.finder.is_none();
     let Shown::Database(database) = &mut m.shown else { return None };
     database.width = width;
-    database.count(&proxy, reading && database.grid.is_none());
+    database.count(&proxy, reading && database.grid.is_none() && database.sql.is_none());
     if !reading {
         database.filter_line = None;
+    }
+    if database.sql.is_some() {
+        return Some(database.draw_sql(ui, width, viewport, p, measure, &proxy));
     }
     if database.page.is_none()
         && let Some(grid) = &mut database.grid

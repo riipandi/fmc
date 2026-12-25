@@ -100,6 +100,12 @@ impl Grid {
     ) -> (Vec<Vec<Piece>>, u64, u64) {
         self.viewport = viewport;
         let cursor = self.cursor;
+        // A result's row is in what is held; a table's is read whole.
+        let held = self.sql.is_some()
+            && self.row.as_ref().is_some_and(|page| page.read.as_ref().is_none_or(|(at, ..)| *at != cursor));
+        if held && let Some(cells) = self.held_row().map(<[Cell]>::to_vec) {
+            self.row.iter_mut().for_each(|page| page.read = Some((cursor, None, Ok(cells.clone()))));
+        }
         let Some(page) = &mut self.row else { return (Vec::new(), 0, 0) };
         let message = |text: &str, fg| (view::notice(text, fg, width, measure), 1, 0);
         let cells = match page.read.as_ref().filter(|(at, ..)| *at == cursor) {

@@ -711,3 +711,6 @@ fn a_refresh_reads_nothing_until_the_files_change() {
     assert_eq!(reread.schema.map(|(table, _)| table), Some("owls".to_string()));
     drop(writer);
 }
+
+#[path = "database_query_tests.rs"]
+mod query;

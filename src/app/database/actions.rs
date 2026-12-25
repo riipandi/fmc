@@ -56,6 +56,11 @@ pub(super) fn copy(m: &mut Model) {
     let proxy = m.proxy.clone();
     let name = name_text(m);
     let Some(database) = shown_mut(m) else { return };
+    // A query that has not run, or failed, has no value.
+    if database.sql.is_some() && database.grid.as_ref().is_none_or(|grid| grid.error().is_some()) {
+        m.database_copy = Some(Err("Nothing to copy.".into()));
+        return;
+    }
     let result = match database.grid.as_ref().filter(|_| database.page.is_none()) {
         None => name.map(|name| {
             let notice = copied_summary(&name);
@@ -63,7 +68,10 @@ pub(super) fn copy(m: &mut Model) {
         }),
         Some(grid) if grid.row.is_some() => grid.field().map(copied),
         Some(grid) => match grid.cell() {
-            Some(Cell::Text { cut: true, .. }) => return copy_whole(database, &proxy, Some(grid.column)),
+            // A result holds its values as whole as they are copied.
+            Some(Cell::Text { cut: true, .. }) if grid.sql.is_none() => {
+                return copy_whole(database, &proxy, Some(grid.column));
+            }
             cell => cell.map(copied),
         },
     };
@@ -75,9 +83,10 @@ pub(super) fn copy_row(m: &mut Model) {
     let proxy = m.proxy.clone();
     let Some(database) = shown_mut(m) else { return };
     let Some(grid) = database.grid.as_ref().filter(|_| database.page.is_none()) else { return };
-    match grid.record() {
+    match grid.record().or_else(|| grid.held_row().filter(|_| grid.sql.is_some())) {
         Some(cells) => m.database_copy = Some(copied_row(&grid.columns, cells)),
-        None => copy_whole(database, &proxy, None),
+        None if grid.sql.is_none() => copy_whole(database, &proxy, None),
+        None => m.database_copy = Some(Err("Nothing to copy yet.".into())),
     }
 }
 
@@ -98,7 +107,7 @@ pub fn deliver(app: &App, m: &mut Model) -> bool {
 pub(super) fn anchor(m: &Model) -> (u16, u16) {
     let line = m.shown.database().and_then(|database| match (&database.page, &database.grid) {
         (Some(_), _) => None,
-        (None, Some(grid)) => grid.cursor_line(),
+        (None, Some(grid)) => grid.cursor_line().map(|line| line + database.above()),
         (None, None) => database.cursor.checked_sub(database.top).map(|line| line + 2),
     });
     let line = u16::try_from(line.unwrap_or(0)).unwrap_or(0);
@@ -131,6 +140,9 @@ pub(super) fn open_menu(m: &mut Model, cell: (u16, u16)) {
     let value = [row(Action::Copy, "Copy value", "y"), row(Action::CopyRow, "Copy row as JSON", "Y")];
     let reload = row(Action::Reload, "Read again", "r");
     let filter = row(Action::FilterTable, "Filter", "f");
+    let write = row(Action::OpenQuery, "SQL", "Q");
+    let edit = row(Action::OpenQuery, "Edit query", "Q");
+    let again = row(Action::Reload, "Run again", "r");
     let filtered = database.page_filter().is_some_and(|text| !text.is_empty());
     let clear = filtered.then(|| row(Action::Escape, "Clear filter", "Esc"));
     let rows: Vec<(Choice, &str, &str, bool)> = match page {
@@ -138,10 +150,11 @@ pub(super) fn open_menu(m: &mut Model, cell: (u16, u16)) {
             let mut rows = vec![row(Action::Toggle, "Open table", "Enter"), schema];
             rows.extend([row(Action::Copy, "Copy name", "y"), filter]);
             rows.extend(clear);
-            rows.push(reload);
+            rows.extend([write, reload]);
             rows
         }
-        DatabasePage::Grid => {
+        DatabasePage::Grid | DatabasePage::Results { row: false } => {
+            let result = matches!(page, DatabasePage::Results { .. });
             let by_value = database.value_filter().is_some();
             let mut rows = vec![row(Action::Toggle, "Open row", "Enter"), value[0], value[1], filter];
             rows.push((Choice::FilterByValue, "Filter by this value", "", by_value));
@@ -151,27 +164,34 @@ pub(super) fn open_menu(m: &mut Model, cell: (u16, u16)) {
             if grid.is_some_and(|grid| grid.query.sort.is_some()) {
                 rows.push(row(Action::SortNone, "Table's own order", ", n"));
             }
-            rows.extend([schema, reload]);
+            rows.extend(if result { [edit, again] } else { [schema, write] });
+            if !result {
+                rows.push(reload);
+            }
             rows
         }
-        DatabasePage::Row => vec![
-            value[0],
-            value[1],
-            row(Action::Jump(-1), "Previous row", "["),
-            row(Action::Jump(1), "Next row", "]"),
-            schema,
-            reload,
-        ],
+        DatabasePage::Row | DatabasePage::Results { row: true } => {
+            let tail = if page == DatabasePage::Row { vec![schema, write, reload] } else { vec![edit, again] };
+            let step = [row(Action::Jump(-1), "Previous row", "["), row(Action::Jump(1), "Next row", "]")];
+            value.into_iter().chain(step).chain(tail).collect()
+        }
         DatabasePage::Schema { rows } => {
             let under = if rows { "Rows" } else { "Tables" };
-            vec![row(Action::ToggleMarkdown, under, "m"), row(Action::Copy, "Copy table name", "y"), reload]
+            vec![row(Action::ToggleMarkdown, under, "m"), row(Action::Copy, "Copy table name", "y"), write, reload]
         }
+        DatabasePage::Editor => vec![row(Action::Reload, "Run", "Ctrl+s")],
     };
     // A rule parts the groups: the filter, the sort, and what acts on the page as a whole.
     let parts = |choice| {
         matches!(
             choice,
-            Choice::Press(Action::FilterTable | Action::SortColumn(false) | Action::ToggleMarkdown | Action::Reload)
+            Choice::Press(
+                Action::FilterTable
+                    | Action::SortColumn(false)
+                    | Action::ToggleMarkdown
+                    | Action::Reload
+                    | Action::OpenQuery
+            )
         )
     };
     let items: Vec<_> = rows
@@ -195,7 +215,17 @@ pub fn click(m: &mut Model, x: usize, line: usize, menu: Option<(u16, u16)>) {
     let Some(database) = shown_mut(m) else { return };
     let width = database.width;
     let mut double = false;
-    if database.page.is_none() {
+    let above = database.above();
+    // A press on the editor gives it the keys, and one below it takes them back.
+    let editor = line < above;
+    if let Some(sql) = &mut database.sql
+        && line + 1 != above
+    {
+        sql.editing = editor;
+    }
+    // Below the editor, `line` counts from the grid's header.
+    let line = line.saturating_sub(above);
+    if database.page.is_none() && !editor {
         match &mut database.grid {
             Some(grid) if grid.row.is_some() => grid.press_field(line),
             Some(grid) if line == 0 => {
