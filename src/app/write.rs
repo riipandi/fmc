@@ -600,7 +600,6 @@ fn stopped(bulk: &Bulk, error: &str) -> String {
     format!("{verb} {} of {}. {error}", bulk.done, bulk.total)
 }
 
-/// Lists a folder again if the tree shows it open: a listing of a closed folder would open it.
 /// Lists a folder again after a write and reveals the entry the write made. The sidebar reveals it, and a table that
 /// shows the folder puts its cursor on it. Since v0.18.0.
 fn relist_to(m: &mut Model, folder: PathBuf, target: PathBuf) {
@@ -611,6 +610,7 @@ fn relist_to(m: &mut Model, folder: PathBuf, target: PathBuf) {
     tree::relist_to(m, folder, target);
 }
 
+/// Lists a folder again if the tree shows it open: a listing of a closed folder would open it.
 pub(super) fn relist_shown(m: &mut Model, folder: PathBuf) {
     folder::relist_if_shown(m, &folder);
     if m.browser.tree.is_expanded(&folder) {
