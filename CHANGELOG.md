@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.1] - 2026-12-28
+
+Fixes from an audit of fmc's writes, launches, git reads, database queries, and remembered state: a Linux editor is no longer stopped after 15 seconds, bookmarks survive a large state file, and browsing a repository runs none of its hooks.
+
 ### Fixed
 
 - On Linux, an app that `editor` or the app picker starts as a program is no longer stopped after 15 seconds.
@@ -412,7 +416,8 @@ These differ from Scouter v0.3.4, which a Scouter user will notice. `docs/parity
 - The changes screen opens on one file's diff. `a` stacks all files.
 - `?` shows the key list in the reader, not as a card over the panes.
 
-[Unreleased]: https://github.com/riipandi/fmc/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/riipandi/fmc/compare/v0.21.1...HEAD
+[0.21.1]: https://github.com/riipandi/fmc/compare/v0.21.0...v0.21.1
 [0.21.0]: https://github.com/riipandi/fmc/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/riipandi/fmc/compare/v0.19.1...v0.20.0
 [0.19.1]: https://github.com/riipandi/fmc/compare/v0.19.0...v0.19.1
